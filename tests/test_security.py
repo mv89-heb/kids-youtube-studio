@@ -70,3 +70,28 @@ def test_generation_fails_closed_when_youtube_credentials_are_missing(monkeypatc
 
     assert response.status_code == 503
     assert "YouTube" in response.text
+
+
+
+def test_only_one_generation_can_run_at_a_time(monkeypatch):
+    from app import main
+
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("YOUTUBE_CLIENT_ID", "test-client-id")
+    monkeypatch.setenv("YOUTUBE_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("YOUTUBE_REFRESH_TOKEN", "test-refresh-token")
+
+    with main._JOBS_LOCK:
+        main._JOBS["already-running"] = {"status": "running"}
+
+    try:
+        response = client.post(
+            "/api/generate",
+            auth=("admin", "test-password-123"),
+            json={"topic": "נומי לומד לשתף"},
+        )
+        assert response.status_code == 429
+    finally:
+        with main._JOBS_LOCK:
+            main._JOBS.pop("already-running", None)

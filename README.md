@@ -11,13 +11,30 @@
 - **פרסום ליוטיוב:** Resumable Upload ב-YouTube Data API v3 עם `selfDeclaredMadeForKids: True`, `categoryId: "27"` והעלאת Thumbnail מוגנת ב-`try/except`.
 - **ניקוי דיסק קשיח:** כל הקבצים הזמניים נשמרים תחת `/tmp/{job_id}` ונמחקים אוטומטית בבלוק `finally`.
 
+## אבטחת גישה
+- ממשק הניהול וכל נתיבי ה-API הפרטיים מוגנים ב-HTTP Basic Auth.
+- יש להגדיר ב-Render את הסוד `STUDIO_ACCESS_PASSWORD`. שם המשתמש הוא `admin`.
+- אם הסוד חסר, הסטודיו ננעל ומחזיר `503` במקום להיחשף ללא הגנה.
+- `/health` נשאר ציבורי לבדיקת Render ואינו חושף מצב או שמות של סודות.
+- תיעוד OpenAPI/Swagger הציבורי מושבת.
+- מתבצעת הפקה אחת בכל פעם כדי להגן על הזיכרון והמשאבים של מופע Free יחיד.
+
 ## הרצה מקומית
-```bash
+```powershell
 python -m venv .venv
-.venv\Scripts\activate  # Windows
-pip install -r requirements.txt
+.venv\\Scripts\\Activate.ps1
+pip install -r requirements-dev.txt
+$env:STUDIO_ACCESS_PASSWORD = "בחר-סיסמה-חזקה-מקומית"
 uvicorn app.main:app --host 0.0.0.0 --port 10000
 ```
+
+## בדיקות
+```powershell
+pytest -q
+docker build -t kids-youtube-studio .
+```
+
+היסטוריית משימות נשמרת בזיכרון התהליך בלבד כרגע. הפעלה מחדש או פריסה חדשה מאפסות אותה; תור עמיד דורש מסד נתונים/שירות תורים חיצוני שלא נוצר כחלק מהתיקון הזה.
 
 ## הפקת `YOUTUBE_REFRESH_TOKEN` ל-Render
 ```bash

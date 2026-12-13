@@ -11,6 +11,8 @@ services:
         value: "gemini-4-hydrogen"
       - key: GEMINI_IMAGE_MODEL
         value: "gemini-3.1-flash-lite-image"
+      - key: STUDIO_ACCESS_PASSWORD
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: YOUTUBE_CLIENT_ID
