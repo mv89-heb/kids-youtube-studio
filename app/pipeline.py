@@ -247,7 +247,7 @@ def generate_storyboard(
             f"גיבור הסדרה הקבוע: '{CHARACTER_LABEL_HE}' בסדרת '{SERIES_NAME_HE}'.\n"
             f"התיאור הוויזואלי הנעול של הגיבור (השתמש בדיוק בו): {locked_anchor}\n"
             "דאג ש-'החבר הקטן' יהיה הגיבור הראשי בכל הסצנות, באווירה רגועה, חמה ומרגיעה "
-            "(Low-Stimulation, מתאים גם לצפייה לפני השינה), ושהכותרת תכלול את השם 'נומי הדובון'.\n\n"
+            "(Low-Stimulation, מתאים גם לצפייה לפני השינה), ושהכותרת תכלול את השם 'החבר הקטן'.\n\n"
         )
 
     prompt = (
@@ -701,15 +701,15 @@ def run_video_pipeline(
 
         # 2. Main character reference image (use locked master ref when available in series mode)
         char_ref_path = work_dir / "character_ref.jpg"
-        if series_character_lock and NUMI_MASTER_REF_PATH.exists() and NUMI_MASTER_REF_PATH.stat().st_size > 0:
+        if series_character_lock and CHARACTER_MASTER_REF_PATH.exists() and CHARACTER_MASTER_REF_PATH.stat().st_size > 0:
             report(
                 18,
                 f"טוען את תמונת המאסטר הקבועה של {SERIES_NAME_HE} (assets/world_kids_character_master.jpg)...",
                 None,
             )
-            shutil.copy2(NUMI_MASTER_REF_PATH, char_ref_path)
+            shutil.copy2(CHARACTER_MASTER_REF_PATH, char_ref_path)
             char_provider = "master_ref"
-            logger.info("Loaded permanent series master reference from %s", NUMI_MASTER_REF_PATH)
+            logger.info("Loaded permanent series master reference from %s", CHARACTER_MASTER_REF_PATH)
         else:
             report(18, "מייצר תמונת רפרנס לדמות הראשית (character_ref.jpg)...", None)
             char_provider = generate_image_with_fallback(
