@@ -34,7 +34,10 @@ def publication_rights_readiness() -> dict[str, Any]:
     assets = manifest.get("assets")
     if not isinstance(assets, list):
         assets = []
-    for asset_type in sorted(REQUIRED_ASSET_TYPES):
+    required_types = set(REQUIRED_ASSET_TYPES)
+    if os.getenv("BG_MUSIC_LICENSE_CONFIRMED", "false").strip().lower() == "true":
+        required_types.add("music")
+    for asset_type in sorted(required_types):
         candidates = [item for item in assets if isinstance(item, dict) and item.get("type") == asset_type]
         valid = any(
             item.get("commercial_use_confirmed") is True
