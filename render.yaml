@@ -35,8 +35,8 @@ services:
       - key: AUTOMATION_WEBHOOK_TOKEN
         sync: false
       - key: AUTOMATION_ENABLED
-        value: "false"
+        value: "true"
       - key: AUTO_UPLOAD_ENABLED
-        value: "false"
+        value: "true"
       - key: AUTO_UPLOAD_PRIVACY_STATUS
         value: "private"
