@@ -1,0 +1,72 @@
+import os
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+client = TestClient(app)
+
+
+def _auth():
+    return ("admin", os.environ["STUDIO_ACCESS_PASSWORD"])
+
+
+def test_health_is_public_and_does_not_disclose_secret_readiness(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-secret")
+    monkeypatch.setenv("YOUTUBE_CLIENT_ID", "test-client-id")
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert "env" not in payload
+    assert "gemini_ready" not in payload
+    assert "youtube_ready" not in payload
+
+
+def test_private_routes_fail_closed_when_password_is_not_configured(monkeypatch):
+    monkeypatch.delenv("STUDIO_ACCESS_PASSWORD", raising=False)
+
+    assert client.get("/").status_code == 503
+    assert client.get("/api/episodes").status_code == 503
+    assert client.post("/api/suggest-episodes", json={"count": 3}).status_code == 503
+
+
+def test_private_routes_require_valid_basic_auth(monkeypatch):
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+
+    missing = client.get("/")
+    invalid = client.get("/", auth=("admin", "wrong-password"))
+
+    assert missing.status_code == 401
+    assert missing.headers.get("www-authenticate", "").startswith("Basic")
+    assert invalid.status_code == 401
+
+
+def test_valid_basic_auth_can_load_studio_and_episodes(monkeypatch):
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+
+    page = client.get("/", auth=("admin", "test-password-123"))
+    episodes = client.get("/api/episodes", auth=("admin", "test-password-123"))
+
+    assert page.status_code == 200
+    assert "נומי הדובון" in page.text
+    assert episodes.status_code == 200
+    assert len(episodes.json()["episodes"]) >= 10
+
+
+def test_generation_fails_closed_when_youtube_credentials_are_missing(monkeypatch):
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    for key in ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"):
+        monkeypatch.delenv(key, raising=False)
+
+    response = client.post(
+        "/api/generate",
+        auth=("admin", "test-password-123"),
+        json={"topic": "נומי לומד לשתף", "auto_upload": True},
+    )
+
+    assert response.status_code == 503
+    assert "YouTube" in response.text
