@@ -662,7 +662,7 @@ def run_video_pipeline(
     series_character_lock: bool = True,
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
-    on_complete_before_cleanup: Optional[Callable[[Path, Storyboard], None]] = None,
+    on_complete_before_cleanup: Optional[Callable[[Path, Storyboard], Optional[dict]]] = None,
 ) -> dict:
     """Execute the full end-to-end kids video pipeline with guaranteed /tmp cleanup."""
 
@@ -789,8 +789,9 @@ def run_video_pipeline(
         final_duration = probe_media_duration(final_video_path)
         final_size_mb = round(final_video_path.stat().st_size / (1024 * 1024), 2)
 
+        completion_metadata: dict = {}
         if on_complete_before_cleanup:
-            on_complete_before_cleanup(final_video_path, storyboard)
+            completion_metadata = on_complete_before_cleanup(final_video_path, storyboard) or {}
 
         result: dict = {
             "job_id": job_id,
@@ -806,6 +807,7 @@ def run_video_pipeline(
             "thumbnail_uploaded": False,
             "thumbnail_warning": None,
         }
+        result.update(completion_metadata)
 
         # 5. Optional YouTube upload
         if auto_upload:

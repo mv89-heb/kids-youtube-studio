@@ -95,3 +95,19 @@ def test_only_one_generation_can_run_at_a_time(monkeypatch):
     finally:
         with main._JOBS_LOCK:
             main._JOBS.pop("already-running", None)
+
+
+def test_generated_video_download_requires_auth_and_returns_mp4(monkeypatch, tmp_path):
+    from app import main
+
+    output = tmp_path / "sample.mp4"
+    output.write_bytes(b"test-video-content")
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setattr(main, "_EXPORTS", {"job-123": output})
+
+    assert client.get("/api/download/job-123").status_code == 401
+    response = client.get("/api/download/job-123", auth=("admin", "test-password-123"))
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "video/mp4"
+    assert response.content == b"test-video-content"

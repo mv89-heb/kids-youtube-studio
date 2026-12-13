@@ -5,7 +5,9 @@ from __future__ import annotations
 import logging
 import os
 import secrets
+import shutil
 import threading
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +15,7 @@ from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
@@ -85,6 +87,40 @@ async def add_security_headers(request: Request, call_next):
 _JOBS_LOCK = threading.Lock()
 _JOBS: dict[str, dict] = {}
 MAX_STORED_JOBS = 25
+EXPORT_DIR = Path(os.getenv("EXPORT_DIR", "/tmp/kids-youtube-studio-exports"))
+EXPORT_TTL_SECONDS = 12 * 60 * 60
+MAX_EXPORT_FILES = 3
+_EXPORTS: dict[str, Path] = {}
+
+
+def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
+    """Keep a short-lived downloadable copy outside the per-job temp directory."""
+    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    candidates = sorted(EXPORT_DIR.glob("*.mp4"), key=lambda item: item.stat().st_mtime)
+    for candidate in list(candidates):
+        try:
+            if now - candidate.stat().st_mtime > EXPORT_TTL_SECONDS:
+                candidate.unlink(missing_ok=True)
+                candidates.remove(candidate)
+                for key, value in list(_EXPORTS.items()):
+                    if value == candidate:
+                        _EXPORTS.pop(key, None)
+        except OSError:
+            logger.warning("Could not expire old video export %s", candidate.name)
+    while len(candidates) >= MAX_EXPORT_FILES:
+        oldest = candidates.pop(0)
+        try:
+            oldest.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove old video export %s", oldest.name)
+        for key, value in list(_EXPORTS.items()):
+            if value == oldest:
+                _EXPORTS.pop(key, None)
+    destination = EXPORT_DIR / f"{job_id}.mp4"
+    shutil.copy2(source_path, destination)
+    _EXPORTS[job_id] = destination
+    return {"download_url": f"/api/download/{job_id}", "download_expires_in_hours": 12}
 
 
 def _now_24h() -> str:
@@ -179,6 +215,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             auto_upload=payload.auto_upload,
             series_character_lock=payload.series_character_lock,
             progress_callback=on_progress,
+            on_complete_before_cleanup=lambda video_path, _storyboard: _preserve_generated_video(job_id, video_path),
         )
         _update_job(
             job_id,
@@ -306,6 +343,18 @@ async def start_generation(payload: GenerateRequest):
         "status": "queued",
         "started_time": now_str,
     }
+
+
+@app.get("/api/download/{job_id}", dependencies=[Depends(require_studio_auth)])
+async def download_video(job_id: str):
+    video_path = _EXPORTS.get(job_id)
+    if video_path is None or not video_path.is_file():
+        raise HTTPException(status_code=404, detail="קובץ הסרטון אינו זמין או שפג תוקפו.")
+    return FileResponse(
+        path=video_path,
+        media_type="video/mp4",
+        filename=f"kids-youtube-studio-{job_id}.mp4",
+    )
 
 
 @app.get("/api/status/{job_id}", dependencies=[Depends(require_studio_auth)])
