@@ -185,3 +185,39 @@ def test_upload_project_id_must_have_mfk110_prefix(monkeypatch):
     monkeypatch.setenv("YOUTUBE_UPLOAD_PROJECT_ID", "ordinary-project")
     with pytest.raises(RuntimeError, match="mfk110"):
         _build_youtube_client()
+
+
+def test_upload_is_blocked_until_rights_manifest_is_approved(monkeypatch, tmp_path):
+    from app import main
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_ID", "test-client-id")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_REFRESH_TOKEN", "test-refresh-token")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_PROJECT_ID", "mfk110-test-project")
+    monkeypatch.setenv("CONTENT_RIGHTS_MANIFEST_PATH", str(tmp_path / "empty.json"))
+    response = client.post(
+        "/api/generate",
+        auth=("admin", "test-password-123"),
+        json={"topic": "סיפור מקורי לילדים", "auto_upload": True, "privacy_status": "private"},
+    )
+    assert response.status_code == 403
+    assert "זכויות" in response.text
+
+
+def test_public_upload_is_blocked_by_default(monkeypatch, tmp_path):
+    from app import main
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_ID", "test-client-id")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_REFRESH_TOKEN", "test-refresh-token")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_PROJECT_ID", "mfk110-test-project")
+    monkeypatch.setenv("AUTO_PUBLISH_ENABLED", "false")
+    monkeypatch.setattr(main, "publication_rights_readiness", lambda: {"ready": True, "reasons": []})
+    response = client.post(
+        "/api/generate",
+        auth=("admin", "test-password-123"),
+        json={"topic": "סיפור מקורי לילדים", "auto_upload": False, "privacy_status": "public"},
+    )
+    assert response.status_code == 403
