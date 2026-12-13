@@ -111,3 +111,36 @@ def test_generated_video_download_requires_auth_and_returns_mp4(monkeypatch, tmp
     assert response.status_code == 200
     assert response.headers["content-type"] == "video/mp4"
     assert response.content == b"test-video-content"
+
+def test_youtube_status_requires_auth():
+    assert client.get("/api/youtube-status").status_code == 401
+
+
+def test_youtube_status_reports_success_without_upload(monkeypatch):
+    from app import main
+
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setattr(main, "check_youtube_oauth", lambda: None)
+
+    response = client.get("/api/youtube-status", auth=("admin", "test-password-123"))
+
+    assert response.status_code == 200
+    assert response.json()["connected"] is True
+    assert "OAuth" in response.json()["message"]
+
+
+def test_youtube_status_sanitizes_invalid_refresh_token_error(monkeypatch):
+    from app import main
+
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+
+    def fail_oauth():
+        raise RuntimeError("invalid_grant: refresh token is invalid")
+
+    monkeypatch.setattr(main, "check_youtube_oauth", fail_oauth)
+    response = client.get("/api/youtube-status", auth=("admin", "test-password-123"))
+
+    assert response.status_code == 200
+    assert response.json()["connected"] is False
+    assert "חדש" in response.json()["message"]
+    assert "invalid_grant" not in response.text
