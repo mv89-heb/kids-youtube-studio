@@ -14,7 +14,7 @@ ENV/
 .pytest_cache/
 *.egg-info/
 
-# Temporary media & generated outputs
+# Temporary media & generated outputs (preserve committed series assets)
 *.mp4
 *.mov
 *.mkv
@@ -24,7 +24,10 @@ ENV/
 *.webp
 *.wav
 *.mp3
+!assets/
+!assets/*
 !assets/bg_music.mp3
+!assets/numi_master_ref.jpg
 
 # OS & Editors
 .DS_Store

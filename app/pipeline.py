@@ -31,6 +31,7 @@ from google import genai
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.series import NUMI_CHARACTER_ANCHOR_EN, SERIES_NAME_HE
 from app.youtube_uploader import upload_video_to_youtube
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,8 @@ SCENE_PADDING_SECONDS = 0.45
 ALLOWED_VOICES = ("he-IL-HilaNeural", "he-IL-AvriNeural")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 BG_MUSIC_PATH = PROJECT_ROOT / "assets" / "bg_music.mp3"
+NUMI_MASTER_REF_PATH = PROJECT_ROOT / "assets" / "numi_master_ref.jpg"
+TEXT_MODEL_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-2.5-flash")
 
 ProgressCallback = Callable[[int, str, Optional[dict]], None]
 
@@ -156,6 +159,39 @@ def _is_quota_or_payment_error(exc: Exception) -> bool:
     return any(k in msg for k in keywords)
 
 
+def _is_model_permission_or_unavailable_error(exc: Exception) -> bool:
+    """Return True if an exception indicates permission/not-found/unavailable model error."""
+    status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    if status_code in (400, 403, 404, 429, 503):
+        return True
+
+    msg = str(exc).lower()
+    keywords = (
+        "permission",
+        "forbidden",
+        "403",
+        "404",
+        "not found",
+        "not_found",
+        "unavailable",
+        "does not have access",
+        "model",
+        "unsupported",
+        "invalid argument",
+    )
+    return any(k in msg for k in keywords)
+
+
+def _build_text_model_candidates() -> list[str]:
+    """Return ordered deduplicated text model candidates with automatic fallback."""
+    primary = os.getenv("GEMINI_TEXT_MODEL", DEFAULT_TEXT_MODEL).strip() or DEFAULT_TEXT_MODEL
+    candidates: list[str] = []
+    for model_name in (primary, *TEXT_MODEL_FALLBACKS):
+        if model_name and model_name not in candidates:
+            candidates.append(model_name)
+    return candidates
+
+
 def _normalize_image_bytes(
     raw_bytes: bytes,
     output_path: Path,
@@ -182,6 +218,8 @@ def generate_storyboard(
     duration_minutes: int,
     scene_count_override: Optional[int] = None,
     client: Optional[genai.Client] = None,
+    series_character_lock: bool = True,
+    character_anchor_override: Optional[str] = None,
 ) -> Storyboard:
     """Generate a structured Hebrew kids storyboard via google-genai Interactions API."""
     genai_client = client or _create_genai_client()
@@ -198,32 +236,71 @@ def generate_storyboard(
     )
     text_model = os.getenv("GEMINI_TEXT_MODEL", DEFAULT_TEXT_MODEL).strip() or DEFAULT_TEXT_MODEL
 
+    locked_anchor = (
+        character_anchor_override.strip()
+        if character_anchor_override and character_anchor_override.strip()
+        else (NUMI_CHARACTER_ANCHOR_EN if series_character_lock else "")
+    )
+    series_block = ""
+    if locked_anchor:
+        series_block = (
+            f"גיבור הסדרה הקבוע: '{SERIES_NAME_HE}'.\n"
+            f"התיאור הוויזואלי הנעול של הגיבור (השתמש בדיוק בו): {locked_anchor}\n"
+            "דאג ש-'נומי הדובון' יהיה הגיבור הראשי בכל הסצנות, באווירה רגועה, חמה ומרגיעה "
+            "(Low-Stimulation, מתאים גם לצפייה לפני השינה), ושהכותרת תכלול את השם 'נומי הדובון'.\n\n"
+        )
+
     prompt = (
         "אתה יוצר תוכן חינוכי וקסום לערוץ יוטיוב לילדים בעברית.\n"
+        f"{series_block}"
         f"נושא הסרטון: {topic}\n"
         f"גיל יעד: {target_age}\n"
         f"מספר סצנות מדויק נדרש: {target_scenes} סצנות.\n\n"
         "דרישות מחייבות:\n"
         "1. כתוב סיפור רציף, חם, מהנה, בטוח וחינוכי בעברית טבעית ותקנית לילדים.\n"
-        "2. כל סצנה (`narration_he`) תהיה באורך של 18 עד 28 מילים בדיוק בעברית, בקצב נוח לקריינות.\n"
+        "2. כל סצנה (`narration_he`) תהיה באורך של 18 עד 28 מילים בדיוק בעברית, בקצב נוח ומרגיע לקריינות.\n"
         "3. הגדר `character_visual_anchor_en` באנגלית: תיאור ויזואלי מדויק ועקבי של הדמות הראשית "
         "(מראה, צבעים, בגדים, הבעה וסגנון איור 3D Pixar-style / storybook רך וצבעוני).\n"
         "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר את ההתרחשות, התאורה, הרקע והרגש בסצנה "
-        "בסגנון איור ספר ילדים צבעוני בפורמט רחב 16:9, ללא טקסט או אותיות בתמונה.\n"
+        "בסגנון איור ספר ילדים צבעוני ורגוע בפורמט רחב 16:9, ללא טקסט או אותיות בתמונה.\n"
         "5. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
         "ורשימת `tags` רלוונטית.\n"
         "החזר JSON תקין התואם במדויק לסכמה המבוקשת."
     )
 
-    interaction = genai_client.interactions.create(
-        model=text_model,
-        input=prompt,
-        response_format={
-            "type": "text",
-            "mime_type": "application/json",
-            "schema": Storyboard.model_json_schema(),
-        },
-    )
+    candidate_models = _build_text_model_candidates()
+    interaction = None
+    last_exc: Optional[Exception] = None
+
+    for idx, candidate_model in enumerate(candidate_models):
+        try:
+            interaction = genai_client.interactions.create(
+                model=candidate_model,
+                input=prompt,
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": Storyboard.model_json_schema(),
+                },
+            )
+            if idx > 0:
+                logger.info("Storyboard generated via fallback text model: %s", candidate_model)
+            break
+        except Exception as exc:
+            last_exc = exc
+            has_next = idx < len(candidate_models) - 1
+            if has_next and _is_model_permission_or_unavailable_error(exc):
+                logger.warning(
+                    "Text model '%s' failed (%s). Falling back to '%s'...",
+                    candidate_model,
+                    exc,
+                    candidate_models[idx + 1],
+                )
+                continue
+            raise
+
+    if interaction is None:
+        raise RuntimeError(f"כשל בהפקת תסריט מכל מודלי הטקסט: {last_exc}") from last_exc
 
     raw_json = getattr(interaction, "output_text", None)
     if not raw_json:
@@ -232,6 +309,10 @@ def generate_storyboard(
     storyboard = Storyboard.model_validate_json(raw_json)
     if not storyboard.scenes:
         raise RuntimeError("התסריט שהתקבל אינו מכיל סצנות.")
+
+    # Enforce locked series visual anchor so character appearance stays identical across episodes
+    if locked_anchor:
+        storyboard.character_visual_anchor_en = locked_anchor
 
     # Ensure sequential 1-based numbering
     for idx, scene in enumerate(storyboard.scenes, start=1):
@@ -574,10 +655,11 @@ def run_video_pipeline(
     job_id: str,
     topic: str,
     target_age: str,
-    duration_minutes: int = 3,
+    duration_minutes: int = 4,
     voice: str = "he-IL-HilaNeural",
     privacy_status: str = "private",
     auto_upload: bool = True,
+    series_character_lock: bool = True,
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
     on_complete_before_cleanup: Optional[Callable[[Path, Storyboard], None]] = None,
@@ -605,6 +687,7 @@ def run_video_pipeline(
                 target_age=target_age,
                 duration_minutes=duration_minutes,
                 client=genai_client,
+                series_character_lock=series_character_lock,
             )
             report(
                 15,
@@ -615,21 +698,31 @@ def run_video_pipeline(
                 },
             )
 
-        # 2. Main character reference image
-        report(18, "מייצר תמונת רפרנס לדמות הראשית (character_ref.jpg)...", None)
+        # 2. Main character reference image (use locked master ref when available in series mode)
         char_ref_path = work_dir / "character_ref.jpg"
-        char_provider = generate_image_with_fallback(
-            prompt=(
-                "Character sheet portrait of the main hero standing cheerfully in a "
-                "bright soft storybook meadow, clear full face and outfit details"
-            ),
-            output_path=char_ref_path,
-            reference_image_path=None,
-            character_anchor=storyboard.character_visual_anchor_en,
-            client=genai_client,
-            seed=1001,
-        )
-        logger.info("Character reference generated via %s", char_provider)
+        if series_character_lock and NUMI_MASTER_REF_PATH.exists() and NUMI_MASTER_REF_PATH.stat().st_size > 0:
+            report(
+                18,
+                f"טוען את תמונת המאסטר הקבועה של {SERIES_NAME_HE} (assets/numi_master_ref.jpg)...",
+                None,
+            )
+            shutil.copy2(NUMI_MASTER_REF_PATH, char_ref_path)
+            char_provider = "master_ref"
+            logger.info("Loaded permanent series master reference from %s", NUMI_MASTER_REF_PATH)
+        else:
+            report(18, "מייצר תמונת רפרנס לדמות הראשית (character_ref.jpg)...", None)
+            char_provider = generate_image_with_fallback(
+                prompt=(
+                    "Character sheet portrait of the main hero standing cheerfully in a "
+                    "bright soft storybook meadow, clear full face and outfit details"
+                ),
+                output_path=char_ref_path,
+                reference_image_path=None,
+                character_anchor=storyboard.character_visual_anchor_en,
+                client=genai_client,
+                seed=1001,
+            )
+            logger.info("Character reference generated via %s", char_provider)
 
         # 3. Per-scene illustration, Hebrew narration, and FFmpeg clip
         total_scenes = len(storyboard.scenes)

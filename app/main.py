@@ -16,6 +16,12 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from app.pipeline import ALLOWED_VOICES, BG_MUSIC_PATH, run_video_pipeline
+from app.series import (
+    LAUNCH_EPISODES,
+    SERIES_NAME_HE,
+    SERIES_TAGLINE_HE,
+    suggest_new_episodes,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -62,9 +68,9 @@ def _env_readiness() -> dict[str, bool]:
 
 
 class GenerateRequest(BaseModel):
-    topic: str = Field(..., min_length=2, max_length=200, description="נושא הסרטון")
+    topic: str = Field(..., min_length=2, max_length=260, description="נושא הסרטון")
     target_age: str = Field(default="4-6", min_length=1, max_length=30, description="גיל יעד")
-    duration_minutes: int = Field(default=3, ge=3, le=5, description="אורך הסרטון בדקות (3-5)")
+    duration_minutes: int = Field(default=4, ge=3, le=5, description="אורך הסרטון בדקות (3-5)")
     voice: Literal["he-IL-HilaNeural", "he-IL-AvriNeural"] = Field(
         default="he-IL-HilaNeural",
         description="קול קריינות בעברית",
@@ -74,6 +80,15 @@ class GenerateRequest(BaseModel):
         description="סטטוס פרסום ביוטיוב",
     )
     auto_upload: bool = Field(default=True, description="האם להעלות אוטומטית ליוטיוב")
+    series_character_lock: bool = Field(
+        default=True,
+        description="נעילת הדמות הראשית הקבועה של הסדרה (נומי הדובון)",
+    )
+
+
+class SuggestEpisodesRequest(BaseModel):
+    existing_titles: list[str] = Field(default_factory=list)
+    count: int = Field(default=5, ge=3, le=6)
 
 
 def _update_job(job_id: str, **updates) -> None:
@@ -120,6 +135,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             voice=payload.voice,
             privacy_status=payload.privacy_status,
             auto_upload=payload.auto_upload,
+            series_character_lock=payload.series_character_lock,
             progress_callback=on_progress,
         )
         _update_job(
@@ -152,8 +168,33 @@ async def index(request: Request):
             "env": _env_readiness(),
             "voices": ALLOWED_VOICES,
             "server_time": _now_24h(),
+            "series_name": SERIES_NAME_HE,
+            "series_tagline": SERIES_TAGLINE_HE,
+            "launch_episodes": LAUNCH_EPISODES,
         },
     )
+
+
+@app.get("/api/episodes")
+async def get_launch_episodes():
+    return {
+        "series_name": SERIES_NAME_HE,
+        "series_tagline": SERIES_TAGLINE_HE,
+        "episodes": LAUNCH_EPISODES,
+    }
+
+
+@app.post("/api/suggest-episodes")
+async def suggest_episodes_endpoint(payload: SuggestEpisodesRequest):
+    episodes, source = suggest_new_episodes(
+        count=payload.count,
+        existing_titles=payload.existing_titles,
+    )
+    return {
+        "episodes": episodes,
+        "source": source,
+        "generated_at": _now_24h(),
+    }
 
 
 @app.get("/health")

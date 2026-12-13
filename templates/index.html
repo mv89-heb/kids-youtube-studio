@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kids YouTube Studio — סטודיו סרטוני ילדים בעברית</title>
+  <title>Kids YouTube Studio — סדרת {{ series_name }}</title>
   <style>
     :root {
       --bg: #0b0f17;
       --surface: #131a26;
       --surface-2: #1a2333;
+      --surface-hover: #212d42;
       --border: #263247;
       --text: #eef2f9;
       --muted: #93a4bd;
@@ -32,11 +33,11 @@
       background: radial-gradient(circle at top left, #151e30 0%, var(--bg) 55%);
       color: var(--text);
       line-height: 1.55;
-      padding: 28px 18px 48px;
+      padding: 28px 18px 56px;
     }
 
     .container {
-      max-width: 960px;
+      max-width: 1000px;
       margin: 0 auto;
     }
 
@@ -98,6 +99,7 @@
       grid-template-columns: 1.1fr 0.9fr;
       gap: 20px;
       align-items: start;
+      margin-bottom: 22px;
     }
 
     @media (max-width: 820px) {
@@ -121,10 +123,12 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
     }
 
     .field {
-      margin-bottom: 15px;
+      margin-bottom: 14px;
     }
 
     label {
@@ -171,31 +175,47 @@
 
     .toggle-row {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 10px;
       padding: 11px 13px;
       background: var(--surface-2);
       border: 1px solid var(--border);
       border-radius: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 12px;
       cursor: pointer;
+    }
+
+    .toggle-row.series-lock {
+      border-color: rgba(99, 102, 241, 0.45);
+      background: rgba(99, 102, 241, 0.08);
     }
 
     .toggle-row input[type="checkbox"] {
       width: 18px;
       height: 18px;
+      margin-top: 2px;
       accent-color: var(--accent);
       cursor: pointer;
+      flex-shrink: 0;
     }
 
-    .toggle-row span {
+    .toggle-title {
       font-size: 0.9rem;
+      font-weight: 600;
+      display: block;
+    }
+
+    .toggle-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: block;
+      margin-top: 2px;
     }
 
     .hint {
       font-size: 0.8rem;
       color: var(--muted);
-      margin-top: 4px;
+      margin-top: 6px;
     }
 
     button.primary {
@@ -210,6 +230,7 @@
       background: linear-gradient(135deg, var(--accent) 0%, #4f46e5 100%);
       cursor: pointer;
       transition: transform 0.1s ease, filter 0.15s ease, opacity 0.15s ease;
+      margin-top: 6px;
     }
 
     button.primary:hover:not(:disabled) {
@@ -221,6 +242,29 @@
     }
 
     button.primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      border: 1px solid rgba(99, 102, 241, 0.55);
+      border-radius: 9px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      font-family: inherit;
+      color: #c7d2fe;
+      background: rgba(99, 102, 241, 0.14);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button.secondary:hover:not(:disabled) {
+      background: rgba(99, 102, 241, 0.26);
+      border-color: var(--accent-hover);
+    }
+
+    button.secondary:disabled {
       opacity: 0.55;
       cursor: not-allowed;
     }
@@ -243,6 +287,11 @@
       background: rgba(34, 197, 94, 0.12);
       border: 1px solid rgba(34, 197, 94, 0.4);
       color: #bbf7d0;
+    }
+    .inline-notice.info {
+      background: rgba(99, 102, 241, 0.12);
+      border: 1px solid rgba(99, 102, 241, 0.4);
+      color: #c7d2fe;
     }
 
     /* Progress Panel */
@@ -377,14 +426,92 @@
       color: var(--muted);
       font-size: 0.82rem;
     }
+
+    /* Episode Picker */
+    .episodes-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .episodes-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 700px) {
+      .episodes-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .episode-card {
+      text-align: right;
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 15px;
+      color: var(--text);
+      font-family: inherit;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+    }
+
+    .episode-card:hover {
+      background: var(--surface-hover);
+      border-color: rgba(99, 102, 241, 0.65);
+    }
+
+    .episode-card.selected {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.16);
+      box-shadow: 0 0 0 2px var(--accent-glow);
+    }
+
+    .ep-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .ep-num {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #a5b4fc;
+    }
+
+    .ep-cat {
+      font-size: 0.74rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+
+    .ep-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .ep-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div class="brand">
-        <h1>Kids YouTube Studio</h1>
-        <p>הפקת סרטוני ילדים בעברית (3–5 דקות, 18–30 סצנות) ופרסום אוטומטי ליוטיוב</p>
+        <h1>Kids YouTube Studio — {{ series_name }}</h1>
+        <p>{{ series_tagline }} • הפקה אוטומטית ופרסום ליוטיוב</p>
       </div>
       <div class="status-pills">
         <span class="pill" title="מפתח Gemini API">
@@ -404,18 +531,18 @@
     </header>
 
     <div class="grid">
-      <section class="card">
-        <h2>יצירת סרטון חדש</h2>
+      <section class="card" id="formCard">
+        <h2>יצירת פרק חדש</h2>
         <form id="generateForm" novalidate>
           <div class="field">
-            <label for="topic">נושא הסרטון</label>
+            <label for="topic">נושא הפרק</label>
             <input
               type="text"
               id="topic"
               name="topic"
-              placeholder="לדוגמה: הארנב הקטן שלמד לשתף חברים ביער הקסום"
+              placeholder="בחר פרק מוכן למטה או כתוב נושא משלך..."
               required
-              maxlength="200"
+              maxlength="260"
             />
           </div>
 
@@ -433,8 +560,8 @@
             <div class="field">
               <label for="duration_minutes">אורך משוער (דקות)</label>
               <select id="duration_minutes" name="duration_minutes">
-                <option value="3" selected>3 דקות (18 סצנות)</option>
-                <option value="4">4 דקות (24 סצנות)</option>
+                <option value="3">3 דקות (18 סצנות)</option>
+                <option value="4" selected>4 דקות (24 סצנות)</option>
                 <option value="5">5 דקות (30 סצנות)</option>
               </select>
             </div>
@@ -444,7 +571,7 @@
             <div class="field">
               <label for="voice">קול קריינות בעברית</label>
               <select id="voice" name="voice">
-                <option value="he-IL-HilaNeural" selected>הילה — he-IL-HilaNeural</option>
+                <option value="he-IL-HilaNeural" selected>הילה — he-IL-HilaNeural (חם ומרגיע)</option>
                 <option value="he-IL-AvriNeural">אברי — he-IL-AvriNeural</option>
               </select>
             </div>
@@ -459,9 +586,20 @@
             </div>
           </div>
 
+          <label class="toggle-row series-lock" for="series_character_lock">
+            <input type="checkbox" id="series_character_lock" name="series_character_lock" checked />
+            <span>
+              <span class="toggle-title">נעילת גיבור הסדרה: {{ series_name }}</span>
+              <span class="toggle-sub">שומר על אותו דובון חום בפיג׳מת כוכבים תכלת ועיצוב ספר ילדים רגוע בכל פרקי הערוץ.</span>
+            </span>
+          </label>
+
           <label class="toggle-row" for="auto_upload">
             <input type="checkbox" id="auto_upload" name="auto_upload" checked />
-            <span>העלאה אוטומטית ליוטיוב בסיום הרינדור (Made for Kids)</span>
+            <span>
+              <span class="toggle-title">העלאה אוטומטית ליוטיוב בסיום הרינדור (Made for Kids)</span>
+              <span class="toggle-sub">קטגוריה 27 (חינוך), מוגדר לילדים וכולל Thumbnail אוטומטי.</span>
+            </span>
           </label>
 
           <button type="submit" class="primary" id="submitBtn">התחל הפקת סרטון</button>
@@ -480,7 +618,7 @@
         </h2>
 
         <div class="empty-state" id="emptyState">
-          טרם הופעלה משימה. מלא את פרטי הסיפור משמאל ולחץ על <strong>התחל הפקת סרטון</strong>.
+          טרם הופעלה משימה. בחר פרק מוכן של <strong>{{ series_name }}</strong> למטה או כתוב נושא ולחץ על <strong>התחל הפקת סרטון</strong>.
         </div>
 
         <div class="progress-wrap" id="progressWrap">
@@ -510,12 +648,30 @@
         </div>
       </section>
     </div>
+
+    <section class="card">
+      <h2>
+        <span>פרקים מומלצים להשקת הערוץ — {{ series_name }}</span>
+        <span class="episodes-header-actions">
+          <span class="clock" id="suggestStatus">לחיצה על פרק ממלאת את הטופס אוטומטית</span>
+          <button type="button" class="secondary" id="suggestBtn">הצע 5 פרקים חדשים</button>
+        </span>
+      </h2>
+      <div class="episodes-grid" id="episodesGrid"></div>
+    </section>
   </div>
 
   <script>
+    const INITIAL_EPISODES = {{ launch_episodes | tojson }};
+
     const form = document.getElementById("generateForm");
     const submitBtn = document.getElementById("submitBtn");
     const formNotice = document.getElementById("formNotice");
+    const topicInput = document.getElementById("topic");
+    const ageSelect = document.getElementById("target_age");
+    const durationSelect = document.getElementById("duration_minutes");
+    const voiceSelect = document.getElementById("voice");
+    const seriesLockCheckbox = document.getElementById("series_character_lock");
 
     const emptyState = document.getElementById("emptyState");
     const progressWrap = document.getElementById("progressWrap");
@@ -531,6 +687,12 @@
     const jobErrorBox = document.getElementById("jobErrorBox");
     const liveClock = document.getElementById("liveClock");
 
+    const episodesGrid = document.getElementById("episodesGrid");
+    const suggestBtn = document.getElementById("suggestBtn");
+    const suggestStatus = document.getElementById("suggestStatus");
+
+    let displayedEpisodes = [...INITIAL_EPISODES];
+    let selectedTitle = null;
     let activeJobId = null;
     let pollTimer = null;
 
@@ -539,6 +701,11 @@
       running: "בעיבוד",
       completed: "הושלם",
       failed: "נכשל"
+    };
+
+    const VOICE_SHORT = {
+      "he-IL-HilaNeural": "הילה",
+      "he-IL-AvriNeural": "אברי"
     };
 
     function format24h(date) {
@@ -569,6 +736,98 @@
         clearInterval(pollTimer);
         pollTimer = null;
       }
+    }
+
+    function selectEpisode(ep) {
+      selectedTitle = ep.title;
+      topicInput.value = ep.topic;
+      ageSelect.value = ep.target_age || "4-6";
+      durationSelect.value = String(ep.duration_minutes || 4);
+      voiceSelect.value = ep.voice || "he-IL-HilaNeural";
+      seriesLockCheckbox.checked = true;
+
+      renderEpisodes();
+      showNotice("info", `נבחר "${ep.title}" — הטופס מוכן, לחץ על "התחל הפקת סרטון".`);
+      document.getElementById("formCard").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function renderEpisodes() {
+      episodesGrid.innerHTML = "";
+      displayedEpisodes.forEach((ep, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "episode-card" + (selectedTitle === ep.title ? " selected" : "");
+        btn.addEventListener("click", () => selectEpisode(ep));
+
+        const top = document.createElement("div");
+        top.className = "ep-top";
+
+        const num = document.createElement("span");
+        num.className = "ep-num";
+        num.textContent = `פרק ${ep.episode_number || idx + 1}`;
+
+        const cat = document.createElement("span");
+        cat.className = "ep-cat";
+        cat.textContent = ep.category || "סדרה";
+
+        top.appendChild(num);
+        top.appendChild(cat);
+
+        const title = document.createElement("div");
+        title.className = "ep-title";
+        title.textContent = ep.title;
+
+        const meta = document.createElement("div");
+        meta.className = "ep-meta";
+        const voiceLabel = VOICE_SHORT[ep.voice] || "הילה";
+        meta.textContent = `גילאי ${ep.target_age} • ${ep.duration_minutes} דקות • קול: ${voiceLabel}`;
+
+        btn.appendChild(top);
+        btn.appendChild(title);
+        btn.appendChild(meta);
+        episodesGrid.appendChild(btn);
+      });
+    }
+
+    renderEpisodes();
+
+    suggestBtn.addEventListener("click", async () => {
+      suggestBtn.disabled = true;
+      suggestBtn.textContent = "טוען רעיונות...";
+      try {
+        const res = await fetch("/api/suggest-episodes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            existing_titles: displayedEpisodes.map((e) => e.title),
+            count: 5
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "לא ניתן להפיק רעיונות כרגע.");
+        }
+        const incoming = data.episodes || [];
+        if (incoming.length > 0) {
+          displayedEpisodes = [...incoming, ...INITIAL_EPISODES];
+          renderEpisodes();
+          const sourceLabel = data.source === "gemini" ? "Gemini" : "מאגר הסדרה";
+          suggestStatus.textContent = `נוספו ${incoming.length} פרקים חדשים (${sourceLabel}) בשעה ${data.generated_at}`;
+        }
+      } catch (err) {
+        suggestStatus.textContent = "שגיאה בטעינת רעיונות חדשים.";
+      } finally {
+        suggestBtn.disabled = false;
+        suggestBtn.textContent = "הצע 5 פרקים חדשים";
+      }
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
     function renderJobState(data) {
@@ -650,14 +909,6 @@
       }
     }
 
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
     async function pollStatus(jobId) {
       try {
         const res = await fetch(`/api/status/${encodeURIComponent(jobId)}`, {
@@ -677,19 +928,20 @@
       e.preventDefault();
       clearNotice();
 
-      const topic = document.getElementById("topic").value.trim();
+      const topic = topicInput.value.trim();
       if (topic.length < 2) {
-        showNotice("err", "יש להזין נושא לסרטון (לפחות 2 תווים).");
+        showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מוכן למטה.");
         return;
       }
 
       const payload = {
         topic,
-        target_age: document.getElementById("target_age").value,
-        duration_minutes: Number(document.getElementById("duration_minutes").value),
-        voice: document.getElementById("voice").value,
+        target_age: ageSelect.value,
+        duration_minutes: Number(durationSelect.value),
+        voice: voiceSelect.value,
         privacy_status: document.getElementById("privacy_status").value,
-        auto_upload: document.getElementById("auto_upload").checked
+        auto_upload: document.getElementById("auto_upload").checked,
+        series_character_lock: seriesLockCheckbox.checked
       };
 
       submitBtn.disabled = true;
