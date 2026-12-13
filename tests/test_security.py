@@ -112,7 +112,8 @@ def test_generated_video_download_requires_auth_and_returns_mp4(monkeypatch, tmp
     assert response.headers["content-type"] == "video/mp4"
     assert response.content == b"test-video-content"
 
-def test_youtube_status_requires_auth():
+def test_youtube_status_requires_auth(monkeypatch):
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
     assert client.get("/api/youtube-status").status_code == 401
 
 
