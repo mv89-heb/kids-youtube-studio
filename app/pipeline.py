@@ -45,7 +45,7 @@ VIDEO_FPS = 24
 SCENE_PADDING_SECONDS = 0.45
 ALLOWED_VOICES = ("he-IL-HilaNeural", "he-IL-AvriNeural")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-BG_MUSIC_PATH = PROJECT_ROOT / "assets" / "bg_music.mp3"
+BG_MUSIC_PATH = (PROJECT_ROOT / "assets" / "bg_music.mp3") if os.getenv("BG_MUSIC_LICENSE_CONFIRMED", "false").strip().lower() == "true" else (PROJECT_ROOT / "assets" / "__music_disabled_until_license_review__.mp3")
 CHARACTER_MASTER_REF_PATH = PROJECT_ROOT / "assets" / "world_kids_character_master.jpg"
 TEXT_MODEL_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-2.5-flash")
 
