@@ -51,7 +51,7 @@ def test_valid_basic_auth_can_load_studio_and_episodes(monkeypatch):
     episodes = client.get("/api/episodes", auth=("admin", "test-password-123"))
 
     assert page.status_code == 200
-    assert "נומי הדובון" in page.text
+    assert "עולם הקטנטנים" in page.text
     assert episodes.status_code == 200
     assert len(episodes.json()["episodes"]) >= 10
 
@@ -65,7 +65,7 @@ def test_generation_fails_closed_when_youtube_credentials_are_missing(monkeypatc
     response = client.post(
         "/api/generate",
         auth=("admin", "test-password-123"),
-        json={"topic": "נומי לומד לשתף", "auto_upload": True},
+        json={"topic": "החבר הקטן לומד לשתף", "auto_upload": True},
     )
 
     assert response.status_code == 503
@@ -82,6 +82,7 @@ def test_only_one_generation_can_run_at_a_time(monkeypatch):
     monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_SECRET", "test-client-secret")
     monkeypatch.setenv("YOUTUBE_UPLOAD_REFRESH_TOKEN", "test-refresh-token")
     monkeypatch.setenv("YOUTUBE_UPLOAD_PROJECT_ID", "mfk110-test-project")
+    monkeypatch.setattr(main, "publication_rights_readiness", lambda: {"ready": True, "reasons": []})
 
     with main._JOBS_LOCK:
         main._JOBS["already-running"] = {"status": "running"}
@@ -90,7 +91,7 @@ def test_only_one_generation_can_run_at_a_time(monkeypatch):
         response = client.post(
             "/api/generate",
             auth=("admin", "test-password-123"),
-            json={"topic": "נומי לומד לשתף"},
+            json={"topic": "החבר הקטן לומד לשתף"},
         )
         assert response.status_code == 429
     finally:
