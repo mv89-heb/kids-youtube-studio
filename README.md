@@ -3,12 +3,14 @@
 אפליקציית Web מבוססת FastAPI ליצירת סרטוני יוטיוב לילדים בעברית (3–5 דקות, 18–30 סצנות) ופרסום אוטומטי ל-YouTube, מוכנה לפריסה ב-GitHub וב-Render.
 
 ## יכולות עיקריות
-- **סדרת "נומי הדובון" מובנית:** נעילת דמות קבועה באמצעות תמונת מאסטר (`assets/numi_master_ref.jpg`) + 10 פרקי השקה לבחירה בלחיצה אחת וכפתור להצעת פרקים חדשים.
+- **סדרת "החבר הקטן" מובנית:** נעילת דמות קבועה באמצעות תמונת מאסטר (`assets/world_kids_character_master.jpg`) + 10 פרקי השקה לבחירה בלחיצה אחת וכפתור להצעת פרקים חדשים.
 - **תסריט ו-Storyboard בעברית:** Structured Output עם Pydantic דרך `google-genai` (`gemini-4-hydrogen` עם Fallback אוטומטי ל-`gemini-3.5-flash-lite` ול-`gemini-2.5-flash` במקרה של שגיאת הרשאה או זמינות).
-- **איורי 16:9 עם עקביות דמות:** שימוש ב-`assets/numi_master_ref.jpg` כרפרנס קבוע במצב סדרה דרך `gemini-3.1-flash-lite-image`, עם Fallback אוטומטי ל-Pollinations במקרה של שגיאת מכסה/תשלום (`402`/`429`).
+- **איורי 16:9 עם עקביות דמות:** שימוש ב-`assets/world_kids_character_master.jpg` כרפרנס קבוע במצב סדרה דרך `gemini-3.1-flash-lite-image`, עם Fallback אוטומטי ל-Pollinations במקרה של שגיאת מכסה/תשלום (`402`/`429`).
 - **קריינות בעברית:** `edge-tts` בקולות `he-IL-HilaNeural` ו-`he-IL-AvriNeural` עם מדידת אורך מדויקת דרך `ffprobe`.
 - **עריכת וידאו ב-FFmpeg:** קליפים באיכות `720p` (`1280x720`) ב-`24fps` באורך הקריינות + `0.45` שניות, תנועת מצלמה עדינה (`zoompan` לסירוגין Zoom-In / Zoom-Out), איחוד ב-`concat`, ומיקס נעימת ערש רגועה ללא זכויות יוצרים (`assets/bg_music.mp3`) בעוצמה `volume=0.10`.
-- **פרסום ליוטיוב:** Resumable Upload ב-YouTube Data API v3 עם `selfDeclaredMadeForKids: True`, `categoryId: "27"` והעלאת Thumbnail מוגנת ב-`try/except`.
+- **פרסום ליוטיוב:** Resumable Upload דרך פרויקט Google Cloud ייעודי להעלאה בלבד, שמזהה הפרויקט שלו מתחיל ב-`mfk110-`, עם `selfDeclaredMadeForKids: true` וקטגוריה 27. פרטי OAuth נפרדים מהסטודיו.
+- **הגנת זכויות:** כל העלאה חסומה עד שקובץ `assets/content_rights_manifest.json` כולל אישור מפורש, ספקים, רישיונות וקישורי ראיות עבור יצירת התמונות והקריינות.
+- **פרסום ציבורי:** מושבת כברירת מחדל באמצעות `AUTO_PUBLISH_ENABLED=false`; אין אפשרות לעקוף את שער זכויות היוצרים דרך ה-API.
 - **ניקוי דיסק קשיח:** כל קובצי העבודה נשמרים תחת `/tmp/{job_id}` ונמחקים אוטומטית בבלוק `finally`.
 - **הורדת תוצר:** קובץ MP4 זמין להורדה מאובטחת עד 12 שעות, עד 3 קבצים לכל היותר. הקבצים זמניים ונמחקים באתחול/פריסה של Render Free.
 
@@ -44,8 +46,23 @@ python scripts/get_youtube_token.py client_secrets.json
 
 ## משתני סביבה נדרשים (Render / מקומי)
 - `GEMINI_API_KEY`
-- `YOUTUBE_CLIENT_ID`
-- `YOUTUBE_CLIENT_SECRET`
-- `YOUTUBE_REFRESH_TOKEN`
+- `YOUTUBE_UPLOAD_PROJECT_ID` (חייב להתחיל ב-`mfk110-`)
+- `YOUTUBE_UPLOAD_CLIENT_ID`
+- `YOUTUBE_UPLOAD_CLIENT_SECRET`
+- `YOUTUBE_UPLOAD_REFRESH_TOKEN`
+- `AUTO_PUBLISH_ENABLED` (ברירת מחדל `false`)
+- `CONTENT_RIGHTS_MANIFEST_PATH` (ברירת מחדל: `assets/content_rights_manifest.json`)
 - `GEMINI_TEXT_MODEL` (אופציונלי, ברירת מחדל: `gemini-4-hydrogen`)
 - `GEMINI_IMAGE_MODEL` (אופציונלי, ברירת מחדל: `gemini-3.1-flash-lite-image`)
+
+
+## מדיניות העלאה לערוץ ילדים
+
+הסטודיו הוא סביבת ניהול ליוצר מבוגר בלבד. פעולות כתיבה ב-YouTube Data API מתבצעות דרך פרויקט Upload נפרד, אישי לבעל הערוץ, שמזהה פרויקט Google Cloud שלו מתחיל ב-`mfk110-`. אין להשתמש בפרויקט ה-API של ממשק הסטודיו לצורך העלאות. כל סרטון שמיועד לילדים מסומן `selfDeclaredMadeForKids: true`.
+
+לפני כל העלאה נדרש קובץ זכויות תקין בנתיב `CONTENT_RIGHTS_MANIFEST_PATH`. הקובץ חייב לכלול אישור בעלים, תאריך בדיקה, ספקים, שמות רישיונות וקישורי ראיות עבור תמונות וקריינות. אין ליצור אישור או ראיה באופן אוטומטי. פרסום ציבורי חסום עד להפעלה מפורשת של `AUTO_PUBLISH_ENABLED=true` לאחר בדיקות הבעלים.
+
+
+## Rights and audio defaults
+
+No background music is included in the new channel build until a rights-verified track is supplied. Add the exact approved track and set `BG_MUSIC_LICENSE_CONFIRMED=true` only after its commercial-use license is documented in the rights manifest. The initial rights manifest intentionally blocks all uploads until the owner completes a documented review.

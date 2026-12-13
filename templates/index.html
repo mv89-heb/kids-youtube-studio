@@ -524,9 +524,9 @@
         </span>
         <button type="button" class="secondary" id="youtubeCheckBtn">בדוק חיבור YouTube</button>
         <span class="pill" id="youtubeCheckResult" role="status" aria-live="polite">החיבור טרם אומת</span>
-        <span class="pill" title="מוזיקת רקע assets/bg_music.mp3">
+        <span class="pill" title="מוזיקת רקע (תופעל רק לאחר אימות רישיון)">
           <span class="dot {{ 'ok' if env.bg_music_ready else 'warn' }}"></span>
-          מוזיקת רקע {{ 'קיימת' if env.bg_music_ready else 'ללא' }}
+          מוזיקת רקע {{ 'רישיון מוגדר' if env.bg_music_ready else 'מושבתת עד לאימות רישיון' }}
         </span>
         <span class="pill clock" id="liveClock">{{ server_time }}</span>
       </div>
@@ -591,8 +591,8 @@
           <label class="toggle-row series-lock" for="series_character_lock">
             <input type="checkbox" id="series_character_lock" name="series_character_lock" checked />
             <span>
-              <span class="toggle-title">נעילת גיבור הסדרה: {{ series_name }}</span>
-              <span class="toggle-sub">שומר על אותו דובון חום בפיג׳מת כוכבים תכלת ועיצוב ספר ילדים רגוע בכל פרקי הערוץ.</span>
+              <span class="toggle-title">נעילת הדמות המקורית: {{ series_name }}</span>
+              <span class="toggle-sub">שומר על דמות מקורית אחידה, בעלת עיצוב ייחודי שאינו מחקה דמויות או מותגים קיימים.</span>
             </span>
           </label>
 

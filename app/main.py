@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from app.pipeline import ALLOWED_VOICES, BG_MUSIC_PATH, run_video_pipeline
 from app.youtube_uploader import check_youtube_oauth
+from app.rights import publication_rights_readiness
 from app.series import (
     LAUNCH_EPISODES,
     SERIES_NAME_HE,
@@ -134,9 +135,13 @@ def _now_full_24h() -> str:
 
 def _env_readiness() -> dict[str, bool]:
     gemini_ready = bool(os.getenv("GEMINI_API_KEY", "").strip())
-    youtube_ready = all(
-        bool(os.getenv(key, "").strip())
-        for key in ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN")
+    youtube_ready = (
+        all(bool(os.getenv(key, "").strip()) for key in (
+            "YOUTUBE_UPLOAD_CLIENT_ID",
+            "YOUTUBE_UPLOAD_CLIENT_SECRET",
+            "YOUTUBE_UPLOAD_REFRESH_TOKEN",
+        ))
+        and os.getenv("YOUTUBE_UPLOAD_PROJECT_ID", "").strip().startswith("mfk110-")
     )
     bg_music_ready = BG_MUSIC_PATH.exists() and BG_MUSIC_PATH.stat().st_size > 0
     return {
@@ -161,7 +166,7 @@ class GenerateRequest(BaseModel):
     auto_upload: bool = Field(default=True, description="האם להעלות אוטומטית ליוטיוב")
     series_character_lock: bool = Field(
         default=True,
-        description="נעילת הדמות הראשית הקבועה של הסדרה (נומי הדובון)",
+        description="נעילת הדמות המקורית הקבועה של עולם הקטנטנים",
     )
 
 
@@ -283,6 +288,11 @@ async def health():
     return {"status": "ok", "time": _now_24h()}
 
 
+@app.get("/api/publication-readiness", dependencies=[Depends(require_studio_auth)])
+async def publication_readiness():
+    return publication_rights_readiness()
+
+
 @app.get("/api/youtube-status", dependencies=[Depends(require_studio_auth)])
 async def youtube_status():
     """Verify OAuth refresh-token validity without starting a paid generation or upload."""
@@ -291,11 +301,11 @@ async def youtube_status():
     except Exception as exc:
         error_text = str(exc).lower()
         if "invalid_grant" in error_text:
-            message = "אסימון YouTube פג או בוטל. יש להפיק YOUTUBE_REFRESH_TOKEN חדש."
+            message = "אסימון YouTube של פרויקט ההעלאה פג או בוטל. יש להפיק YOUTUBE_UPLOAD_REFRESH_TOKEN חדש."
         elif "invalid_client" in error_text:
-            message = "פרטי OAuth של Google אינם תקינים. יש לבדוק Client ID ו-Client Secret."
+            message = "פרטי OAuth של פרויקט ההעלאה אינם תקינים. יש לבדוק את משתני YOUTUBE_UPLOAD_CLIENT_ID ו-YOUTUBE_UPLOAD_CLIENT_SECRET."
         elif "חסרים משתני סביבה" in error_text:
-            message = "חסרים משתני YouTube OAuth ב-Render."
+            message = "חסרים משתני OAuth של פרויקט ההעלאה mfk110 ב-Render."
         else:
             message = "אימות YouTube OAuth נכשל. יש לבדוק את הגדרות OAuth ואת הרשאות YouTube Data API."
         logger.warning("YouTube OAuth preflight failed (%s)", type(exc).__name__)
@@ -311,7 +321,19 @@ async def start_generation(payload: GenerateRequest):
     if payload.auto_upload and not readiness["youtube_ready"]:
         raise HTTPException(
             status_code=503,
-            detail="העלאה ליוטיוב אינה זמינה: יש להגדיר את שלושת משתני YouTube OAuth ב-Render.",
+            detail="העלאה ליוטיוב חסומה: יש להגדיר פרויקט Upload ייעודי mfk110 ואת שלושת משתני OAuth הייעודיים שלו ב-Render.",
+        )
+    if payload.auto_upload:
+        rights = publication_rights_readiness()
+        if not rights["ready"]:
+            raise HTTPException(
+                status_code=403,
+                detail="העלאה חסומה עד להשלמת בדיקת זכויות ותיעוד רישיונות: " + "; ".join(rights["reasons"]),
+            )
+    if payload.privacy_status == "public" and os.getenv("AUTO_PUBLISH_ENABLED", "false").strip().lower() != "true":
+        raise HTTPException(
+            status_code=403,
+            detail="פרסום ציבורי אוטומטי מושבת כברירת מחדל. יש להשלים בדיקות זכויות, בדיקות ערוץ והפעלה מפורשת של AUTO_PUBLISH_ENABLED.",
         )
 
     job_id = uuid.uuid4().hex[:12]

@@ -14,7 +14,7 @@ def _auth():
 
 def test_health_is_public_and_does_not_disclose_secret_readiness(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-secret")
-    monkeypatch.setenv("YOUTUBE_CLIENT_ID", "test-client-id")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_ID", "test-client-id")
     response = client.get("/health")
 
     assert response.status_code == 200
@@ -51,7 +51,7 @@ def test_valid_basic_auth_can_load_studio_and_episodes(monkeypatch):
     episodes = client.get("/api/episodes", auth=("admin", "test-password-123"))
 
     assert page.status_code == 200
-    assert "נומי הדובון" in page.text
+    assert "עולם הקטנטנים" in page.text
     assert episodes.status_code == 200
     assert len(episodes.json()["episodes"]) >= 10
 
@@ -59,17 +59,17 @@ def test_valid_basic_auth_can_load_studio_and_episodes(monkeypatch):
 def test_generation_fails_closed_when_youtube_credentials_are_missing(monkeypatch):
     monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
-    for key in ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"):
+    for key in ("YOUTUBE_UPLOAD_CLIENT_ID", "YOUTUBE_UPLOAD_CLIENT_SECRET", "YOUTUBE_UPLOAD_REFRESH_TOKEN", "YOUTUBE_UPLOAD_PROJECT_ID"):
         monkeypatch.delenv(key, raising=False)
 
     response = client.post(
         "/api/generate",
         auth=("admin", "test-password-123"),
-        json={"topic": "נומי לומד לשתף", "auto_upload": True},
+        json={"topic": "החבר הקטן לומד לשתף", "auto_upload": True},
     )
 
     assert response.status_code == 503
-    assert "YouTube" in response.text
+    assert "יוטיוב" in response.text or "mfk110" in response.text
 
 
 
@@ -78,9 +78,11 @@ def test_only_one_generation_can_run_at_a_time(monkeypatch):
 
     monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
-    monkeypatch.setenv("YOUTUBE_CLIENT_ID", "test-client-id")
-    monkeypatch.setenv("YOUTUBE_CLIENT_SECRET", "test-client-secret")
-    monkeypatch.setenv("YOUTUBE_REFRESH_TOKEN", "test-refresh-token")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_ID", "test-client-id")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_REFRESH_TOKEN", "test-refresh-token")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_PROJECT_ID", "mfk110-test-project")
+    monkeypatch.setattr(main, "publication_rights_readiness", lambda: {"ready": True, "reasons": []})
 
     with main._JOBS_LOCK:
         main._JOBS["already-running"] = {"status": "running"}
@@ -89,7 +91,7 @@ def test_only_one_generation_can_run_at_a_time(monkeypatch):
         response = client.post(
             "/api/generate",
             auth=("admin", "test-password-123"),
-            json={"topic": "נומי לומד לשתף"},
+            json={"topic": "החבר הקטן לומד לשתף"},
         )
         assert response.status_code == 429
     finally:
@@ -145,3 +147,77 @@ def test_youtube_status_sanitizes_invalid_refresh_token_error(monkeypatch):
     assert response.json()["connected"] is False
     assert "חדש" in response.json()["message"]
     assert "invalid_grant" not in response.text
+
+
+def test_publication_readiness_fails_closed_without_rights_manifest(monkeypatch, tmp_path):
+    from app.rights import publication_rights_readiness
+    monkeypatch.setenv("CONTENT_RIGHTS_MANIFEST_PATH", str(tmp_path / "missing.json"))
+    result = publication_rights_readiness()
+    assert result["ready"] is False
+    assert result["reasons"]
+
+
+def test_publication_readiness_requires_commercial_evidence(monkeypatch, tmp_path):
+    import json
+    from app.rights import publication_rights_readiness
+    manifest = tmp_path / "rights.json"
+    manifest.write_text(json.dumps({
+        "approved_for_publication": True,
+        "approved_by": "owner",
+        "reviewed_at": "2026-12-13",
+        "assets": [
+            {"type": "image_generation", "provider": "Gemini", "license": "Terms reviewed",
+             "evidence_url": "https://example.com/terms", "commercial_use_confirmed": True},
+            {"type": "voice", "provider": "Edge TTS", "license": "Terms reviewed",
+             "evidence_url": "https://example.com/voice-terms", "commercial_use_confirmed": True}
+        ]
+    }), encoding="utf-8")
+    monkeypatch.setenv("CONTENT_RIGHTS_MANIFEST_PATH", str(manifest))
+    assert publication_rights_readiness()["ready"] is True
+
+
+def test_upload_project_id_must_have_mfk110_prefix(monkeypatch):
+    import pytest
+    from app.youtube_uploader import _build_youtube_client
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_ID", "client")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_SECRET", "secret")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_REFRESH_TOKEN", "refresh")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_PROJECT_ID", "ordinary-project")
+    with pytest.raises(RuntimeError, match="mfk110"):
+        _build_youtube_client()
+
+
+def test_upload_is_blocked_until_rights_manifest_is_approved(monkeypatch, tmp_path):
+    from app import main
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_ID", "test-client-id")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_REFRESH_TOKEN", "test-refresh-token")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_PROJECT_ID", "mfk110-test-project")
+    monkeypatch.setenv("CONTENT_RIGHTS_MANIFEST_PATH", str(tmp_path / "empty.json"))
+    response = client.post(
+        "/api/generate",
+        auth=("admin", "test-password-123"),
+        json={"topic": "סיפור מקורי לילדים", "auto_upload": True, "privacy_status": "private"},
+    )
+    assert response.status_code == 403
+    assert "זכויות" in response.text
+
+
+def test_public_upload_is_blocked_by_default(monkeypatch, tmp_path):
+    from app import main
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_ID", "test-client-id")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_REFRESH_TOKEN", "test-refresh-token")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_PROJECT_ID", "mfk110-test-project")
+    monkeypatch.setenv("AUTO_PUBLISH_ENABLED", "false")
+    monkeypatch.setattr(main, "publication_rights_readiness", lambda: {"ready": True, "reasons": []})
+    response = client.post(
+        "/api/generate",
+        auth=("admin", "test-password-123"),
+        json={"topic": "סיפור מקורי לילדים", "auto_upload": False, "privacy_status": "public"},
+    )
+    assert response.status_code == 403
