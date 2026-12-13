@@ -320,3 +320,39 @@ def test_automation_status_reports_database_connectivity(monkeypatch):
     assert payload["database_configured"] is True
     assert payload["database_connected"] is True
     assert payload["webhook_configured"] is True
+
+
+def test_scheduled_automation_defers_without_dedicated_youtube_oauth(monkeypatch):
+    from app import automation_store, main
+
+    monkeypatch.setenv("AUTOMATION_WEBHOOK_TOKEN", "expected-token")
+    monkeypatch.setenv("AUTOMATION_ENABLED", "true")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused")
+    monkeypatch.setenv("AUTO_UPLOAD_ENABLED", "true")
+    monkeypatch.setenv("YOUTUBE_UPLOAD_PROJECT_ID", "")
+    monkeypatch.setattr(automation_store, "ensure_schema", lambda: None)
+    monkeypatch.setattr(automation_store, "get_recent_titles", lambda limit=100: [])
+    monkeypatch.setattr(automation_store, "record_scheduled_run", lambda **kwargs: True)
+    updated = {}
+    monkeypatch.setattr(
+        automation_store, "update_by_date",
+        lambda run_date, status, error=None: updated.update({"status": status, "error": error}),
+    )
+    monkeypatch.setattr(
+        main, "suggest_new_episodes",
+        lambda count, existing_titles: ([{"title": "פרק מקורי", "topic": "סיפור מקורי"}], "curated"),
+    )
+    monkeypatch.setattr(
+        main, "_env_readiness",
+        lambda: {"gemini_ready": True, "youtube_ready": False, "bg_music_ready": False},
+    )
+    monkeypatch.setattr(
+        main, "start_generation",
+        lambda payload: (_ for _ in ()).throw(AssertionError("Generation must not start before upload readiness.")),
+    )
+
+    response = client.post("/api/automation/tick", headers={"Authorization": "Bearer expected-token"})
+    assert response.status_code == 202
+    assert response.json()["status"] == "deferred"
+    assert updated["status"] == "deferred"
+    assert "OAuth" in updated["error"]
