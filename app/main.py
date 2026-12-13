@@ -9,19 +9,20 @@ import shutil
 import threading
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from app.pipeline import ALLOWED_VOICES, BG_MUSIC_PATH, run_video_pipeline
 from app.youtube_uploader import check_youtube_oauth
 from app.rights import publication_rights_readiness
+from app import automation_store
 from app.series import (
     LAUNCH_EPISODES,
     SERIES_NAME_HE,
@@ -184,6 +185,15 @@ def _update_job(job_id: str, **updates) -> None:
         job["updated_at"] = _now_24h()
 
 
+def _persist_automation_job_state(job_id: str, status: str, error: str | None = None) -> None:
+    if not os.getenv("DATABASE_URL", "").strip():
+        return
+    try:
+        automation_store.update_by_job_id(job_id, status=status, error=error)
+    except Exception:
+        logger.exception("Could not persist scheduled automation status for job %s", job_id)
+
+
 def _append_log(job_id: str, message: str) -> None:
     entry = f"[{_now_24h()}] {message}"
     with _JOBS_LOCK:
@@ -232,6 +242,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             error=None,
         )
         _append_log(job_id, "הסתיים בהצלחה וקבצים זמניים נוקו.")
+        _persist_automation_job_state(job_id, "completed")
     except Exception as exc:
         logger.exception("Job %s failed", job_id)
         err_text = str(exc)
@@ -242,6 +253,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             error=err_text,
         )
         _append_log(job_id, f"שגיאה: {err_text}")
+        _persist_automation_job_state(job_id, "failed", error=err_text)
 
 
 @app.get("/", response_class=HTMLResponse, dependencies=[Depends(require_studio_auth)])
@@ -286,6 +298,111 @@ async def suggest_episodes_endpoint(payload: SuggestEpisodesRequest):
 async def health():
     # Public, low-information health check for Render; never disclose secret readiness.
     return {"status": "ok", "time": _now_24h()}
+
+
+@app.post("/api/automation/tick")
+async def automation_tick(request: Request):
+    """Authenticated scheduled entry point; idempotent once per UTC day."""
+    configured_token = os.getenv("AUTOMATION_WEBHOOK_TOKEN", "").strip()
+    if not configured_token:
+        raise HTTPException(status_code=503, detail="Automation webhook token is not configured.")
+    supplied = request.headers.get("authorization", "")
+    if not secrets.compare_digest(supplied, f"Bearer {configured_token}"):
+        raise HTTPException(status_code=401, detail="Unauthorized automation request.")
+    if os.getenv("AUTOMATION_ENABLED", "false").strip().lower() != "true":
+        raise HTTPException(status_code=503, detail="Scheduled automation is disabled.")
+    if not os.getenv("DATABASE_URL", "").strip():
+        raise HTTPException(status_code=503, detail="Persistent automation database is not configured.")
+
+    run_date = datetime.now(timezone.utc).date()
+    try:
+        automation_store.ensure_schema()
+        existing_titles = automation_store.get_recent_titles(limit=100)
+        existing_titles.extend(item["title"] for item in LAUNCH_EPISODES)
+        ideas, source = suggest_new_episodes(count=3, existing_titles=existing_titles)
+        if not ideas:
+            raise RuntimeError("No episode idea was returned.")
+        idea = ideas[0]
+        created = automation_store.record_scheduled_run(
+            run_date=run_date,
+            title=idea["title"],
+            topic=idea["topic"],
+            source=source,
+        )
+        if not created:
+            return {"status": "already_scheduled", "run_date": run_date.isoformat()}
+
+        readiness = _env_readiness()
+        rights = publication_rights_readiness()
+        auto_upload = (
+            os.getenv("AUTO_UPLOAD_ENABLED", "false").strip().lower() == "true"
+            and readiness["youtube_ready"]
+            and rights["ready"]
+        )
+        requested_privacy = os.getenv("AUTO_UPLOAD_PRIVACY_STATUS", "private").strip().lower()
+        if requested_privacy not in {"private", "unlisted", "public"}:
+            requested_privacy = "private"
+        if not auto_upload:
+            requested_privacy = "private"
+
+        payload = GenerateRequest(
+            topic=idea["topic"],
+            target_age=idea.get("target_age", "4-6"),
+            duration_minutes=int(idea.get("duration_minutes", 4)),
+            voice=idea.get("voice", "he-IL-HilaNeural"),
+            privacy_status=requested_privacy,
+            auto_upload=auto_upload,
+            series_character_lock=True,
+        )
+        try:
+            queued = await start_generation(payload)
+        except HTTPException as exc:
+            automation_store.update_by_date(run_date, status="deferred", error=str(exc.detail))
+            return JSONResponse(
+                status_code=202,
+                content={"status": "deferred", "run_date": run_date.isoformat(), "reason": str(exc.detail)},
+            )
+        automation_store.attach_job(run_date, queued["job_id"], auto_upload=auto_upload)
+        return JSONResponse(
+            status_code=202,
+            content={
+                "status": "queued",
+                "run_date": run_date.isoformat(),
+                "job_id": queued["job_id"],
+                "title": idea["title"],
+                "source": source,
+                "auto_upload": auto_upload,
+                "privacy_status": requested_privacy,
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Scheduled automation tick failed")
+        try:
+            automation_store.update_by_date(run_date, status="failed", error=type(exc).__name__)
+        except Exception:
+            logger.exception("Could not persist scheduled automation failure")
+        raise HTTPException(status_code=503, detail="Scheduled automation could not be started.")
+
+
+@app.get("/api/automation/status", dependencies=[Depends(require_studio_auth)])
+async def automation_status():
+    enabled = os.getenv("AUTOMATION_ENABLED", "false").strip().lower() == "true"
+    configured = bool(os.getenv("DATABASE_URL", "").strip()) and bool(os.getenv("AUTOMATION_WEBHOOK_TOKEN", "").strip())
+    runs = []
+    if configured:
+        try:
+            automation_store.ensure_schema()
+            runs = automation_store.list_recent_runs(limit=10)
+        except Exception:
+            logger.exception("Could not read automation status")
+    return {
+        "enabled": enabled,
+        "database_configured": bool(os.getenv("DATABASE_URL", "").strip()),
+        "webhook_configured": bool(os.getenv("AUTOMATION_WEBHOOK_TOKEN", "").strip()),
+        "runs": runs,
+    }
 
 
 @app.get("/api/publication-readiness", dependencies=[Depends(require_studio_auth)])
