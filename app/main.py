@@ -334,15 +334,28 @@ async def automation_tick(request: Request):
 
         readiness = _env_readiness()
         rights = publication_rights_readiness()
-        auto_upload = (
-            os.getenv("AUTO_UPLOAD_ENABLED", "false").strip().lower() == "true"
-            and readiness["youtube_ready"]
-            and rights["ready"]
-        )
+        upload_requested = os.getenv("AUTO_UPLOAD_ENABLED", "false").strip().lower() == "true"
+        auto_upload = False
         requested_privacy = os.getenv("AUTO_UPLOAD_PRIVACY_STATUS", "private").strip().lower()
         if requested_privacy not in {"private", "unlisted", "public"}:
             requested_privacy = "private"
-        if not auto_upload:
+        if upload_requested and not readiness["youtube_ready"]:
+            reason = "הפקה אוטומטית נדחתה: חסרים פרטי OAuth ייעודיים של פרויקט mfk110."
+            automation_store.update_by_date(run_date, status="deferred", error=reason)
+            return JSONResponse(
+                status_code=202,
+                content={"status": "deferred", "run_date": run_date.isoformat(), "reason": reason},
+            )
+        if upload_requested and not rights["ready"]:
+            reason = "הפקה אוטומטית נדחתה: קובץ זכויות היוצרים אינו מאושר או חסרות ראיות רישוי."
+            automation_store.update_by_date(run_date, status="deferred", error=reason)
+            return JSONResponse(
+                status_code=202,
+                content={"status": "deferred", "run_date": run_date.isoformat(), "reason": reason},
+            )
+        if upload_requested:
+            auto_upload = True
+        else:
             requested_privacy = "private"
 
         payload = GenerateRequest(
