@@ -651,6 +651,17 @@
       </section>
     </div>
 
+
+    <section class="card" id="automationCard" style="margin-bottom:22px">
+      <h2>
+        <span>אוטומציה יומית של הערוץ</span>
+        <button type="button" class="secondary" id="refreshAutomationBtn">רענן סטטוס</button>
+      </h2>
+      <div id="automationStatus" class="hint">בודק חיבור לאוטומציה...</div>
+      <div id="automationRuns" class="hint" style="margin-top:10px"></div>
+      <p class="hint">המערכת מפיקה פרק חדש מדי יום בשעה 10:00 שעון ישראל. העלאה ליוטיוב תתאפשר רק לאחר אימות OAuth ייעודי ותיעוד רישיונות; ברירת המחדל היא פרטית. פרסום ציבורי חסום.</p>
+    </section>
+
     <section class="card">
       <h2>
         <span>פרקים מומלצים להשקת הערוץ — {{ series_name }}</span>
@@ -665,6 +676,45 @@
 
   <script>
     const INITIAL_EPISODES = {{ launch_episodes | tojson }};
+
+    const automationStatus = document.getElementById("automationStatus");
+    const automationRuns = document.getElementById("automationRuns");
+    const refreshAutomationBtn = document.getElementById("refreshAutomationBtn");
+
+    async function loadAutomationStatus() {
+      refreshAutomationBtn.disabled = true;
+      try {
+        const res = await fetch("/api/automation/status", { cache: "no-store" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "לא ניתן לקרוא את מצב האוטומציה.");
+        const ready = data.enabled && data.database_configured && data.webhook_configured;
+        automationStatus.textContent = ready
+          ? "פעילה — תזמון יומי מחובר למסד הנתונים ול-Neon."
+          : "ממתינה להגדרה — יש לבדוק את משתני האוטומציה ב-Render.";
+        automationStatus.style.color = ready ? "#86efac" : "#fcd34d";
+        automationRuns.innerHTML = "";
+        const runs = Array.isArray(data.runs) ? data.runs : [];
+        if (!runs.length) {
+          automationRuns.textContent = "עדיין אין ריצות מתוזמנות בהיסטוריה.";
+        } else {
+          runs.slice(0, 5).forEach((run) => {
+            const row = document.createElement("div");
+            row.className = "log-line";
+            row.textContent = `${run.run_date || ""} · ${run.title || "פרק"} · ${run.status || "—"}`;
+            automationRuns.appendChild(row);
+          });
+        }
+      } catch (err) {
+        automationStatus.textContent = err.message || "שגיאה בטעינת מצב האוטומציה.";
+        automationStatus.style.color = "#fca5a5";
+      } finally {
+        refreshAutomationBtn.disabled = false;
+      }
+    }
+
+    refreshAutomationBtn.addEventListener("click", loadAutomationStatus);
+    loadAutomationStatus();
+
 
     const form = document.getElementById("generateForm");
     const submitBtn = document.getElementById("submitBtn");
