@@ -65,4 +65,4 @@ python scripts/get_youtube_token.py client_secrets.json
 
 ## Rights and audio defaults
 
-The bundled background music file is not used unless `BG_MUSIC_LICENSE_CONFIRMED=true`. If enabled, the rights manifest must also include a commercial-use evidence entry with type `music`. Never set this flag without verifying the actual license for the exact bundled recording. The initial rights manifest intentionally blocks all uploads until the owner completes a documented review.
+No background music is included in the new channel build until a rights-verified track is supplied. Add the exact approved track and set `BG_MUSIC_LICENSE_CONFIRMED=true` only after its commercial-use license is documented in the rights manifest. The initial rights manifest intentionally blocks all uploads until the owner completes a documented review.
