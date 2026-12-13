@@ -889,6 +889,17 @@
           resultBox.appendChild(linkWrap);
         }
 
+        if (r.download_url) {
+          const linkWrap = document.createElement("div");
+          linkWrap.style.marginTop = "8px";
+          const a = document.createElement("a");
+          a.href = r.download_url;
+          a.textContent = "הורדת הסרטון (MP4) — זמין עד 12 שעות";
+          a.setAttribute("download", "");
+          linkWrap.appendChild(a);
+          resultBox.appendChild(linkWrap);
+        }
+
         if (r.thumbnail_warning) {
           const warnEl = document.createElement("div");
           warnEl.style.marginTop = "6px";

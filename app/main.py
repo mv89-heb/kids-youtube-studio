@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
+import shutil
 import threading
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
@@ -37,12 +41,86 @@ app = FastAPI(
     title="kids-youtube-studio",
     description="סטודיו אוטומטי ליצירת סרטוני יוטיוב לילדים בעברית",
     version="1.0.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
+
+_basic_auth = HTTPBasic(auto_error=False)
+
+
+def require_studio_auth(
+    credentials: Optional[HTTPBasicCredentials] = Depends(_basic_auth),
+) -> None:
+    """Fail closed unless the operator supplies the configured HTTP Basic credentials."""
+    expected_password = os.getenv("STUDIO_ACCESS_PASSWORD", "").strip()
+    if not expected_password:
+        raise HTTPException(
+            status_code=503,
+            detail="הסטודיו נעול: מנהל המערכת חייב להגדיר STUDIO_ACCESS_PASSWORD ב-Render.",
+        )
+
+    valid = (
+        credentials is not None
+        and secrets.compare_digest(credentials.username, "admin")
+        and secrets.compare_digest(credentials.password, expected_password)
+    )
+    if not valid:
+        raise HTTPException(
+            status_code=401,
+            detail="נדרשת הזדהות כדי לגשת לסטודיו.",
+            headers={"WWW-Authenticate": 'Basic realm="Kids YouTube Studio", charset="UTF-8"'},
+        )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 # Thread-safe in-memory job store
 _JOBS_LOCK = threading.Lock()
 _JOBS: dict[str, dict] = {}
 MAX_STORED_JOBS = 25
+EXPORT_DIR = Path(os.getenv("EXPORT_DIR", "/tmp/kids-youtube-studio-exports"))
+EXPORT_TTL_SECONDS = 12 * 60 * 60
+MAX_EXPORT_FILES = 3
+_EXPORTS: dict[str, Path] = {}
+
+
+def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
+    """Keep a short-lived downloadable copy outside the per-job temp directory."""
+    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    candidates = sorted(EXPORT_DIR.glob("*.mp4"), key=lambda item: item.stat().st_mtime)
+    for candidate in list(candidates):
+        try:
+            if now - candidate.stat().st_mtime > EXPORT_TTL_SECONDS:
+                candidate.unlink(missing_ok=True)
+                candidates.remove(candidate)
+                for key, value in list(_EXPORTS.items()):
+                    if value == candidate:
+                        _EXPORTS.pop(key, None)
+        except OSError:
+            logger.warning("Could not expire old video export %s", candidate.name)
+    while len(candidates) >= MAX_EXPORT_FILES:
+        oldest = candidates.pop(0)
+        try:
+            oldest.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove old video export %s", oldest.name)
+        for key, value in list(_EXPORTS.items()):
+            if value == oldest:
+                _EXPORTS.pop(key, None)
+    destination = EXPORT_DIR / f"{job_id}.mp4"
+    shutil.copy2(source_path, destination)
+    _EXPORTS[job_id] = destination
+    return {"download_url": f"/api/download/{job_id}", "download_expires_in_hours": 12}
 
 
 def _now_24h() -> str:
@@ -137,6 +215,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             auto_upload=payload.auto_upload,
             series_character_lock=payload.series_character_lock,
             progress_callback=on_progress,
+            on_complete_before_cleanup=lambda video_path, _storyboard: _preserve_generated_video(job_id, video_path),
         )
         _update_job(
             job_id,
@@ -159,7 +238,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
         _append_log(job_id, f"שגיאה: {err_text}")
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse, dependencies=[Depends(require_studio_auth)])
 async def index(request: Request):
     return templates.TemplateResponse(
         request=request,
@@ -175,7 +254,7 @@ async def index(request: Request):
     )
 
 
-@app.get("/api/episodes")
+@app.get("/api/episodes", dependencies=[Depends(require_studio_auth)])
 async def get_launch_episodes():
     return {
         "series_name": SERIES_NAME_HE,
@@ -184,7 +263,7 @@ async def get_launch_episodes():
     }
 
 
-@app.post("/api/suggest-episodes")
+@app.post("/api/suggest-episodes", dependencies=[Depends(require_studio_auth)])
 async def suggest_episodes_endpoint(payload: SuggestEpisodesRequest):
     episodes, source = suggest_new_episodes(
         count=payload.count,
@@ -199,15 +278,21 @@ async def suggest_episodes_endpoint(payload: SuggestEpisodesRequest):
 
 @app.get("/health")
 async def health():
-    return {
-        "status": "ok",
-        "time": _now_24h(),
-        "env": _env_readiness(),
-    }
+    # Public, low-information health check for Render; never disclose secret readiness.
+    return {"status": "ok", "time": _now_24h()}
 
 
-@app.post("/api/generate")
+@app.post("/api/generate", dependencies=[Depends(require_studio_auth)])
 async def start_generation(payload: GenerateRequest):
+    readiness = _env_readiness()
+    if not readiness["gemini_ready"]:
+        raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
+    if payload.auto_upload and not readiness["youtube_ready"]:
+        raise HTTPException(
+            status_code=503,
+            detail="העלאה ליוטיוב אינה זמינה: יש להגדיר את שלושת משתני YouTube OAuth ב-Render.",
+        )
+
     job_id = uuid.uuid4().hex[:12]
     now_str = _now_24h()
     job_record = {
@@ -233,6 +318,12 @@ async def start_generation(payload: GenerateRequest):
     }
 
     with _JOBS_LOCK:
+        active_jobs = sum(1 for job in _JOBS.values() if job.get("status") in {"queued", "running"})
+        if active_jobs >= 1:
+            raise HTTPException(
+                status_code=429,
+                detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.",
+            )
         _JOBS[job_id] = job_record
         if len(_JOBS) > MAX_STORED_JOBS:
             oldest_key = next(iter(_JOBS))
@@ -254,7 +345,19 @@ async def start_generation(payload: GenerateRequest):
     }
 
 
-@app.get("/api/status/{job_id}")
+@app.get("/api/download/{job_id}", dependencies=[Depends(require_studio_auth)])
+async def download_video(job_id: str):
+    video_path = _EXPORTS.get(job_id)
+    if video_path is None or not video_path.is_file():
+        raise HTTPException(status_code=404, detail="קובץ הסרטון אינו זמין או שפג תוקפו.")
+    return FileResponse(
+        path=video_path,
+        media_type="video/mp4",
+        filename=f"kids-youtube-studio-{job_id}.mp4",
+    )
+
+
+@app.get("/api/status/{job_id}", dependencies=[Depends(require_studio_auth)])
 async def get_job_status(job_id: str):
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)
@@ -263,7 +366,7 @@ async def get_job_status(job_id: str):
         return dict(job)
 
 
-@app.get("/api/jobs")
+@app.get("/api/jobs", dependencies=[Depends(require_studio_auth)])
 async def list_jobs():
     with _JOBS_LOCK:
         items = list(_JOBS.values())
