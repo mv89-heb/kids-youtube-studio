@@ -52,6 +52,7 @@ def test_valid_basic_auth_can_load_studio_and_episodes(monkeypatch):
 
     assert page.status_code == 200
     assert "עולם הקטנטנים" in page.text
+    assert "אוטומציה יומית של הערוץ" in page.text
     assert episodes.status_code == 200
     assert len(episodes.json()["episodes"]) >= 10
 
@@ -221,3 +222,101 @@ def test_public_upload_is_blocked_by_default(monkeypatch, tmp_path):
         json={"topic": "סיפור מקורי לילדים", "auto_upload": False, "privacy_status": "public"},
     )
     assert response.status_code == 403
+
+
+def test_automation_tick_requires_bearer_token(monkeypatch):
+    monkeypatch.setenv("AUTOMATION_WEBHOOK_TOKEN", "expected-token")
+    monkeypatch.setenv("AUTOMATION_ENABLED", "true")
+    response = client.post("/api/automation/tick", headers={"Authorization": "Bearer wrong-token"})
+    assert response.status_code == 401
+
+
+def test_automation_tick_stays_disabled_by_default(monkeypatch):
+    monkeypatch.setenv("AUTOMATION_WEBHOOK_TOKEN", "expected-token")
+    monkeypatch.setenv("AUTOMATION_ENABLED", "false")
+    response = client.post("/api/automation/tick", headers={"Authorization": "Bearer expected-token"})
+    assert response.status_code == 503
+    assert "disabled" in response.text.lower()
+
+
+def test_automation_tick_creates_one_idempotent_run(monkeypatch):
+    from app import automation_store, main
+
+    monkeypatch.setenv("AUTOMATION_WEBHOOK_TOKEN", "expected-token")
+    monkeypatch.setenv("AUTOMATION_ENABLED", "true")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused")
+    monkeypatch.setattr(automation_store, "ensure_schema", lambda: None)
+    monkeypatch.setattr(automation_store, "get_recent_titles", lambda limit=100: [])
+    monkeypatch.setattr(automation_store, "record_scheduled_run", lambda **kwargs: True)
+    attached = {}
+    monkeypatch.setattr(
+        automation_store,
+        "attach_job",
+        lambda run_date, job_id, auto_upload: attached.update({"job_id": job_id, "auto_upload": auto_upload}),
+    )
+    monkeypatch.setattr(
+        main,
+        "suggest_new_episodes",
+        lambda count, existing_titles: ([{
+            "title": "סיפור בדיקה מקורי",
+            "topic": "חבר קטן לומד סבלנות",
+            "target_age": "4-6",
+            "duration_minutes": 4,
+            "voice": "he-IL-HilaNeural",
+        }], "curated"),
+    )
+
+    async def fake_start_generation(payload):
+        assert payload.auto_upload is False
+        return {"job_id": "job-test-123"}
+
+    monkeypatch.setattr(main, "start_generation", fake_start_generation)
+    response = client.post("/api/automation/tick", headers={"Authorization": "Bearer expected-token"})
+    assert response.status_code == 202
+    assert response.json()["status"] == "queued"
+    assert response.json()["job_id"] == "job-test-123"
+    assert attached["job_id"] == "job-test-123"
+    assert attached["auto_upload"] is False
+
+
+def test_automation_tick_does_not_queue_duplicate_daily_run(monkeypatch):
+    from app import automation_store, main
+
+    monkeypatch.setenv("AUTOMATION_WEBHOOK_TOKEN", "expected-token")
+    monkeypatch.setenv("AUTOMATION_ENABLED", "true")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused")
+    monkeypatch.setattr(automation_store, "ensure_schema", lambda: None)
+    monkeypatch.setattr(automation_store, "get_recent_titles", lambda limit=100: [])
+    monkeypatch.setattr(automation_store, "record_scheduled_run", lambda **kwargs: False)
+    monkeypatch.setattr(
+        main,
+        "suggest_new_episodes",
+        lambda count, existing_titles: ([{"title": "duplicate", "topic": "duplicate"}], "curated"),
+    )
+
+    async def should_not_start(payload):
+        raise AssertionError("Duplicate scheduled run must not enqueue a second job.")
+
+    monkeypatch.setattr(main, "start_generation", should_not_start)
+    response = client.post("/api/automation/tick", headers={"Authorization": "Bearer expected-token"})
+    assert response.status_code == 200
+    assert response.json()["status"] == "already_scheduled"
+
+
+def test_automation_status_reports_database_connectivity(monkeypatch):
+    from app import automation_store
+
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("AUTOMATION_ENABLED", "true")
+    monkeypatch.setenv("AUTOMATION_WEBHOOK_TOKEN", "expected-token")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused")
+    monkeypatch.setattr(automation_store, "ensure_schema", lambda: None)
+    monkeypatch.setattr(automation_store, "list_recent_runs", lambda limit=10: [])
+
+    response = client.get("/api/automation/status", auth=("admin", "test-password-123"))
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["enabled"] is True
+    assert payload["database_configured"] is True
+    assert payload["database_connected"] is True
+    assert payload["webhook_configured"] is True

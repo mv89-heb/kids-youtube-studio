@@ -9,3 +9,4 @@ requests
 google-api-python-client
 google-auth
 google-auth-oauthlib
+psycopg[binary]>=3.2,<4
