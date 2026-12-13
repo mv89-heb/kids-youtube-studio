@@ -391,15 +391,18 @@ async def automation_status():
     enabled = os.getenv("AUTOMATION_ENABLED", "false").strip().lower() == "true"
     configured = bool(os.getenv("DATABASE_URL", "").strip()) and bool(os.getenv("AUTOMATION_WEBHOOK_TOKEN", "").strip())
     runs = []
+    database_connected = False
     if configured:
         try:
             automation_store.ensure_schema()
             runs = automation_store.list_recent_runs(limit=10)
+            database_connected = True
         except Exception:
             logger.exception("Could not read automation status")
     return {
         "enabled": enabled,
         "database_configured": bool(os.getenv("DATABASE_URL", "").strip()),
+        "database_connected": database_connected,
         "webhook_configured": bool(os.getenv("AUTOMATION_WEBHOOK_TOKEN", "").strip()),
         "runs": runs,
     }
