@@ -1,0 +1,230 @@
+"""FastAPI web server for kids-youtube-studio."""
+
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Literal, Optional
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
+
+from app.pipeline import ALLOWED_VOICES, BG_MUSIC_PATH, run_video_pipeline
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger(__name__)
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+app = FastAPI(
+    title="kids-youtube-studio",
+    description="סטודיו אוטומטי ליצירת סרטוני יוטיוב לילדים בעברית",
+    version="1.0.0",
+)
+
+# Thread-safe in-memory job store
+_JOBS_LOCK = threading.Lock()
+_JOBS: dict[str, dict] = {}
+MAX_STORED_JOBS = 25
+
+
+def _now_24h() -> str:
+    return datetime.now().strftime("%H:%M:%S")
+
+
+def _now_full_24h() -> str:
+    return datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+
+
+def _env_readiness() -> dict[str, bool]:
+    gemini_ready = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    youtube_ready = all(
+        bool(os.getenv(key, "").strip())
+        for key in ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN")
+    )
+    bg_music_ready = BG_MUSIC_PATH.exists() and BG_MUSIC_PATH.stat().st_size > 0
+    return {
+        "gemini_ready": gemini_ready,
+        "youtube_ready": youtube_ready,
+        "bg_music_ready": bg_music_ready,
+    }
+
+
+class GenerateRequest(BaseModel):
+    topic: str = Field(..., min_length=2, max_length=200, description="נושא הסרטון")
+    target_age: str = Field(default="4-6", min_length=1, max_length=30, description="גיל יעד")
+    duration_minutes: int = Field(default=3, ge=3, le=5, description="אורך הסרטון בדקות (3-5)")
+    voice: Literal["he-IL-HilaNeural", "he-IL-AvriNeural"] = Field(
+        default="he-IL-HilaNeural",
+        description="קול קריינות בעברית",
+    )
+    privacy_status: Literal["private", "unlisted", "public"] = Field(
+        default="private",
+        description="סטטוס פרסום ביוטיוב",
+    )
+    auto_upload: bool = Field(default=True, description="האם להעלות אוטומטית ליוטיוב")
+
+
+def _update_job(job_id: str, **updates) -> None:
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if not job:
+            return
+        job.update(updates)
+        job["updated_at"] = _now_24h()
+
+
+def _append_log(job_id: str, message: str) -> None:
+    entry = f"[{_now_24h()}] {message}"
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if not job:
+            return
+        logs: list[str] = job.setdefault("logs", [])
+        if not logs or logs[-1] != entry:
+            logs.append(entry)
+            if len(logs) > 60:
+                del logs[:-60]
+
+
+def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
+    _update_job(job_id, status="running", progress=2, message="מתחיל תהליך הפקה...")
+    _append_log(job_id, f"התחלת ריצה עבור הנושא: {payload.topic}")
+
+    def on_progress(pct: int, message: str, extra: Optional[dict]) -> None:
+        update_fields: dict = {"progress": pct, "message": message}
+        if extra:
+            for key in ("youtube_title", "scene_count", "current_scene", "total_scenes"):
+                if key in extra:
+                    update_fields[key] = extra[key]
+        _update_job(job_id, **update_fields)
+        _append_log(job_id, message)
+
+    try:
+        result = run_video_pipeline(
+            job_id=job_id,
+            topic=payload.topic,
+            target_age=payload.target_age,
+            duration_minutes=payload.duration_minutes,
+            voice=payload.voice,
+            privacy_status=payload.privacy_status,
+            auto_upload=payload.auto_upload,
+            progress_callback=on_progress,
+        )
+        _update_job(
+            job_id,
+            status="completed",
+            progress=100,
+            message="התהליך הושלם בהצלחה!",
+            result=result,
+            error=None,
+        )
+        _append_log(job_id, "הסתיים בהצלחה וקבצים זמניים נוקו.")
+    except Exception as exc:
+        logger.exception("Job %s failed", job_id)
+        err_text = str(exc)
+        _update_job(
+            job_id,
+            status="failed",
+            message="התהליך הופסק עקב שגיאה.",
+            error=err_text,
+        )
+        _append_log(job_id, f"שגיאה: {err_text}")
+
+
+@app.get("/", response_class=HTMLResponse)
+async def index(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "env": _env_readiness(),
+            "voices": ALLOWED_VOICES,
+            "server_time": _now_24h(),
+        },
+    )
+
+
+@app.get("/health")
+async def health():
+    return {
+        "status": "ok",
+        "time": _now_24h(),
+        "env": _env_readiness(),
+    }
+
+
+@app.post("/api/generate")
+async def start_generation(payload: GenerateRequest):
+    job_id = uuid.uuid4().hex[:12]
+    now_str = _now_24h()
+    job_record = {
+        "job_id": job_id,
+        "status": "queued",
+        "progress": 0,
+        "message": "המשימה נוספה לתור...",
+        "topic": payload.topic,
+        "target_age": payload.target_age,
+        "duration_minutes": payload.duration_minutes,
+        "voice": payload.voice,
+        "privacy_status": payload.privacy_status,
+        "auto_upload": payload.auto_upload,
+        "youtube_title": None,
+        "current_scene": 0,
+        "total_scenes": payload.duration_minutes * 6,
+        "created_at": _now_full_24h(),
+        "started_time": now_str,
+        "updated_at": now_str,
+        "logs": [f"[{now_str}] המשימה נוצרה (מזהה: {job_id})"],
+        "result": None,
+        "error": None,
+    }
+
+    with _JOBS_LOCK:
+        _JOBS[job_id] = job_record
+        if len(_JOBS) > MAX_STORED_JOBS:
+            oldest_key = next(iter(_JOBS))
+            if oldest_key != job_id:
+                del _JOBS[oldest_key]
+
+    worker = threading.Thread(
+        target=_run_job_worker,
+        args=(job_id, payload),
+        name=f"job-{job_id}",
+        daemon=True,
+    )
+    worker.start()
+
+    return {
+        "job_id": job_id,
+        "status": "queued",
+        "started_time": now_str,
+    }
+
+
+@app.get("/api/status/{job_id}")
+async def get_job_status(job_id: str):
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="מזהה ריצה לא נמצא.")
+        return dict(job)
+
+
+@app.get("/api/jobs")
+async def list_jobs():
+    with _JOBS_LOCK:
+        items = list(_JOBS.values())
+    items.reverse()
+    return {"jobs": items[:10], "server_time": _now_24h()}

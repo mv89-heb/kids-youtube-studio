@@ -1,0 +1,33 @@
+# Secrets & Environment
+.env
+.env.*
+client_secrets.json
+token.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+*.egg-info/
+
+# Temporary media & generated outputs
+*.mp4
+*.mov
+*.mkv
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.wav
+*.mp3
+!assets/bg_music.mp3
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: kids-youtube-studio
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: GEMINI_TEXT_MODEL
+        value: "gemini-4-hydrogen"
+      - key: GEMINI_IMAGE_MODEL
+        value: "gemini-3.1-flash-lite-image"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: YOUTUBE_CLIENT_ID
+        sync: false
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false
+      - key: YOUTUBE_REFRESH_TOKEN
+        sync: false
