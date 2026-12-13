@@ -61,3 +61,8 @@ python scripts/get_youtube_token.py client_secrets.json
 הסטודיו הוא סביבת ניהול ליוצר מבוגר בלבד. פעולות כתיבה ב-YouTube Data API מתבצעות דרך פרויקט Upload נפרד, אישי לבעל הערוץ, שמזהה פרויקט Google Cloud שלו מתחיל ב-`mfk110-`. אין להשתמש בפרויקט ה-API של ממשק הסטודיו לצורך העלאות. כל סרטון שמיועד לילדים מסומן `selfDeclaredMadeForKids: true`.
 
 לפני כל העלאה נדרש קובץ זכויות תקין בנתיב `CONTENT_RIGHTS_MANIFEST_PATH`. הקובץ חייב לכלול אישור בעלים, תאריך בדיקה, ספקים, שמות רישיונות וקישורי ראיות עבור תמונות וקריינות. אין ליצור אישור או ראיה באופן אוטומטי. פרסום ציבורי חסום עד להפעלה מפורשת של `AUTO_PUBLISH_ENABLED=true` לאחר בדיקות הבעלים.
+
+
+## Rights and audio defaults
+
+The bundled background music file is not used unless `BG_MUSIC_LICENSE_CONFIRMED=true`. If enabled, the rights manifest must also include a commercial-use evidence entry with type `music`. Never set this flag without verifying the actual license for the exact bundled recording. The initial rights manifest intentionally blocks all uploads until the owner completes a documented review.
