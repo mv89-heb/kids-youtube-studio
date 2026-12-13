@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
 import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -37,7 +39,47 @@ app = FastAPI(
     title="kids-youtube-studio",
     description="סטודיו אוטומטי ליצירת סרטוני יוטיוב לילדים בעברית",
     version="1.0.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
+
+_basic_auth = HTTPBasic(auto_error=False)
+
+
+def require_studio_auth(
+    credentials: Optional[HTTPBasicCredentials] = Depends(_basic_auth),
+) -> None:
+    """Fail closed unless the operator supplies the configured HTTP Basic credentials."""
+    expected_password = os.getenv("STUDIO_ACCESS_PASSWORD", "").strip()
+    if not expected_password:
+        raise HTTPException(
+            status_code=503,
+            detail="הסטודיו נעול: מנהל המערכת חייב להגדיר STUDIO_ACCESS_PASSWORD ב-Render.",
+        )
+
+    valid = (
+        credentials is not None
+        and secrets.compare_digest(credentials.username, "admin")
+        and secrets.compare_digest(credentials.password, expected_password)
+    )
+    if not valid:
+        raise HTTPException(
+            status_code=401,
+            detail="נדרשת הזדהות כדי לגשת לסטודיו.",
+            headers={"WWW-Authenticate": 'Basic realm="Kids YouTube Studio", charset="UTF-8"'},
+        )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 # Thread-safe in-memory job store
 _JOBS_LOCK = threading.Lock()
@@ -159,7 +201,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
         _append_log(job_id, f"שגיאה: {err_text}")
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse, dependencies=[Depends(require_studio_auth)])
 async def index(request: Request):
     return templates.TemplateResponse(
         request=request,
@@ -175,7 +217,7 @@ async def index(request: Request):
     )
 
 
-@app.get("/api/episodes")
+@app.get("/api/episodes", dependencies=[Depends(require_studio_auth)])
 async def get_launch_episodes():
     return {
         "series_name": SERIES_NAME_HE,
@@ -184,7 +226,7 @@ async def get_launch_episodes():
     }
 
 
-@app.post("/api/suggest-episodes")
+@app.post("/api/suggest-episodes", dependencies=[Depends(require_studio_auth)])
 async def suggest_episodes_endpoint(payload: SuggestEpisodesRequest):
     episodes, source = suggest_new_episodes(
         count=payload.count,
@@ -199,15 +241,21 @@ async def suggest_episodes_endpoint(payload: SuggestEpisodesRequest):
 
 @app.get("/health")
 async def health():
-    return {
-        "status": "ok",
-        "time": _now_24h(),
-        "env": _env_readiness(),
-    }
+    # Public, low-information health check for Render; never disclose secret readiness.
+    return {"status": "ok", "time": _now_24h()}
 
 
-@app.post("/api/generate")
+@app.post("/api/generate", dependencies=[Depends(require_studio_auth)])
 async def start_generation(payload: GenerateRequest):
+    readiness = _env_readiness()
+    if not readiness["gemini_ready"]:
+        raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
+    if payload.auto_upload and not readiness["youtube_ready"]:
+        raise HTTPException(
+            status_code=503,
+            detail="העלאה ליוטיוב אינה זמינה: יש להגדיר את שלושת משתני YouTube OAuth ב-Render.",
+        )
+
     job_id = uuid.uuid4().hex[:12]
     now_str = _now_24h()
     job_record = {
@@ -233,6 +281,12 @@ async def start_generation(payload: GenerateRequest):
     }
 
     with _JOBS_LOCK:
+        active_jobs = sum(1 for job in _JOBS.values() if job.get("status") in {"queued", "running"})
+        if active_jobs >= 1:
+            raise HTTPException(
+                status_code=429,
+                detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.",
+            )
         _JOBS[job_id] = job_record
         if len(_JOBS) > MAX_STORED_JOBS:
             oldest_key = next(iter(_JOBS))
@@ -254,7 +308,7 @@ async def start_generation(payload: GenerateRequest):
     }
 
 
-@app.get("/api/status/{job_id}")
+@app.get("/api/status/{job_id}", dependencies=[Depends(require_studio_auth)])
 async def get_job_status(job_id: str):
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)
@@ -263,7 +317,7 @@ async def get_job_status(job_id: str):
         return dict(job)
 
 
-@app.get("/api/jobs")
+@app.get("/api/jobs", dependencies=[Depends(require_studio_auth)])
 async def list_jobs():
     with _JOBS_LOCK:
         items = list(_JOBS.values())
