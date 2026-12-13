@@ -687,7 +687,7 @@
         const res = await fetch("/api/automation/status", { cache: "no-store" });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "לא ניתן לקרוא את מצב האוטומציה.");
-        const ready = data.enabled && data.database_configured && data.webhook_configured;
+        const ready = data.enabled && data.database_configured && data.database_connected && data.webhook_configured;
         automationStatus.textContent = ready
           ? "פעילה — תזמון יומי מחובר למסד הנתונים ול-Neon."
           : "ממתינה להגדרה — יש לבדוק את משתני האוטומציה ב-Render.";
