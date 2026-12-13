@@ -21,16 +21,16 @@ VALID_PRIVACY_STATUSES = {"private", "unlisted", "public"}
 
 def _build_youtube_client():
     """Authenticate using OAuth refresh token strictly from environment variables."""
-    client_id = os.getenv("YOUTUBE_CLIENT_ID", "").strip()
-    client_secret = os.getenv("YOUTUBE_CLIENT_SECRET", "").strip()
-    refresh_token = os.getenv("YOUTUBE_REFRESH_TOKEN", "").strip()
+    client_id = os.getenv("YOUTUBE_UPLOAD_CLIENT_ID", "").strip()
+    client_secret = os.getenv("YOUTUBE_UPLOAD_CLIENT_SECRET", "").strip()
+    refresh_token = os.getenv("YOUTUBE_UPLOAD_REFRESH_TOKEN", "").strip()
 
     missing = [
         name
         for name, val in (
-            ("YOUTUBE_CLIENT_ID", client_id),
-            ("YOUTUBE_CLIENT_SECRET", client_secret),
-            ("YOUTUBE_REFRESH_TOKEN", refresh_token),
+            ("YOUTUBE_UPLOAD_CLIENT_ID", client_id),
+            ("YOUTUBE_UPLOAD_CLIENT_SECRET", client_secret),
+            ("YOUTUBE_UPLOAD_REFRESH_TOKEN", refresh_token),
         )
         if not val
     ]
@@ -38,6 +38,10 @@ def _build_youtube_client():
         raise RuntimeError(
             f"חסרים משתני סביבה להעלאה ליוטיוב: {', '.join(missing)}"
         )
+
+    upload_project_id = os.getenv("YOUTUBE_UPLOAD_PROJECT_ID", "").strip()
+    if not upload_project_id.startswith("mfk110-"):
+        raise RuntimeError("YOUTUBE_UPLOAD_PROJECT_ID חייב להתחיל בקידומת mfk110-.")
 
     creds = Credentials(
         token=None,
@@ -52,7 +56,7 @@ def _build_youtube_client():
 
 
 def check_youtube_oauth() -> None:
-    """Validate the configured refresh token without uploading or changing channel content."""
+    """Validate the dedicated mfk110 upload project OAuth token without uploading."""
     _build_youtube_client()
 
 
