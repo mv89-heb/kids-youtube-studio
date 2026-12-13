@@ -516,12 +516,14 @@
       <div class="status-pills">
         <span class="pill" title="מפתח Gemini API">
           <span class="dot {{ 'ok' if env.gemini_ready else 'warn' }}"></span>
-          Gemini {{ 'מחובר' if env.gemini_ready else 'חסר מפתח' }}
+          Gemini {{ 'מפתח מוגדר' if env.gemini_ready else 'חסר מפתח' }}
         </span>
         <span class="pill" title="הרשאות העלאה ליוטיוב">
           <span class="dot {{ 'ok' if env.youtube_ready else 'warn' }}"></span>
-          YouTube {{ 'מחובר' if env.youtube_ready else 'לא מוגדר' }}
+          YouTube {{ 'פרטי OAuth מוגדרים' if env.youtube_ready else 'לא מוגדר' }}
         </span>
+        <button type="button" class="secondary" id="youtubeCheckBtn">בדוק חיבור YouTube</button>
+        <span class="pill" id="youtubeCheckResult" role="status" aria-live="polite">החיבור טרם אומת</span>
         <span class="pill" title="מוזיקת רקע assets/bg_music.mp3">
           <span class="dot {{ 'ok' if env.bg_music_ready else 'warn' }}"></span>
           מוזיקת רקע {{ 'קיימת' if env.bg_music_ready else 'ללא' }}
@@ -690,6 +692,8 @@
     const episodesGrid = document.getElementById("episodesGrid");
     const suggestBtn = document.getElementById("suggestBtn");
     const suggestStatus = document.getElementById("suggestStatus");
+    const youtubeCheckBtn = document.getElementById("youtubeCheckBtn");
+    const youtubeCheckResult = document.getElementById("youtubeCheckResult");
 
     let displayedEpisodes = [...INITIAL_EPISODES];
     let selectedTitle = null;
@@ -790,6 +794,23 @@
     }
 
     renderEpisodes();
+
+    youtubeCheckBtn.addEventListener("click", async () => {
+      youtubeCheckBtn.disabled = true;
+      youtubeCheckBtn.textContent = "בודק OAuth...";
+      youtubeCheckResult.textContent = "מתבצעת בדיקת OAuth מול Google...";
+      try {
+        const res = await fetch("/api/youtube-status", { cache: "no-store" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "בדיקת החיבור נכשלה.");
+        youtubeCheckResult.textContent = data.message || (data.connected ? "החיבור תקין." : "החיבור נכשל.");
+      } catch (err) {
+        youtubeCheckResult.textContent = err.message || "לא ניתן לבדוק את החיבור כרגע.";
+      } finally {
+        youtubeCheckBtn.disabled = false;
+        youtubeCheckBtn.textContent = "בדוק חיבור YouTube";
+      }
+    });
 
     suggestBtn.addEventListener("click", async () => {
       suggestBtn.disabled = true;
