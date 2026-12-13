@@ -28,3 +28,5 @@ services:
         value: "false"
       - key: CONTENT_RIGHTS_MANIFEST_PATH
         value: "assets/content_rights_manifest.json"
+      - key: BG_MUSIC_LICENSE_CONFIRMED
+        value: "false"
