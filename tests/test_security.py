@@ -52,6 +52,7 @@ def test_valid_basic_auth_can_load_studio_and_episodes(monkeypatch):
 
     assert page.status_code == 200
     assert "עולם הקטנטנים" in page.text
+    assert "אוטומציה יומית של הערוץ" in page.text
     assert episodes.status_code == 200
     assert len(episodes.json()["episodes"]) >= 10
 
