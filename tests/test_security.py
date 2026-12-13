@@ -301,3 +301,22 @@ def test_automation_tick_does_not_queue_duplicate_daily_run(monkeypatch):
     response = client.post("/api/automation/tick", headers={"Authorization": "Bearer expected-token"})
     assert response.status_code == 200
     assert response.json()["status"] == "already_scheduled"
+
+
+def test_automation_status_reports_database_connectivity(monkeypatch):
+    from app import automation_store
+
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("AUTOMATION_ENABLED", "true")
+    monkeypatch.setenv("AUTOMATION_WEBHOOK_TOKEN", "expected-token")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused")
+    monkeypatch.setattr(automation_store, "ensure_schema", lambda: None)
+    monkeypatch.setattr(automation_store, "list_recent_runs", lambda limit=10: [])
+
+    response = client.get("/api/automation/status", auth=("admin", "test-password-123"))
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["enabled"] is True
+    assert payload["database_configured"] is True
+    assert payload["database_connected"] is True
+    assert payload["webhook_configured"] is True
