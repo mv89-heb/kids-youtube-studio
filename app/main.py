@@ -20,6 +20,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from app.pipeline import ALLOWED_VOICES, BG_MUSIC_PATH, run_video_pipeline
+from app.youtube_uploader import check_youtube_oauth
 from app.series import (
     LAUNCH_EPISODES,
     SERIES_NAME_HE,
@@ -280,6 +281,26 @@ async def suggest_episodes_endpoint(payload: SuggestEpisodesRequest):
 async def health():
     # Public, low-information health check for Render; never disclose secret readiness.
     return {"status": "ok", "time": _now_24h()}
+
+
+@app.get("/api/youtube-status", dependencies=[Depends(require_studio_auth)])
+async def youtube_status():
+    """Verify OAuth refresh-token validity without starting a paid generation or upload."""
+    try:
+        check_youtube_oauth()
+    except Exception as exc:
+        error_text = str(exc).lower()
+        if "invalid_grant" in error_text:
+            message = "אסימון YouTube פג או בוטל. יש להפיק YOUTUBE_REFRESH_TOKEN חדש."
+        elif "invalid_client" in error_text:
+            message = "פרטי OAuth של Google אינם תקינים. יש לבדוק Client ID ו-Client Secret."
+        elif "חסרים משתני סביבה" in error_text:
+            message = "חסרים משתני YouTube OAuth ב-Render."
+        else:
+            message = "אימות YouTube OAuth נכשל. יש לבדוק את הגדרות OAuth ואת הרשאות YouTube Data API."
+        logger.warning("YouTube OAuth preflight failed (%s)", type(exc).__name__)
+        return {"connected": False, "message": message}
+    return {"connected": True, "message": "YouTube OAuth תקין: רענון אסימון הגישה הצליח."}
 
 
 @app.post("/api/generate", dependencies=[Depends(require_studio_auth)])

@@ -51,6 +51,11 @@ def _build_youtube_client():
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
 
+def check_youtube_oauth() -> None:
+    """Validate the configured refresh token without uploading or changing channel content."""
+    _build_youtube_client()
+
+
 def upload_video_to_youtube(
     video_path: Path,
     title: str,
