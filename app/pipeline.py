@@ -31,7 +31,7 @@ from google import genai
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from app.series import NUMI_CHARACTER_ANCHOR_EN, SERIES_NAME_HE
+from app.series import CHARACTER_ANCHOR_EN, CHARACTER_LABEL_HE, SERIES_NAME_HE
 from app.youtube_uploader import upload_video_to_youtube
 
 logger = logging.getLogger(__name__)
@@ -46,7 +46,7 @@ SCENE_PADDING_SECONDS = 0.45
 ALLOWED_VOICES = ("he-IL-HilaNeural", "he-IL-AvriNeural")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 BG_MUSIC_PATH = PROJECT_ROOT / "assets" / "bg_music.mp3"
-NUMI_MASTER_REF_PATH = PROJECT_ROOT / "assets" / "numi_master_ref.jpg"
+CHARACTER_MASTER_REF_PATH = PROJECT_ROOT / "assets" / "world_kids_character_master.jpg"
 TEXT_MODEL_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-2.5-flash")
 
 ProgressCallback = Callable[[int, str, Optional[dict]], None]
@@ -239,14 +239,14 @@ def generate_storyboard(
     locked_anchor = (
         character_anchor_override.strip()
         if character_anchor_override and character_anchor_override.strip()
-        else (NUMI_CHARACTER_ANCHOR_EN if series_character_lock else "")
+        else (CHARACTER_ANCHOR_EN if series_character_lock else "")
     )
     series_block = ""
     if locked_anchor:
         series_block = (
-            f"גיבור הסדרה הקבוע: '{SERIES_NAME_HE}'.\n"
+            f"גיבור הסדרה הקבוע: '{CHARACTER_LABEL_HE}' בסדרת '{SERIES_NAME_HE}'.\n"
             f"התיאור הוויזואלי הנעול של הגיבור (השתמש בדיוק בו): {locked_anchor}\n"
-            "דאג ש-'נומי הדובון' יהיה הגיבור הראשי בכל הסצנות, באווירה רגועה, חמה ומרגיעה "
+            "דאג ש-'החבר הקטן' יהיה הגיבור הראשי בכל הסצנות, באווירה רגועה, חמה ומרגיעה "
             "(Low-Stimulation, מתאים גם לצפייה לפני השינה), ושהכותרת תכלול את השם 'נומי הדובון'.\n\n"
         )
 
@@ -260,9 +260,9 @@ def generate_storyboard(
         "1. כתוב סיפור רציף, חם, מהנה, בטוח וחינוכי בעברית טבעית ותקנית לילדים.\n"
         "2. כל סצנה (`narration_he`) תהיה באורך של 18 עד 28 מילים בדיוק בעברית, בקצב נוח ומרגיע לקריינות.\n"
         "3. הגדר `character_visual_anchor_en` באנגלית: תיאור ויזואלי מדויק ועקבי של הדמות הראשית "
-        "(מראה, צבעים, בגדים, הבעה וסגנון איור 3D Pixar-style / storybook רך וצבעוני).\n"
+        "(מראה, צבעים, בגדים, הבעה וסגנון איור 3D storybook מקורי, רך וצבעוני שאינו מחקה אולפן או זיכיון מוכר).\n"
         "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר את ההתרחשות, התאורה, הרקע והרגש בסצנה "
-        "בסגנון איור ספר ילדים צבעוני ורגוע בפורמט רחב 16:9, ללא טקסט או אותיות בתמונה.\n"
+        "בסגנון איור ספר ילדים מקורי בפורמט רחב 16:9, ללא טקסט או אותיות. אין לחקות דמויות, מותגים, זיכיונות, אמנים או סגנון מזוהה של אולפן.\n"
         "5. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
         "ורשימת `tags` רלוונטית.\n"
         "החזר JSON תקין התואם במדויק לסכמה המבוקשת."
@@ -703,7 +703,7 @@ def run_video_pipeline(
         if series_character_lock and NUMI_MASTER_REF_PATH.exists() and NUMI_MASTER_REF_PATH.stat().st_size > 0:
             report(
                 18,
-                f"טוען את תמונת המאסטר הקבועה של {SERIES_NAME_HE} (assets/numi_master_ref.jpg)...",
+                f"טוען את תמונת המאסטר הקבועה של {SERIES_NAME_HE} (assets/world_kids_character_master.jpg)...",
                 None,
             )
             shutil.copy2(NUMI_MASTER_REF_PATH, char_ref_path)
