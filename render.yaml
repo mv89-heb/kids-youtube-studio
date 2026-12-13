@@ -30,3 +30,13 @@ services:
         value: "assets/content_rights_manifest.json"
       - key: BG_MUSIC_LICENSE_CONFIRMED
         value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTOMATION_WEBHOOK_TOKEN
+        sync: false
+      - key: AUTOMATION_ENABLED
+        value: "false"
+      - key: AUTO_UPLOAD_ENABLED
+        value: "false"
+      - key: AUTO_UPLOAD_PRIVACY_STATUS
+        value: "private"
