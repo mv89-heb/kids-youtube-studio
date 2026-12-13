@@ -15,9 +15,16 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: YOUTUBE_CLIENT_ID
+      # Dedicated YouTube upload project. Google Cloud project ID must start with mfk110-.
+      - key: YOUTUBE_UPLOAD_PROJECT_ID
         sync: false
-      - key: YOUTUBE_CLIENT_SECRET
+      - key: YOUTUBE_UPLOAD_CLIENT_ID
         sync: false
-      - key: YOUTUBE_REFRESH_TOKEN
+      - key: YOUTUBE_UPLOAD_CLIENT_SECRET
         sync: false
+      - key: YOUTUBE_UPLOAD_REFRESH_TOKEN
+        sync: false
+      - key: AUTO_PUBLISH_ENABLED
+        value: "false"
+      - key: CONTENT_RIGHTS_MANIFEST_PATH
+        value: "assets/content_rights_manifest.json"
