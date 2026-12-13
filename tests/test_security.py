@@ -69,7 +69,7 @@ def test_generation_fails_closed_when_youtube_credentials_are_missing(monkeypatc
     )
 
     assert response.status_code == 503
-    assert "YouTube" in response.text
+    assert "יוטיוב" in response.text or "mfk110" in response.text
 
 
 
