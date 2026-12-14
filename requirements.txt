@@ -3,7 +3,6 @@ uvicorn[standard]
 jinja2
 pydantic
 google-genai>=3.5.0
-edge-tts
 Pillow
 requests
 google-api-python-client

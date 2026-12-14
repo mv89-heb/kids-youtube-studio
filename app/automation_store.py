@@ -51,7 +51,15 @@ def record_scheduled_run(*, run_date: date, title: str, topic: str, source: str)
             """
             INSERT INTO studio_automation_runs (run_date, title, topic, source, status)
             VALUES (%s, %s, %s, %s, 'scheduled')
-            ON CONFLICT (run_date) DO NOTHING
+            ON CONFLICT (run_date) DO UPDATE
+                SET title = EXCLUDED.title,
+                    topic = EXCLUDED.topic,
+                    source = EXCLUDED.source,
+                    status = 'scheduled',
+                    job_id = NULL,
+                    error_text = NULL,
+                    updated_at = NOW()
+                WHERE studio_automation_runs.status IN ('deferred', 'failed')
             RETURNING run_date
             """,
             (run_date, title, topic, source),

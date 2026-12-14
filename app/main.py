@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from app.pipeline import ALLOWED_VOICES, BG_MUSIC_PATH, run_video_pipeline
+from app.pipeline import ALLOWED_VOICES, is_bg_music_ready, normalize_voice, run_video_pipeline
 from app.youtube_uploader import check_youtube_oauth
 from app.rights import publication_rights_readiness
 from app import automation_store
@@ -144,7 +144,7 @@ def _env_readiness() -> dict[str, bool]:
         ))
         and os.getenv("YOUTUBE_UPLOAD_PROJECT_ID", "").strip().startswith("mfk110-")
     )
-    bg_music_ready = BG_MUSIC_PATH.exists() and BG_MUSIC_PATH.stat().st_size > 0
+    bg_music_ready = is_bg_music_ready()
     return {
         "gemini_ready": gemini_ready,
         "youtube_ready": youtube_ready,
@@ -156,9 +156,16 @@ class GenerateRequest(BaseModel):
     topic: str = Field(..., min_length=2, max_length=260, description="נושא הסרטון")
     target_age: str = Field(default="4-6", min_length=1, max_length=30, description="גיל יעד")
     duration_minutes: int = Field(default=4, ge=3, le=5, description="אורך הסרטון בדקות (3-5)")
-    voice: Literal["he-IL-HilaNeural", "he-IL-AvriNeural"] = Field(
-        default="he-IL-HilaNeural",
-        description="קול קריינות בעברית",
+    voice: Literal[
+        "Sulafat",
+        "Vindemiatrix",
+        "Achird",
+        "Leda",
+        "he-IL-HilaNeural",
+        "he-IL-AvriNeural",
+    ] = Field(
+        default="Sulafat",
+        description="קול קריינות בעברית (Gemini 3.8 TTS)",
     )
     privacy_status: Literal["private", "unlisted", "public"] = Field(
         default="private",
@@ -362,7 +369,7 @@ async def automation_tick(request: Request):
             topic=idea["topic"],
             target_age=idea.get("target_age", "4-6"),
             duration_minutes=int(idea.get("duration_minutes", 4)),
-            voice=idea.get("voice", "he-IL-HilaNeural"),
+            voice=idea.get("voice", "Sulafat"),
             privacy_status=requested_privacy,
             auto_upload=auto_upload,
             series_character_lock=True,
@@ -479,7 +486,7 @@ async def start_generation(payload: GenerateRequest):
         "topic": payload.topic,
         "target_age": payload.target_age,
         "duration_minutes": payload.duration_minutes,
-        "voice": payload.voice,
+        "voice": normalize_voice(payload.voice),
         "privacy_status": payload.privacy_status,
         "auto_upload": payload.auto_upload,
         "youtube_title": None,

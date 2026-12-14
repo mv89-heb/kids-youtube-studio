@@ -4,14 +4,15 @@ Handles:
 1. Hebrew kids storyboard & script generation via google-genai Structured Output.
 2. Character reference + 16:9 (1280x720) scene illustrations via gemini-3.1-flash-lite-image
    with automatic $0 fallback to Pollinations on quota/payment errors (402/429).
-3. Hebrew TTS narration via edge-tts + exact duration probing via ffprobe.
-4. Per-scene 720p/24fps zoompan clips + FFmpeg concat + optional assets/bg_music.mp3 mix.
+3. Commercial-ready Hebrew TTS narration via Gemini 3.8 TTS (gemini-3.8-flash-lite-tts
+   with fallback to gemini-3.8-flash-tts) + exact duration probing via ffprobe.
+4. Per-scene 720p/24fps zoompan clips (Render Free memory-safe) + FFmpeg concat +
+   optional license-verified assets/bg_music.mp3 mix.
 5. Guaranteed temporary directory cleanup (/tmp/{job_id}) inside a finally block.
 """
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import io
 import logging
@@ -25,7 +26,6 @@ from pathlib import Path
 from typing import Callable, Literal, Optional
 from urllib.parse import quote
 
-import edge_tts
 import requests
 from google import genai
 from PIL import Image, ImageOps
@@ -39,15 +39,48 @@ logger = logging.getLogger(__name__)
 # Constants
 DEFAULT_TEXT_MODEL = "gemini-4-hydrogen"
 DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
+DEFAULT_TTS_MODEL = "gemini-3.8-flash-lite-tts"
+TTS_MODEL_FALLBACKS = ("gemini-3.8-flash-tts",)
 VIDEO_WIDTH = 1280
 VIDEO_HEIGHT = 720
 VIDEO_FPS = 24
 SCENE_PADDING_SECONDS = 0.45
-ALLOWED_VOICES = ("he-IL-HilaNeural", "he-IL-AvriNeural")
+ALLOWED_VOICES = ("Sulafat", "Vindemiatrix", "Achird", "Leda")
+LEGACY_VOICE_MAP = {
+    "he-IL-HilaNeural": "Sulafat",
+    "he-IL-AvriNeural": "Achird",
+}
+VOICE_STYLES = {
+    "Sulafat": "warm, gentle, comforting Hebrew children's storybook narrator, calm and unhurried pace",
+    "Vindemiatrix": "soft, soothing Hebrew bedtime storyteller, slow calm and reassuring rhythm",
+    "Achird": "friendly, warm, cheerful Hebrew children's storyteller, clear and relaxed pace",
+    "Leda": "light, curious, gentle Hebrew storybook narrator, clear and pleasant pace",
+}
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-BG_MUSIC_PATH = (PROJECT_ROOT / "assets" / "bg_music.mp3") if os.getenv("BG_MUSIC_LICENSE_CONFIRMED", "false").strip().lower() == "true" else (PROJECT_ROOT / "assets" / "__music_disabled_until_license_review__.mp3")
+BG_MUSIC_ASSET_PATH = PROJECT_ROOT / "assets" / "bg_music.mp3"
 CHARACTER_MASTER_REF_PATH = PROJECT_ROOT / "assets" / "world_kids_character_master.jpg"
-TEXT_MODEL_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-2.5-flash")
+TEXT_MODEL_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+
+
+def get_bg_music_path() -> Optional[Path]:
+    """Return assets/bg_music.mp3 only when commercial license review is explicitly confirmed."""
+    if os.getenv("BG_MUSIC_LICENSE_CONFIRMED", "false").strip().lower() != "true":
+        return None
+    if BG_MUSIC_ASSET_PATH.exists() and BG_MUSIC_ASSET_PATH.stat().st_size > 0:
+        return BG_MUSIC_ASSET_PATH
+    return None
+
+
+def is_bg_music_ready() -> bool:
+    """Return True if background music is both license-confirmed and present on disk."""
+    return get_bg_music_path() is not None
+
+
+def normalize_voice(voice: str) -> str:
+    """Map legacy Edge TTS voice names to Gemini 3.8 TTS voices and default safely."""
+    cleaned = (voice or "").strip()
+    mapped = LEGACY_VOICE_MAP.get(cleaned, cleaned)
+    return mapped if mapped in ALLOWED_VOICES else ALLOWED_VOICES[0]
 
 ProgressCallback = Callable[[int, str, Optional[dict]], None]
 
@@ -138,6 +171,14 @@ def _create_genai_client() -> Optional[genai.Client]:
     return genai.Client(api_key=api_key)
 
 
+def _create_genai_tts_client() -> Optional[genai.Client]:
+    """Create a v1beta google-genai client for Gemini 3.8 TTS Interactions API."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None
+    return genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+
+
 def _is_quota_or_payment_error(exc: Exception) -> bool:
     """Return True if an exception indicates a 402/429 quota or billing error."""
     status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
@@ -162,7 +203,7 @@ def _is_quota_or_payment_error(exc: Exception) -> bool:
 def _is_model_permission_or_unavailable_error(exc: Exception) -> bool:
     """Return True if an exception indicates permission/not-found/unavailable model error."""
     status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
-    if status_code in (400, 403, 404, 429, 503):
+    if status_code in (403, 404, 429, 503):
         return True
 
     msg = str(exc).lower()
@@ -175,9 +216,9 @@ def _is_model_permission_or_unavailable_error(exc: Exception) -> bool:
         "not_found",
         "unavailable",
         "does not have access",
-        "model",
-        "unsupported",
-        "invalid argument",
+        "unsupported model",
+        "model not found",
+        "resource_exhausted",
     )
     return any(k in msg for k in keywords)
 
@@ -187,6 +228,16 @@ def _build_text_model_candidates() -> list[str]:
     primary = os.getenv("GEMINI_TEXT_MODEL", DEFAULT_TEXT_MODEL).strip() or DEFAULT_TEXT_MODEL
     candidates: list[str] = []
     for model_name in (primary, *TEXT_MODEL_FALLBACKS):
+        if model_name and model_name not in candidates:
+            candidates.append(model_name)
+    return candidates
+
+
+def _build_tts_model_candidates() -> list[str]:
+    """Return ordered deduplicated Gemini TTS model candidates with automatic fallback."""
+    primary = os.getenv("GEMINI_TTS_MODEL", DEFAULT_TTS_MODEL).strip() or DEFAULT_TTS_MODEL
+    candidates: list[str] = []
+    for model_name in (primary, *TTS_MODEL_FALLBACKS):
         if model_name and model_name not in candidates:
             candidates.append(model_name)
     return candidates
@@ -234,7 +285,6 @@ def generate_storyboard(
         if scene_count_override is not None
         else max(18, min(30, duration_clamped * 6))
     )
-    text_model = os.getenv("GEMINI_TEXT_MODEL", DEFAULT_TEXT_MODEL).strip() or DEFAULT_TEXT_MODEL
 
     locked_anchor = (
         character_anchor_override.strip()
@@ -263,7 +313,7 @@ def generate_storyboard(
         "(מראה, צבעים, בגדים, הבעה וסגנון איור 3D storybook מקורי, רך וצבעוני שאינו מחקה אולפן או זיכיון מוכר).\n"
         "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר את ההתרחשות, התאורה, הרקע והרגש בסצנה "
         "בסגנון איור ספר ילדים מקורי בפורמט רחב 16:9, ללא טקסט או אותיות. אין לחקות דמויות, מותגים, זיכיונות, אמנים או סגנון מזוהה של אולפן.\n"
-        "5. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\\n"
+        "5. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\n"
         "6. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
         "ורשימת `tags` רלוונטית.\n"
         "החזר JSON תקין התואם במדויק לסכמה המבוקשת."
@@ -484,17 +534,96 @@ def probe_media_duration(media_path: Path) -> float:
     return duration
 
 
-async def _synthesize_tts_async(text_he: str, voice: str, output_path: Path) -> None:
-    communicate = edge_tts.Communicate(text=text_he, voice=voice)
-    await communicate.save(str(output_path))
+def generate_scene_narration(
+    text_he: str,
+    voice: str,
+    output_path: Path,
+    client: Optional[genai.Client] = None,
+) -> float:
+    """Generate Hebrew WAV narration via Gemini 3.8 TTS and return its duration in seconds."""
+    tts_client = client if client is not None else _create_genai_tts_client()
+    if tts_client is None:
+        raise RuntimeError(
+            "משתנה הסביבה GEMINI_API_KEY אינו מוגדר. יש להגדיר מפתח API להפקת קריינות ב-Gemini TTS."
+        )
 
-
-def generate_scene_narration(text_he: str, voice: str, output_path: Path) -> float:
-    """Generate Hebrew MP3 narration via edge-tts and return its duration in seconds."""
-    selected_voice = voice if voice in ALLOWED_VOICES else ALLOWED_VOICES[0]
+    selected_voice = normalize_voice(voice)
+    style = VOICE_STYLES.get(
+        selected_voice,
+        "warm, gentle, calm Hebrew children's storybook narrator, unhurried pace",
+    )
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    asyncio.run(_synthesize_tts_async(text_he=text_he, voice=selected_voice, output_path=output_path))
-    return probe_media_duration(output_path)
+
+    candidate_models = _build_tts_model_candidates()
+    last_exc: Optional[Exception] = None
+
+    for idx, candidate_model in enumerate(candidate_models):
+        for attempt in range(1, 3):
+            try:
+                interaction = tts_client.interactions.create(
+                    model=candidate_model,
+                    input=[
+                        {
+                            "type": "user_input",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": text_he,
+                                    "annotations": [
+                                        {
+                                            "type": "speech_metadata",
+                                            "style": style,
+                                        }
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                    response_format={"type": "audio"},
+                    generation_config={
+                        "speech_config": [
+                            {"voice": selected_voice},
+                        ]
+                    },
+                )
+                output_audio = getattr(interaction, "output_audio", None)
+                audio_b64 = getattr(output_audio, "data", None) if output_audio else None
+                if not audio_b64:
+                    raise RuntimeError(f"מודל הקריינות {candidate_model} לא החזיר נתוני אודיו.")
+
+                audio_bytes = base64.b64decode(audio_b64)
+                if len(audio_bytes) < 128:
+                    raise RuntimeError(f"קובץ האודיו שהתקבל מ-{candidate_model} ריק או קטן מדי.")
+
+                output_path.write_bytes(audio_bytes)
+                if idx > 0:
+                    logger.info("Narration synthesized via fallback TTS model: %s", candidate_model)
+                return probe_media_duration(output_path)
+            except Exception as exc:
+                last_exc = exc
+                is_transient = _is_quota_or_payment_error(exc) or "503" in str(exc) or "unavailable" in str(exc).lower()
+                if attempt < 2 and is_transient:
+                    wait_seconds = 3 * attempt
+                    logger.warning(
+                        "Gemini TTS '%s' transient error (%s). Retrying in %ds...",
+                        candidate_model,
+                        exc,
+                        wait_seconds,
+                    )
+                    time.sleep(wait_seconds)
+                    continue
+                has_next = idx < len(candidate_models) - 1
+                if has_next and _is_model_permission_or_unavailable_error(exc):
+                    logger.warning(
+                        "Gemini TTS model '%s' failed (%s). Falling back to '%s'...",
+                        candidate_model,
+                        exc,
+                        candidate_models[idx + 1],
+                    )
+                    break
+                raise
+
+    raise RuntimeError(f"כשל בהפקת קריינות דרך Gemini TTS: {last_exc}") from last_exc
 
 
 def create_scene_clip(
@@ -505,7 +634,7 @@ def create_scene_clip(
     scene_number: int,
     padding_seconds: float = SCENE_PADDING_SECONDS,
 ) -> Path:
-    """Turn a scene image and narration MP3 into a 720p/24fps MP4 clip with zoompan."""
+    """Turn a scene image and narration WAV into a 720p/24fps MP4 clip with zoompan."""
     ffmpeg_bin = resolve_binary("ffmpeg")
     clip_duration = audio_duration + padding_seconds
     total_frames = max(1, int(round(clip_duration * VIDEO_FPS)))
@@ -516,9 +645,10 @@ def create_scene_clip(
     else:
         zoom_expr = f"1.08-0.08*on/{total_frames}"
 
+    # 1600x900 intermediate canvas keeps zoompan smooth while staying safe inside Render Free 512MB RAM
     vf = (
-        "scale=2560:1440:force_original_aspect_ratio=increase,"
-        "crop=2560:1440,"
+        "scale=1600:900:force_original_aspect_ratio=increase,"
+        "crop=1600:900,"
         f"zoompan=z='{zoom_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
         f"d={total_frames}:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:fps={VIDEO_FPS},"
         "format=yuv420p"
@@ -528,6 +658,8 @@ def create_scene_clip(
     cmd = [
         ffmpeg_bin,
         "-y",
+        "-threads",
+        "2",
         "-loop",
         "1",
         "-i",
@@ -575,12 +707,14 @@ def concat_and_mix_video(
     clip_paths: list[Path],
     work_dir: Path,
     output_path: Path,
-    bg_music_path: Path = BG_MUSIC_PATH,
+    bg_music_path: Optional[Path] = None,
 ) -> Path:
-    """Concatenate all scene clips and optionally mix background music at volume=0.10."""
+    """Concatenate all scene clips and optionally mix license-verified background music at volume=0.10."""
     ffmpeg_bin = resolve_binary("ffmpeg")
     if not clip_paths:
         raise RuntimeError("אין קליפים לאיחוד.")
+
+    resolved_bg_music = bg_music_path if bg_music_path is not None else get_bg_music_path()
 
     concat_list_path = work_dir / "concat_list.txt"
     lines = []
@@ -607,7 +741,7 @@ def concat_and_mix_video(
     if res.returncode != 0:
         raise RuntimeError(f"שגיאת FFmpeg באיחוד הקליפים: {res.stderr[-600:]}")
 
-    if bg_music_path.exists() and bg_music_path.stat().st_size > 0:
+    if resolved_bg_music is not None and resolved_bg_music.exists() and resolved_bg_music.stat().st_size > 0:
         total_duration = probe_media_duration(merged_path)
         fade_start = max(0.0, total_duration - 2.0)
         mix_cmd = [
@@ -618,7 +752,7 @@ def concat_and_mix_video(
             "-stream_loop",
             "-1",
             "-i",
-            str(bg_music_path),
+            str(resolved_bg_music),
             "-filter_complex",
             (
                 f"[1:a]volume=0.10,afade=t=out:st={fade_start:.2f}:d=2.0[bg];"
@@ -657,7 +791,7 @@ def run_video_pipeline(
     topic: str,
     target_age: str,
     duration_minutes: int = 4,
-    voice: str = "he-IL-HilaNeural",
+    voice: str = "Sulafat",
     privacy_status: str = "private",
     auto_upload: bool = True,
     series_character_lock: bool = True,
@@ -672,10 +806,12 @@ def run_video_pipeline(
             progress_callback(pct, message, extra)
 
     work_dir = get_work_dir(job_id)
-    logger.info("Starting job %s in work_dir=%s", job_id, work_dir)
+    selected_voice = normalize_voice(voice)
+    logger.info("Starting job %s in work_dir=%s (voice=%s)", job_id, work_dir, selected_voice)
 
     try:
         genai_client = _create_genai_client()
+        tts_client = _create_genai_tts_client()
 
         # 1. Storyboard
         if storyboard_override is not None:
@@ -754,14 +890,15 @@ def run_video_pipeline(
 
             report(
                 min(84, base_pct + 1),
-                f"סצנה {idx}/{total_scenes}: מקליט קריינות בעברית ({voice})...",
+                f"סצנה {idx}/{total_scenes}: מפיק קריינות בעברית ב-Gemini TTS ({selected_voice})...",
                 {"current_scene": idx, "total_scenes": total_scenes},
             )
-            scene_audio_path = work_dir / f"scene_{idx:03d}.mp3"
+            scene_audio_path = work_dir / f"scene_{idx:03d}.wav"
             audio_duration = generate_scene_narration(
                 text_he=scene.narration_he,
-                voice=voice,
+                voice=selected_voice,
                 output_path=scene_audio_path,
+                client=tts_client,
             )
 
             report(
@@ -801,7 +938,9 @@ def run_video_pipeline(
             "duration_seconds": round(final_duration, 2),
             "file_size_mb": final_size_mb,
             "image_providers": sorted(image_providers_used),
-            "bg_music_applied": BG_MUSIC_PATH.exists(),
+            "tts_provider": "gemini-tts",
+            "voice": selected_voice,
+            "bg_music_applied": is_bg_music_ready(),
             "uploaded": False,
             "youtube_url": None,
             "video_id": None,

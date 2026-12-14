@@ -1,9 +1,10 @@
-"""Local CLI helper to obtain YOUTUBE_REFRESH_TOKEN from client_secrets.json.
+"""Local CLI helper to obtain the YouTube upload OAuth credentials.
 
 Usage:
     python scripts/get_youtube_token.py path/to/client_secrets.json
-"""
 
+The output names match the YOUTUBE_UPLOAD_* variables consumed by the app.
+"""
 from __future__ import annotations
 
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+REQUIRED_PROJECT_PREFIX = "mfk110-"
 
 
 def main() -> int:
@@ -33,7 +35,8 @@ def main() -> int:
 
     if not creds.refresh_token:
         print(
-            "[שגיאה] לא התקבל refresh_token. נסה להסיר הרשאה קודמת מחשבון Google ולהריץ שוב."
+            "[שגיאה] לא התקבל refresh_token. נסה להסיר הרשאה קודמת "
+            "מחשבון Google ולהריץ שוב."
         )
         return 1
 
@@ -41,12 +44,27 @@ def main() -> int:
     client_block = raw.get("installed") or raw.get("web") or {}
     client_id = client_block.get("client_id", creds.client_id or "")
     client_secret = client_block.get("client_secret", creds.client_secret or "")
+    project_id = raw.get("project_id") or client_block.get("project_id") or ""
 
-    print("\n=== העתק את משתני הסביבה הבאים להגדרות Render ===")
-    print(f"YOUTUBE_CLIENT_ID={client_id}")
-    print(f"YOUTUBE_CLIENT_SECRET={client_secret}")
-    print(f"YOUTUBE_REFRESH_TOKEN={creds.refresh_token}")
-    print("==================================================\n")
+    print("\n=== משתני YouTube Upload עבור Render ===")
+    print(f"YOUTUBE_UPLOAD_CLIENT_ID={client_id}")
+    print(f"YOUTUBE_UPLOAD_CLIENT_SECRET={client_secret}")
+    print(f"YOUTUBE_UPLOAD_REFRESH_TOKEN={creds.refresh_token}")
+
+    if project_id.startswith(REQUIRED_PROJECT_PREFIX):
+        print(f"YOUTUBE_UPLOAD_PROJECT_ID={project_id}")
+    else:
+        print(
+            "YOUTUBE_UPLOAD_PROJECT_ID=<הזן את מזהה פרויקט Google Cloud "
+            f"שמתחיל ב-{REQUIRED_PROJECT_PREFIX}>"
+        )
+        if project_id:
+            print(
+                "[הערה] project_id שנמצא בקובץ אינו עומד בקידומת הנדרשת; "
+                "לא הועתק אוטומטית."
+            )
+
+    print("========================================\n")
     return 0
 
 

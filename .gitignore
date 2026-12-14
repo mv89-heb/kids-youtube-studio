@@ -27,7 +27,7 @@ ENV/
 !assets/
 !assets/*
 !assets/bg_music.mp3
-!assets/numi_master_ref.jpg
+!assets/world_kids_character_master.jpg
 
 # OS & Editors
 .DS_Store

@@ -4,10 +4,10 @@
 
 ## יכולות עיקריות
 - **סדרת "החבר הקטן" מובנית:** נעילת דמות קבועה באמצעות תמונת מאסטר (`assets/world_kids_character_master.jpg`) + 10 פרקי השקה לבחירה בלחיצה אחת וכפתור להצעת פרקים חדשים.
-- **תסריט ו-Storyboard בעברית:** Structured Output עם Pydantic דרך `google-genai` (`gemini-4-hydrogen` עם Fallback אוטומטי ל-`gemini-3.5-flash-lite` ול-`gemini-2.5-flash` במקרה של שגיאת הרשאה או זמינות).
+- **תסריט ו-Storyboard בעברית:** Structured Output עם Pydantic דרך `google-genai` (`gemini-4-hydrogen` עם Fallback אוטומטי ל-`gemini-3.5-flash-lite` ול-`gemini-3.1-flash-lite` במקרה של שגיאת הרשאה או זמינות).
 - **איורי 16:9 עם עקביות דמות:** שימוש ב-`assets/world_kids_character_master.jpg` כרפרנס קבוע במצב סדרה דרך `gemini-3.1-flash-lite-image`, עם Fallback אוטומטי ל-Pollinations במקרה של שגיאת מכסה/תשלום (`402`/`429`).
-- **קריינות בעברית:** `edge-tts` בקולות `he-IL-HilaNeural` ו-`he-IL-AvriNeural` עם מדידת אורך מדויקת דרך `ffprobe`.
-- **עריכת וידאו ב-FFmpeg:** קליפים באיכות `720p` (`1280x720`) ב-`24fps` באורך הקריינות + `0.45` שניות, תנועת מצלמה עדינה (`zoompan` לסירוגין Zoom-In / Zoom-Out), איחוד ב-`concat`, ומיקס נעימת ערש רגועה ללא זכויות יוצרים (`assets/bg_music.mp3`) בעוצמה `volume=0.10`.
+- **קריינות בעברית:** Gemini 3.8 TTS (`gemini-3.8-flash-lite-tts` עם Fallback אוטומטי ל-`gemini-3.8-flash-tts`) דרך `google-genai` Interactions API בקולות `Sulafat`, `Vindemiatrix`, `Achird`, `Leda`, עם מדידת אורך מדויקת דרך `ffprobe`.
+- **עריכת וידאו ב-FFmpeg:** קליפים באיכות `720p` (`1280x720`) ב-`24fps` באורך הקריינות + `0.45` שניות, תנועת מצלמה עדינה (`zoompan` לסירוגין Zoom-In / Zoom-Out, מותאם לזיכרון Render Free), איחוד ב-`concat`, ומיקס מוזיקת רקע מאומתת רישיון (`assets/bg_music.mp3`) רק כאשר `BG_MUSIC_LICENSE_CONFIRMED=true`.
 - **פרסום ליוטיוב:** Resumable Upload דרך פרויקט Google Cloud ייעודי להעלאה בלבד, שמזהה הפרויקט שלו מתחיל ב-`mfk110-`, עם `selfDeclaredMadeForKids: true` וקטגוריה 27. פרטי OAuth נפרדים מהסטודיו.
 - **הגנת זכויות:** כל העלאה חסומה עד שקובץ `assets/content_rights_manifest.json` כולל אישור מפורש, ספקים, רישיונות וקישורי ראיות עבור יצירת התמונות והקריינות.
 - **פרסום ציבורי:** מושבת כברירת מחדל באמצעות `AUTO_PUBLISH_ENABLED=false`; אין אפשרות לעקוף את שער זכויות היוצרים דרך ה-API.
@@ -54,6 +54,7 @@ python scripts/get_youtube_token.py client_secrets.json
 - `CONTENT_RIGHTS_MANIFEST_PATH` (ברירת מחדל: `assets/content_rights_manifest.json`)
 - `GEMINI_TEXT_MODEL` (אופציונלי, ברירת מחדל: `gemini-4-hydrogen`)
 - `GEMINI_IMAGE_MODEL` (אופציונלי, ברירת מחדל: `gemini-3.1-flash-lite-image`)
+- `GEMINI_TTS_MODEL` (אופציונלי, ברירת מחדל: `gemini-3.8-flash-lite-tts`)
 
 
 ## מדיניות העלאה לערוץ ילדים

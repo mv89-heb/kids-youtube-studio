@@ -571,10 +571,12 @@
 
           <div class="row-2">
             <div class="field">
-              <label for="voice">קול קריינות בעברית</label>
+              <label for="voice">קול קריינות בעברית (Gemini 3.8 TTS)</label>
               <select id="voice" name="voice">
-                <option value="he-IL-HilaNeural" selected>הילה — he-IL-HilaNeural (חם ומרגיע)</option>
-                <option value="he-IL-AvriNeural">אברי — he-IL-AvriNeural</option>
+                <option value="Sulafat" selected>סולפאט — Sulafat (חם ומספר סיפורים)</option>
+                <option value="Vindemiatrix">וינדמיאטריקס — Vindemiatrix (רך ומרגיע לפני שינה)</option>
+                <option value="Achird">אכירד — Achird (ידידותי ונעים)</option>
+                <option value="Leda">לדה — Leda (צעיר וקליל)</option>
               </select>
             </div>
 
@@ -758,8 +760,12 @@
     };
 
     const VOICE_SHORT = {
-      "he-IL-HilaNeural": "הילה",
-      "he-IL-AvriNeural": "אברי"
+      "Sulafat": "סולפאט (חם)",
+      "Vindemiatrix": "וינדמיאטריקס (מרגיע)",
+      "Achird": "אכירד (ידידותי)",
+      "Leda": "לדה (קליל)",
+      "he-IL-HilaNeural": "סולפאט (חם)",
+      "he-IL-AvriNeural": "אכירד (ידידותי)"
     };
 
     function format24h(date) {
@@ -797,7 +803,10 @@
       topicInput.value = ep.topic;
       ageSelect.value = ep.target_age || "4-6";
       durationSelect.value = String(ep.duration_minutes || 4);
-      voiceSelect.value = ep.voice || "he-IL-HilaNeural";
+      voiceSelect.value = VOICE_SHORT[ep.voice] ? (
+        ep.voice === "he-IL-HilaNeural" ? "Sulafat" :
+        ep.voice === "he-IL-AvriNeural" ? "Achird" : ep.voice
+      ) : "Sulafat";
       seriesLockCheckbox.checked = true;
 
       renderEpisodes();
@@ -833,7 +842,7 @@
 
         const meta = document.createElement("div");
         meta.className = "ep-meta";
-        const voiceLabel = VOICE_SHORT[ep.voice] || "הילה";
+        const voiceLabel = VOICE_SHORT[ep.voice] || "סולפאט (חם)";
         meta.textContent = `גילאי ${ep.target_age} • ${ep.duration_minutes} דקות • קול: ${voiceLabel}`;
 
         btn.appendChild(top);
@@ -944,8 +953,9 @@
         resultBox.appendChild(titleEl);
 
         const metaEl = document.createElement("div");
+        const ttsLabel = r.tts_provider ? ` | קריינות: ${r.tts_provider}` : "";
         metaEl.textContent =
-          `סצנות: ${r.scene_count} | אורך: ${r.duration_seconds} שנ׳ | גודל: ${r.file_size_mb} MB | איורים: ${(r.image_providers || []).join(", ")}`;
+          `סצנות: ${r.scene_count} | אורך: ${r.duration_seconds} שנ׳ | גודל: ${r.file_size_mb} MB | איורים: ${(r.image_providers || []).join(", ")}${ttsLabel}`;
         resultBox.appendChild(metaEl);
 
         if (r.youtube_url) {
@@ -996,6 +1006,17 @@
         const res = await fetch(`/api/status/${encodeURIComponent(jobId)}`, {
           cache: "no-store"
         });
+        if (res.status === 404) {
+          stopPolling();
+          statusBadge.className = "badge failed";
+          statusBadge.textContent = "הופסק";
+          statusMessage.textContent = "המשימה לא נמצאה בזיכרון השרת (ייתכן שהשרת הופעל מחדש).";
+          jobErrorBox.textContent = "השרת הופעל מחדש במהלך ההפקה והמשימה בזיכרון התאפסה. ניתן להפעיל הפקה חדשה.";
+          jobErrorBox.classList.add("show");
+          submitBtn.disabled = false;
+          submitBtn.textContent = "התחל הפקת סרטון";
+          return;
+        }
         if (!res.ok) {
           throw new Error("לא ניתן לקרוא סטטוס משימה (" + res.status + ")");
         }

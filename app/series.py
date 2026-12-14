@@ -16,30 +16,37 @@ class EpisodeIdea(BaseModel):
     category: str = Field(description="Short Hebrew category badge.")
     target_age: Literal["3-5", "4-6", "5-8"] = Field(default="4-6")
     duration_minutes: int = Field(default=4, ge=3, le=5)
-    voice: Literal["he-IL-HilaNeural", "he-IL-AvriNeural"] = Field(default="he-IL-HilaNeural")
+    voice: Literal[
+        "Sulafat",
+        "Vindemiatrix",
+        "Achird",
+        "Leda",
+        "he-IL-HilaNeural",
+        "he-IL-AvriNeural",
+    ] = Field(default="Sulafat")
 class EpisodeIdeaList(BaseModel):
     episodes: list[EpisodeIdea] = Field(min_length=3, max_length=6)
 LAUNCH_EPISODES = [
- {"episode_number":1,"title":"החבר הקטן ופחד החושך","topic":"חבר קטן וסקרן מגלה איך אור הירח והכוכבים עוזרים לו להרגיש בטוח בלילה.","category":"לפני השינה","target_age":"3-5","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":2,"title":"לומדים לשתף במשחק","topic":"חבר קטן לומד לחלוק צעצוע אהוב עם חברים ומגלה שמשחק משותף מהנה יותר.","category":"חברות וערכים","target_age":"4-6","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":3,"title":"משימת צחצוח השיניים","topic":"חבר קטן הופך את צחצוח השיניים למשחק בוקר נעים ולומד לשמור על היגיינת הפה.","category":"הרגלים","target_age":"3-5","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":4,"title":"מה עושים כשכועסים?","topic":"מגדל קוביות נופל וחבר קטן לומד לזהות כעס, לעצור, לנשום ולבקש עזרה.","category":"רגשות","target_age":"4-6","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":5,"title":"היום הראשון בגן","topic":"חבר קטן מתכונן ליום הראשון בגן, נפרד מההורים ברוגע ומכיר חברים חדשים.","category":"גן וחברים","target_age":"3-5","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":6,"title":"האח הקטן שהגיע הביתה","topic":"חבר קטן מתמודד עם שינוי במשפחה אחרי שתינוק חדש מגיע ולומד שגם לו יש מקום ואהבה.","category":"משפחה","target_age":"4-6","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":7,"title":"מסדרים את החדר ביחד","topic":"חבר קטן מסדר צעצועים בדרך משחקית ומגלה איך סדר עוזר למצוא דברים ולנוח.","category":"הרגלים","target_age":"3-5","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":8,"title":"לילה טוב, חלומות טובים","topic":"סיפור הרדמה איטי על ענן רך, נשימות רגועות והכנה נעימה לשינה.","category":"לפני השינה","target_age":"3-5","duration_minutes":5,"voice":"he-IL-HilaNeural"},
- {"episode_number":9,"title":"ביקור ראשון אצל רופא השיניים","topic":"חבר קטן מגיע לבדיקה אצל רופא שיניים ידידותי ומגלה איך מתכוננים לביקור.","category":"אומץ וביטחון","target_age":"4-6","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":10,"title":"מסע קטן בעולם הצבעים","topic":"חבר קטן יוצא למסע שבו הוא מזהה צבעים, צורות וחפצים בטבע.","category":"למידה","target_age":"3-5","duration_minutes":4,"voice":"he-IL-HilaNeural"},
+ {"episode_number":1,"title":"החבר הקטן ופחד החושך","topic":"חבר קטן וסקרן מגלה איך אור הירח והכוכבים עוזרים לו להרגיש בטוח בלילה.","category":"לפני השינה","target_age":"3-5","duration_minutes":4,"voice":"Vindemiatrix"},
+ {"episode_number":2,"title":"לומדים לשתף במשחק","topic":"חבר קטן לומד לחלוק צעצוע אהוב עם חברים ומגלה שמשחק משותף מהנה יותר.","category":"חברות וערכים","target_age":"4-6","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":3,"title":"משימת צחצוח השיניים","topic":"חבר קטן הופך את צחצוח השיניים למשחק בוקר נעים ולומד לשמור על היגיינת הפה.","category":"הרגלים","target_age":"3-5","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":4,"title":"מה עושים כשכועסים?","topic":"מגדל קוביות נופל וחבר קטן לומד לזהות כעס, לעצור, לנשום ולבקש עזרה.","category":"רגשות","target_age":"4-6","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":5,"title":"היום הראשון בגן","topic":"חבר קטן מתכונן ליום הראשון בגן, נפרד מההורים ברוגע ומכיר חברים חדשים.","category":"גן וחברים","target_age":"3-5","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":6,"title":"האח הקטן שהגיע הביתה","topic":"חבר קטן מתמודד עם שינוי במשפחה אחרי שתינוק חדש מגיע ולומד שגם לו יש מקום ואהבה.","category":"משפחה","target_age":"4-6","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":7,"title":"מסדרים את החדר ביחד","topic":"חבר קטן מסדר צעצועים בדרך משחקית ומגלה איך סדר עוזר למצוא דברים ולנוח.","category":"הרגלים","target_age":"3-5","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":8,"title":"לילה טוב, חלומות טובים","topic":"סיפור הרדמה איטי על ענן רך, נשימות רגועות והכנה נעימה לשינה.","category":"לפני השינה","target_age":"3-5","duration_minutes":5,"voice":"Vindemiatrix"},
+ {"episode_number":9,"title":"ביקור ראשון אצל רופא השיניים","topic":"חבר קטן מגיע לבדיקה אצל רופא שיניים ידידותי ומגלה איך מתכוננים לביקור.","category":"אומץ וביטחון","target_age":"4-6","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":10,"title":"מסע קטן בעולם הצבעים","topic":"חבר קטן יוצא למסע שבו הוא מזהה צבעים, צורות וחפצים בטבע.","category":"למידה","target_age":"3-5","duration_minutes":4,"voice":"Leda"},
 ]
 BONUS_CURATED_EPISODES = [
- {"episode_number":11,"title":"רעמים וגשם בחלון","topic":"חבר קטן שומע רעמים וגשם ולומד דרכים נעימות להירגע כשמזג האוויר רועש.","category":"עונות ורוגע","target_age":"3-5","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":12,"title":"קשת של פירות וירקות","topic":"חבר קטן טועם פירות וירקות בצבעים שונים ולומד על גיוון באוכל.","category":"תזונה","target_age":"4-6","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":13,"title":"לומדים לחכות בתור","topic":"חבר קטן מחכה לתור במגלשה ומגלה משחקים קטנים שעוזרים בסבלנות.","category":"רגשות","target_age":"4-6","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":14,"title":"מילים טובות שעושות טוב","topic":"חבר קטן מגלה איך בבקשה, תודה וסליחה עוזרות לחברות.","category":"חברות וערכים","target_age":"3-5","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":15,"title":"אור קטן של חנוכה","topic":"חבר קטן חוגג חנוכה עם המשפחה ולומד על אור, מסורת וזמן משותף.","category":"חגים","target_age":"4-6","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":16,"title":"לבקש עזרה זה אמיץ","topic":"חבר קטן מתקשה לשרוך נעליים ומגלה שלבקש עזרה הוא מעשה אמיץ.","category":"אומץ וביטחון","target_age":"4-6","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":17,"title":"אמבטיית בועות רגועה","topic":"חבר קטן נהנה משגרת ערב נעימה ולומד על ניקיון ובטיחות באמבטיה.","category":"הרגלים","target_age":"3-5","duration_minutes":4,"voice":"he-IL-HilaNeural"},
- {"episode_number":18,"title":"שותלים פרח קטן","topic":"חבר קטן שותל זרע, משקה אותו בסבלנות ולומד לשמור על הטבע.","category":"טבע ומדע","target_age":"4-6","duration_minutes":4,"voice":"he-IL-AvriNeural"},
+ {"episode_number":11,"title":"רעמים וגשם בחלון","topic":"חבר קטן שומע רעמים וגשם ולומד דרכים נעימות להירגע כשמזג האוויר רועש.","category":"עונות ורוגע","target_age":"3-5","duration_minutes":4,"voice":"Vindemiatrix"},
+ {"episode_number":12,"title":"קשת של פירות וירקות","topic":"חבר קטן טועם פירות וירקות בצבעים שונים ולומד על גיוון באוכל.","category":"תזונה","target_age":"4-6","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":13,"title":"לומדים לחכות בתור","topic":"חבר קטן מחכה לתור במגלשה ומגלה משחקים קטנים שעוזרים בסבלנות.","category":"רגשות","target_age":"4-6","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":14,"title":"מילים טובות שעושות טוב","topic":"חבר קטן מגלה איך בבקשה, תודה וסליחה עוזרות לחברות.","category":"חברות וערכים","target_age":"3-5","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":15,"title":"אור קטן של חנוכה","topic":"חבר קטן חוגג חנוכה עם המשפחה ולומד על אור, מסורת וזמן משותף.","category":"חגים","target_age":"4-6","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":16,"title":"לבקש עזרה זה אמיץ","topic":"חבר קטן מתקשה לשרוך נעליים ומגלה שלבקש עזרה הוא מעשה אמיץ.","category":"אומץ וביטחון","target_age":"4-6","duration_minutes":4,"voice":"Sulafat"},
+ {"episode_number":17,"title":"אמבטיית בועות רגועה","topic":"חבר קטן נהנה משגרת ערב נעימה ולומד על ניקיון ובטיחות באמבטיה.","category":"הרגלים","target_age":"3-5","duration_minutes":4,"voice":"Vindemiatrix"},
+ {"episode_number":18,"title":"שותלים פרח קטן","topic":"חבר קטן שותל זרע, משקה אותו בסבלנות ולומד לשמור על הטבע.","category":"טבע ומדע","target_age":"4-6","duration_minutes":4,"voice":"Achird"},
 ]
 def suggest_new_episodes(count: int = 5, existing_titles: list[str] | None = None) -> tuple[list[dict], Literal["gemini", "curated"]]:
     """Generate original Hebrew episode ideas with curated fallback."""
@@ -47,7 +54,7 @@ def suggest_new_episodes(count: int = 5, existing_titles: list[str] | None = Non
     excluded = set(existing_titles or [])
     if api_key:
         primary = os.getenv("GEMINI_TEXT_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
-        models = list(dict.fromkeys([primary, "gemini-3.5-flash-lite", "gemini-2.5-flash"]))
+        models = list(dict.fromkeys([primary, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]))
         client = genai.Client(api_key=api_key)
         prompt = f"צור בדיוק {count} רעיונות מקוריים לערוץ {SERIES_NAME_HE}. אל תחזור על: {sorted(excluded)}. השתמש בדמות מקורית בלבד; אין לחקות דמויות, מותגים או זיכיונות. החזר JSON לפי הסכמה."
         for model in models:
