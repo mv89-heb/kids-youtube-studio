@@ -676,7 +676,7 @@ def create_scene_clip(
         "-c:v",
         "libx264",
         "-preset",
-        "veryfast",
+        "superfast",
         "-crf",
         "23",
         "-pix_fmt",
