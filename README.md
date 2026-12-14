@@ -39,21 +39,40 @@ docker build -t kids-youtube-studio .
 
 היסטוריית משימות נשמרת בזיכרון התהליך בלבד כרגע. הפעלה מחדש או פריסה חדשה מאפסות אותה; תור עמיד דורש מסד נתונים/שירות תורים חיצוני שלא נוצר כחלק מהתיקון הזה.
 
-## הפקת `YOUTUBE_REFRESH_TOKEN` ל-Render
-```bash
+## הפקת פרטי OAuth ייעודיים ל-YouTube Upload
+ב-Windows PowerShell:
+```powershell
 python scripts/get_youtube_token.py client_secrets.json
 ```
+הסקריפט מציג את שלושת משתני ה-OAuth תחת התחילית `YOUTUBE_UPLOAD_`. יש להגדיר בנפרד את `YOUTUBE_UPLOAD_PROJECT_ID` לפי מזהה פרויקט Google Cloud הייעודי להעלאות (חייב להתחיל ב-`mfk110-`). אין להעתיק את הערכים לצ'אט.
 
-## משתני סביבה נדרשים (Render / מקומי)
-- `GEMINI_API_KEY`
-- `YOUTUBE_UPLOAD_PROJECT_ID` (חייב להתחיל ב-`mfk110-`)
-- `YOUTUBE_UPLOAD_CLIENT_ID`
-- `YOUTUBE_UPLOAD_CLIENT_SECRET`
-- `YOUTUBE_UPLOAD_REFRESH_TOKEN`
-- `AUTO_PUBLISH_ENABLED` (ברירת מחדל `false`)
-- `CONTENT_RIGHTS_MANIFEST_PATH` (ברירת מחדל: `assets/content_rights_manifest.json`)
-- `GEMINI_TEXT_MODEL` (אופציונלי, ברירת מחדל: `gemini-4-hydrogen`)
-- `GEMINI_IMAGE_MODEL` (אופציונלי, ברירת מחדל: `gemini-3.1-flash-lite-image`)
+## משתני סביבה נדרשים ב-Render
+
+**חובה להפעלה:**
+- `STUDIO_ACCESS_PASSWORD` — סיסמת מנהל לסטודיו.
+- `GEMINI_API_KEY` — מפתח Gemini.
+- `YOUTUBE_UPLOAD_PROJECT_ID` — מזהה פרויקט Google Cloud ייעודי, מתחיל ב-`mfk110-`.
+- `YOUTUBE_UPLOAD_CLIENT_ID` — OAuth Client ID של פרויקט ההעלאות.
+- `YOUTUBE_UPLOAD_CLIENT_SECRET` — OAuth Client Secret.
+- `YOUTUBE_UPLOAD_REFRESH_TOKEN` — Refresh Token עם הרשאת `youtube.upload`.
+
+**הגדרות מערכת ואוטומציה:**
+- `PORT` — ברירת מחדל `10000`.
+- `GEMINI_TEXT_MODEL` — ברירת מחדל `gemini-4-hydrogen`.
+- `GEMINI_IMAGE_MODEL` — ברירת מחדל `gemini-3.1-flash-lite-image`.
+- `DATABASE_URL` — נדרש לאוטומציה עמידה.
+- `AUTOMATION_WEBHOOK_TOKEN` — טוקן לאימות נקודת האוטומציה.
+- `AUTOMATION_ENABLED` — הפעלת נקודת האוטומציה; ברירת מחדל `true` בקובץ Render.
+- `AUTO_UPLOAD_ENABLED` — מאפשר העלאה אוטומטית לאחר שכל שערי הבדיקה עברו; ברירת מחדל `true` בקובץ Render.
+- `AUTO_UPLOAD_PRIVACY_STATUS` — ברירת מחדל `private`.
+- `AUTO_PUBLISH_ENABLED` — פרסום ציבורי; חייב להישאר `false` עד אישור מפורש.
+- `CONTENT_RIGHTS_MANIFEST_PATH` — ברירת מחדל `assets/content_rights_manifest.json`.
+- `BG_MUSIC_LICENSE_CONFIRMED` — חייב להישאר `false` עד שיש רישיון מוזיקה מתועד.
+
+**אופציונליים עם ברירות מחדל בקוד:**
+- `EXPORT_DIR`, `WORK_TMP_DIR`, `POLLINATIONS_API_KEY`, `FFMPEG_BIN`, `FFPROBE_BIN`.
+
+אין צורך להגדיר משתנים ישנים בשם `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` או `YOUTUBE_REFRESH_TOKEN`; מנגנון ההעלאה קורא רק את שמות `YOUTUBE_UPLOAD_*`.
 
 
 ## מדיניות העלאה לערוץ ילדים
