@@ -1,4 +1,4 @@
-"""Local CLI helper to obtain YOUTUBE_REFRESH_TOKEN from client_secrets.json.
+"""Local CLI helper to obtain dedicated YOUTUBE_UPLOAD_* credentials from client_secrets.json.
 
 Usage:
     python scripts/get_youtube_token.py path/to/client_secrets.json
@@ -43,9 +43,10 @@ def main() -> int:
     client_secret = client_block.get("client_secret", creds.client_secret or "")
 
     print("\n=== העתק את משתני הסביבה הבאים להגדרות Render ===")
-    print(f"YOUTUBE_CLIENT_ID={client_id}")
-    print(f"YOUTUBE_CLIENT_SECRET={client_secret}")
-    print(f"YOUTUBE_REFRESH_TOKEN={creds.refresh_token}")
+    print(f"YOUTUBE_UPLOAD_CLIENT_ID={client_id}")
+    print(f"YOUTUBE_UPLOAD_CLIENT_SECRET={client_secret}")
+    print(f"YOUTUBE_UPLOAD_REFRESH_TOKEN={creds.refresh_token}")
+    print("YOUTUBE_UPLOAD_PROJECT_ID=הזן-כאן-את-Google-Cloud-Project-ID")
     print("==================================================\n")
     return 0
 
