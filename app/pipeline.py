@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import logging
 import os
 import re
@@ -22,6 +23,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 from typing import Callable, Literal, Optional
 from urllib.parse import quote
@@ -60,6 +62,8 @@ VOICE_STYLES = {
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 BG_MUSIC_ASSET_PATH = PROJECT_ROOT / "assets" / "bg_music.mp3"
 CHARACTER_MASTER_REF_PATH = PROJECT_ROOT / "assets" / "world_kids_character_master.jpg"
+SERIES_INTRO_PATH = PROJECT_ROOT / "assets" / "series_intro.mp4"
+SERIES_OUTRO_PATH = PROJECT_ROOT / "assets" / "series_outro.mp4"
 TEXT_MODEL_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 
 
@@ -98,6 +102,13 @@ class Scene(BaseModel):
             "Detailed English illustration prompt for a bright children's storybook "
             "scene in 16:9 widescreen, no text or letters."
         )
+    )
+    motion_prompt_en: str = Field(
+        default="",
+        description=(
+            "Short 1-sentence English Image-to-Video animation prompt describing gentle "
+            "character expressions, small movements, and calm ambient motion for a 5-second clip."
+        ),
     )
 
 
@@ -314,8 +325,10 @@ def generate_storyboard(
         "(מראה, צבעים, בגדים, הבעה וסגנון איור 3D storybook מקורי, רך וצבעוני שאינו מחקה אולפן או זיכיון מוכר).\n"
         "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר את ההתרחשות, התאורה, הרקע והרגש בסצנה "
         "בסגנון איור ספר ילדים מקורי בפורמט רחב 16:9, ללא טקסט או אותיות. אין לחקות דמויות, מותגים, זיכיונות, אמנים או סגנון מזוהה של אולפן.\n"
-        "5. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\n"
-        "6. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
+        "5. לכל סצנה כתוב גם `motion_prompt_en` (משפט אחד קצר באנגלית להנפשת Image-to-Video של 5 שניות: "
+        "תנועות עדינות של הגיבור כמו מצמוץ, חיוך, הליכה רכה ותנועת רקע רגועה, ללא טקסט).\n"
+        "6. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\n"
+        "7. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
         "ורשימת `tags` רלוונטית.\n"
         "החזר JSON תקין התואם במדויק לסכמה המבוקשת."
     )
@@ -635,23 +648,40 @@ def create_scene_clip(
     scene_number: int,
     padding_seconds: float = SCENE_PADDING_SECONDS,
 ) -> Path:
-    """Turn a scene image and narration WAV into a 720p/24fps MP4 clip with zoompan."""
+    """Turn a scene image and narration WAV into a 720p/24fps MP4 clip with varied motion & fades."""
     ffmpeg_bin = resolve_binary("ffmpeg")
     clip_duration = audio_duration + padding_seconds
     total_frames = max(1, int(round(clip_duration * VIDEO_FPS)))
+    fade_dur = min(0.25, clip_duration / 4.0)
+    fade_out_start = max(0.0, clip_duration - fade_dur)
 
-    # Alternating subtle Zoom-In (odd scenes) / Zoom-Out (even scenes)
-    if scene_number % 2 == 1:
+    # Varied calm storybook camera motions (4-beat cycle: Zoom-In, Pan-Right, Zoom-Out, Pan-Left)
+    motion_kind = scene_number % 4
+    if motion_kind == 1:
         zoom_expr = f"1.0+0.08*on/{total_frames}"
-    else:
+        x_expr = "iw/2-(iw/zoom/2)"
+        y_expr = "ih/2-(ih/zoom/2)"
+    elif motion_kind == 2:
+        zoom_expr = "1.08"
+        x_expr = f"(iw-iw/zoom)*on/{total_frames}"
+        y_expr = "ih/2-(ih/zoom/2)"
+    elif motion_kind == 3:
         zoom_expr = f"1.08-0.08*on/{total_frames}"
+        x_expr = "iw/2-(iw/zoom/2)"
+        y_expr = "ih/2-(ih/zoom/2)"
+    else:
+        zoom_expr = "1.08"
+        x_expr = f"(iw-iw/zoom)*(1-on/{total_frames})"
+        y_expr = "ih/2-(ih/zoom/2)"
 
     # 1600x900 intermediate canvas keeps zoompan smooth while staying safe inside Render Free 512MB RAM
     vf = (
         "scale=1600:900:force_original_aspect_ratio=increase,"
         "crop=1600:900,"
-        f"zoompan=z='{zoom_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        f"zoompan=z='{zoom_expr}':x='{x_expr}':y='{y_expr}':"
         f"d={total_frames}:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:fps={VIDEO_FPS},"
+        f"fade=t=in:st=0:d={fade_dur:.3f},"
+        f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
         "format=yuv420p"
     )
     af = f"apad=pad_dur={padding_seconds:.2f}"
@@ -704,6 +734,138 @@ def create_scene_clip(
     return output_path
 
 
+def create_animated_scene_clip(
+    video_path: Path,
+    audio_path: Path,
+    audio_duration: float,
+    output_path: Path,
+    scene_number: int,
+    padding_seconds: float = SCENE_PADDING_SECONDS,
+) -> Path:
+    """Normalize an uploaded animated MP4 clip and sync it to the Hebrew scene narration."""
+    ffmpeg_bin = resolve_binary("ffmpeg")
+    clip_duration = audio_duration + padding_seconds
+    fade_dur = min(0.25, clip_duration / 4.0)
+    fade_out_start = max(0.0, clip_duration - fade_dur)
+
+    vf = (
+        f"scale={VIDEO_WIDTH}:{VIDEO_HEIGHT}:force_original_aspect_ratio=increase,"
+        f"crop={VIDEO_WIDTH}:{VIDEO_HEIGHT},"
+        f"fps={VIDEO_FPS},"
+        f"fade=t=in:st=0:d={fade_dur:.3f},"
+        f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
+        "format=yuv420p"
+    )
+    af = f"apad=pad_dur={padding_seconds:.2f}"
+
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-threads",
+        "2",
+        "-stream_loop",
+        "-1",
+        "-i",
+        str(video_path),
+        "-i",
+        str(audio_path),
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
+        "-vf",
+        vf,
+        "-af",
+        af,
+        "-t",
+        f"{clip_duration:.3f}",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "superfast",
+        "-crf",
+        "23",
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        str(VIDEO_FPS),
+        "-c:a",
+        "aac",
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        str(output_path),
+    ]
+
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"שגיאת FFmpeg בעיבוד קליפ מונפש לסצנה {scene_number}: {result.stderr[-600:]}"
+        )
+    return output_path
+
+
+def _normalize_bumper_clip(source_path: Path, output_path: Path) -> Path:
+    """Normalize an optional series intro/outro bumper to match 720p/24fps/44.1kHz stereo."""
+    ffmpeg_bin = resolve_binary("ffmpeg")
+    vf = (
+        f"scale={VIDEO_WIDTH}:{VIDEO_HEIGHT}:force_original_aspect_ratio=increase,"
+        f"crop={VIDEO_WIDTH}:{VIDEO_HEIGHT},"
+        f"fps={VIDEO_FPS},format=yuv420p"
+    )
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-threads",
+        "2",
+        "-i",
+        str(source_path),
+        "-f",
+        "lavfi",
+        "-i",
+        "anullsrc=channel_layout=stereo:sample_rate=44100",
+        "-vf",
+        vf,
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
+        "-map",
+        "1:a:0",
+        "-shortest",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "superfast",
+        "-crf",
+        "23",
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        str(VIDEO_FPS),
+        "-c:a",
+        "aac",
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        str(output_path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"שגיאת FFmpeg בנרמול פתיח/סגיר: {res.stderr[-600:]}")
+    return output_path
+
+
 def concat_and_mix_video(
     clip_paths: list[Path],
     work_dir: Path,
@@ -717,9 +879,16 @@ def concat_and_mix_video(
 
     resolved_bg_music = bg_music_path if bg_music_path is not None else get_bg_music_path()
 
+    ordered_clips: list[Path] = []
+    if SERIES_INTRO_PATH.exists() and SERIES_INTRO_PATH.stat().st_size > 0:
+        ordered_clips.append(_normalize_bumper_clip(SERIES_INTRO_PATH, work_dir / "bumper_intro.mp4"))
+    ordered_clips.extend(clip_paths)
+    if SERIES_OUTRO_PATH.exists() and SERIES_OUTRO_PATH.stat().st_size > 0:
+        ordered_clips.append(_normalize_bumper_clip(SERIES_OUTRO_PATH, work_dir / "bumper_outro.mp4"))
+
     concat_list_path = work_dir / "concat_list.txt"
     lines = []
-    for clip in clip_paths:
+    for clip in ordered_clips:
         escaped = clip.resolve().as_posix().replace("'", "'\\''")
         lines.append(f"file '{escaped}'")
     concat_list_path.write_text("\n".join(lines), encoding="utf-8")
@@ -998,3 +1167,379 @@ def run_video_pipeline(
         # Strict disk cleanup per GEMINI.md — always wipe /tmp/{job_id}
         shutil.rmtree(work_dir, ignore_errors=True)
         logger.info("Cleaned up temporary directory %s", work_dir)
+
+
+def _default_motion_prompt(scene: Scene) -> str:
+    """Return a clean 1-sentence English Image-to-Video animation prompt for a scene."""
+    if scene.motion_prompt_en and scene.motion_prompt_en.strip():
+        return scene.motion_prompt_en.strip()
+    return (
+        f"Gentle 3D children's storybook animation: subtle blinking, warm smile, "
+        f"soft breathing and calm ambient motion matching: {scene.image_prompt_en[:160]}. "
+        "Smooth camera drift, no text, no abrupt cuts."
+    )
+
+
+def run_animation_kit_pipeline(
+    job_id: str,
+    topic: str,
+    target_age: str,
+    duration_minutes: int = 3,
+    voice: str = "Sulafat",
+    series_character_lock: bool = True,
+    progress_callback: Optional[ProgressCallback] = None,
+    storyboard_override: Optional[Storyboard] = None,
+    on_kit_ready_before_cleanup: Optional[Callable[[Path, Path, dict], Optional[dict]]] = None,
+) -> dict:
+    """Generate an Animation Kit (images + Hebrew WAV narration + I2V prompts ZIP) without FFmpeg."""
+
+    def report(pct: int, message: str, extra: Optional[dict] = None) -> None:
+        if progress_callback:
+            progress_callback(pct, message, extra)
+
+    work_dir = get_work_dir(job_id)
+    selected_voice = normalize_voice(voice)
+    logger.info("Starting animation kit job %s in work_dir=%s", job_id, work_dir)
+
+    try:
+        genai_client = _create_genai_client()
+        tts_client = _create_genai_tts_client()
+
+        if storyboard_override is not None:
+            storyboard = storyboard_override
+            report(10, f"נטען תסריט מוכן עם {len(storyboard.scenes)} סצנות.", None)
+        else:
+            report(5, "מייצר תסריט, תיאורי איור ופרומפטים להנפשה ב-Gemini...", None)
+            storyboard = generate_storyboard(
+                topic=topic,
+                target_age=target_age,
+                duration_minutes=duration_minutes,
+                client=genai_client,
+                series_character_lock=series_character_lock,
+            )
+            report(
+                15,
+                f"התסריט מוכן: \"{storyboard.youtube_title}\" ({len(storyboard.scenes)} סצנות).",
+                {"youtube_title": storyboard.youtube_title, "scene_count": len(storyboard.scenes)},
+            )
+
+        char_ref_path = work_dir / "character_ref.jpg"
+        if series_character_lock and CHARACTER_MASTER_REF_PATH.exists() and CHARACTER_MASTER_REF_PATH.stat().st_size > 0:
+            report(18, f"טוען את תמונת המאסטר הקבועה של {SERIES_NAME_HE}...", None)
+            shutil.copy2(CHARACTER_MASTER_REF_PATH, char_ref_path)
+            char_provider = "master_ref"
+        else:
+            report(18, "מייצר תמונת רפרנס לדמות הראשית...", None)
+            char_provider = generate_image_with_fallback(
+                prompt="Character sheet portrait of the main hero standing cheerfully in a bright soft storybook meadow",
+                output_path=char_ref_path,
+                reference_image_path=None,
+                character_anchor=storyboard.character_visual_anchor_en,
+                client=genai_client,
+                seed=1001,
+            )
+
+        total_scenes = len(storyboard.scenes)
+        image_providers_used: set[str] = {char_provider}
+        scene_entries: list[dict] = []
+        prompt_lines: list[str] = [
+            f"Kids YouTube Studio — Animation Kit ({job_id})",
+            f"Title: {storyboard.youtube_title}",
+            f"Voice: {selected_voice} (Gemini 3.8 TTS)",
+            "=" * 64,
+            "Upload each image below to Kling AI / Hailuo / Meta AI / Pika / Wan (Image-to-Video, 5s, 16:9)",
+            "using its motion prompt, then upload the resulting scene_XXX.mp4 files back into the studio!",
+            "=" * 64,
+            "",
+        ]
+
+        for idx, scene in enumerate(storyboard.scenes, start=1):
+            base_pct = 20 + int(((idx - 1) / max(1, total_scenes)) * 70)
+            report(
+                base_pct,
+                f"סצנה {idx}/{total_scenes}: מייצר תמונת בסיס 16:9 להנפשה...",
+                {"current_scene": idx, "total_scenes": total_scenes},
+            )
+            scene_img_path = work_dir / f"scene_{idx:03d}.jpg"
+            provider = generate_image_with_fallback(
+                prompt=scene.image_prompt_en,
+                output_path=scene_img_path,
+                reference_image_path=char_ref_path,
+                character_anchor=storyboard.character_visual_anchor_en,
+                client=genai_client,
+                seed=2000 + idx,
+            )
+            image_providers_used.add(provider)
+
+            report(
+                min(91, base_pct + 2),
+                f"סצנה {idx}/{total_scenes}: מפיק קריינות בעברית ({selected_voice})...",
+                {"current_scene": idx, "total_scenes": total_scenes},
+            )
+            scene_audio_path = work_dir / f"scene_{idx:03d}.wav"
+            audio_duration = generate_scene_narration(
+                text_he=scene.narration_he,
+                voice=selected_voice,
+                output_path=scene_audio_path,
+                client=tts_client,
+            )
+
+            motion_prompt = _default_motion_prompt(scene)
+            scene_entries.append(
+                {
+                    "scene_number": idx,
+                    "image_file": scene_img_path.name,
+                    "audio_file": scene_audio_path.name,
+                    "audio_duration": round(audio_duration, 3),
+                    "narration_he": scene.narration_he,
+                    "image_prompt_en": scene.image_prompt_en,
+                    "motion_prompt_en": motion_prompt,
+                    "recommended_clip_filename": f"scene_{idx:03d}.mp4",
+                }
+            )
+            prompt_lines.extend(
+                [
+                    f"--- Scene {idx:03d} ({audio_duration:.1f}s narration -> save animated clip as scene_{idx:03d}.mp4) ---",
+                    f"Image: images/scene_{idx:03d}.jpg",
+                    f"Hebrew Narration: {scene.narration_he}",
+                    f"I2V Motion Prompt: {motion_prompt}",
+                    "",
+                ]
+            )
+
+        manifest = {
+            "kit_id": job_id,
+            "youtube_title": storyboard.youtube_title,
+            "youtube_description": storyboard.youtube_description,
+            "tags": storyboard.tags,
+            "voice": selected_voice,
+            "tts_provider": "gemini-tts",
+            "image_providers": sorted(image_providers_used),
+            "scene_count": total_scenes,
+            "scenes": scene_entries,
+        }
+        manifest_path = work_dir / "kit_manifest.json"
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        prompts_path = work_dir / "motion_prompts.txt"
+        prompts_path.write_text("\n".join(prompt_lines), encoding="utf-8")
+
+        report(94, "אורז את ערכת ההנפשה לקובץ ZIP...", None)
+        zip_path = work_dir / f"animation_kit_{job_id}.zip"
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.write(manifest_path, "kit_manifest.json")
+            zf.write(prompts_path, "motion_prompts.txt")
+            for entry in scene_entries:
+                zf.write(work_dir / entry["image_file"], f"images/{entry['image_file']}")
+                zf.write(work_dir / entry["audio_file"], f"audio/{entry['audio_file']}")
+
+        extra_meta: dict = {}
+        if on_kit_ready_before_cleanup:
+            extra_meta = on_kit_ready_before_cleanup(work_dir, zip_path, manifest) or {}
+
+        result = {
+            "job_id": job_id,
+            "kit_id": job_id,
+            "mode": "animation_kit",
+            "youtube_title": storyboard.youtube_title,
+            "scene_count": total_scenes,
+            "image_providers": sorted(image_providers_used),
+            "tts_provider": "gemini-tts",
+            "voice": selected_voice,
+            "scenes": [
+                {
+                    "scene_number": e["scene_number"],
+                    "audio_duration": e["audio_duration"],
+                    "narration_he": e["narration_he"],
+                    "motion_prompt_en": e["motion_prompt_en"],
+                    "recommended_clip_filename": e["recommended_clip_filename"],
+                }
+                for e in scene_entries
+            ],
+        }
+        result.update(extra_meta)
+        report(100, "ערכת ההנפשה מוכנה להורדה ולהרכבה!", result)
+        return result
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        logger.info("Cleaned up temporary kit directory %s", work_dir)
+
+
+def assemble_video_from_kit(
+    job_id: str,
+    kit_dir: Path,
+    animated_clips: dict[int, Path],
+    privacy_status: str = "private",
+    auto_upload: bool = False,
+    progress_callback: Optional[ProgressCallback] = None,
+    on_complete_before_cleanup: Optional[Callable[[Path, Storyboard], Optional[dict]]] = None,
+) -> dict:
+    """Assemble a finished MP4 from a saved Animation Kit + uploaded animated scene MP4s."""
+
+    def report(pct: int, message: str, extra: Optional[dict] = None) -> None:
+        if progress_callback:
+            progress_callback(pct, message, extra)
+
+    manifest_path = kit_dir / "kit_manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError("ערכת ההנפשה לא נמצאה או שפג תוקפה.")
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    scenes_data: list[dict] = manifest.get("scenes") or []
+    if not scenes_data:
+        raise RuntimeError("ערכת ההנפשה אינה מכילה סצנות.")
+
+    work_dir = get_work_dir(job_id)
+    logger.info(
+        "Assembling animated episode job %s from kit %s (%d animated clips uploaded)",
+        job_id,
+        manifest.get("kit_id"),
+        len(animated_clips),
+    )
+
+    try:
+        total_scenes = len(scenes_data)
+        clip_paths: list[Path] = []
+        animated_scene_numbers: list[int] = []
+        first_scene_image = kit_dir / scenes_data[0]["image_file"]
+
+        for idx, entry in enumerate(scenes_data, start=1):
+            scene_num = int(entry["scene_number"])
+            audio_path = kit_dir / entry["audio_file"]
+            image_path = kit_dir / entry["image_file"]
+            audio_duration = float(entry["audio_duration"])
+            scene_clip_path = work_dir / f"assembled_scene_{scene_num:03d}.mp4"
+            pct = 10 + int(((idx - 1) / max(1, total_scenes)) * 74)
+
+            uploaded_clip = animated_clips.get(scene_num)
+            if uploaded_clip is not None and uploaded_clip.is_file():
+                report(
+                    pct,
+                    f"סצנה {idx}/{total_scenes}: מסנכרן קליפ מונפש לקריינות ({audio_duration:.1f} שנ')...",
+                    {"current_scene": idx, "total_scenes": total_scenes},
+                )
+                create_animated_scene_clip(
+                    video_path=uploaded_clip,
+                    audio_path=audio_path,
+                    audio_duration=audio_duration,
+                    output_path=scene_clip_path,
+                    scene_number=scene_num,
+                )
+                animated_scene_numbers.append(scene_num)
+            else:
+                report(
+                    pct,
+                    f"סצנה {idx}/{total_scenes}: מרנדר סצנת ספר חי (ללא קליפ מונפש)...",
+                    {"current_scene": idx, "total_scenes": total_scenes},
+                )
+                create_scene_clip(
+                    image_path=image_path,
+                    audio_path=audio_path,
+                    audio_duration=audio_duration,
+                    output_path=scene_clip_path,
+                    scene_number=scene_num,
+                )
+            clip_paths.append(scene_clip_path)
+
+        report(86, "מאחד את כל הסצנות לסרטון מונפש סופי...", None)
+        final_video_path = work_dir / "final_animated_video.mp4"
+        concat_and_mix_video(
+            clip_paths=clip_paths,
+            work_dir=work_dir,
+            output_path=final_video_path,
+        )
+        final_duration = probe_media_duration(final_video_path)
+        final_size_mb = round(final_video_path.stat().st_size / (1024 * 1024), 2)
+
+        dummy_storyboard = Storyboard(
+            youtube_title=manifest.get("youtube_title", "עולם הקטנטנים"),
+            youtube_description=manifest.get("youtube_description", ""),
+            tags=list(manifest.get("tags") or []),
+            character_visual_anchor_en="",
+            scenes=[
+                Scene(
+                    scene_number=int(e["scene_number"]),
+                    narration_he=e.get("narration_he", ""),
+                    image_prompt_en=e.get("image_prompt_en", ""),
+                    motion_prompt_en=e.get("motion_prompt_en", ""),
+                )
+                for e in scenes_data
+            ],
+        )
+
+        completion_metadata: dict = {}
+        if on_complete_before_cleanup:
+            completion_metadata = on_complete_before_cleanup(final_video_path, dummy_storyboard) or {}
+
+        image_providers_used = set(manifest.get("image_providers") or [])
+        result: dict = {
+            "job_id": job_id,
+            "kit_id": manifest.get("kit_id"),
+            "mode": "animated_assembly",
+            "youtube_title": dummy_storyboard.youtube_title,
+            "scene_count": total_scenes,
+            "animated_scene_count": len(animated_scene_numbers),
+            "animated_scenes": animated_scene_numbers,
+            "duration_seconds": round(final_duration, 2),
+            "file_size_mb": final_size_mb,
+            "image_providers": sorted(image_providers_used),
+            "tts_provider": manifest.get("tts_provider", "gemini-tts"),
+            "voice": manifest.get("voice", "Sulafat"),
+            "bg_music_applied": is_bg_music_ready(),
+            "uploaded": False,
+            "upload_blocked_reason": None,
+            "youtube_url": None,
+            "video_id": None,
+            "thumbnail_uploaded": False,
+            "thumbnail_warning": None,
+        }
+        result.update(completion_metadata)
+
+        if auto_upload:
+            if "pollinations" in image_providers_used and not is_provider_approved_for_upload(
+                "image_generation", "pollinations"
+            ):
+                blocked_reason = (
+                    "העלאה ליוטיוב נחסמה: חלק מהאיורים הופקו דרך Pollinations (Fallback) "
+                    "ואין עבורו אישור רישיון מסחרי ב-content_rights_manifest.json. "
+                    "הסרטון זמין להורדה כטיוטה בלבד."
+                )
+                result["upload_blocked_reason"] = blocked_reason
+                report(100, "הסרטון המונפש נוצר להורדה בלבד — ההעלאה ליוטיוב נחסמה.", result)
+            else:
+                report(91, "מעלה את הסרטון המונפש ליוטיוב (Resumable Upload)...", None)
+
+                def on_upload_progress(upload_pct: int) -> None:
+                    mapped = 91 + int(upload_pct * 0.08)
+                    report(min(99, mapped), f"מעלה ליוטיוב... {upload_pct}%", None)
+
+                upload_info = upload_video_to_youtube(
+                    video_path=final_video_path,
+                    title=dummy_storyboard.youtube_title,
+                    description=dummy_storyboard.youtube_description,
+                    tags=dummy_storyboard.tags,
+                    privacy_status=privacy_status,
+                    thumbnail_path=first_scene_image if first_scene_image.is_file() else None,
+                    progress_callback=on_upload_progress,
+                )
+                result.update(
+                    {
+                        "uploaded": True,
+                        "video_id": upload_info["video_id"],
+                        "youtube_url": upload_info["video_url"],
+                        "thumbnail_uploaded": upload_info["thumbnail_uploaded"],
+                        "thumbnail_warning": upload_info["thumbnail_warning"],
+                    }
+                )
+                report(100, "הסרטון המונפש הורכב והועלה בהצלחה ליוטיוב!", result)
+        else:
+            report(100, "הסרטון המונפש הורכב בהצלחה וזמין להורדה!", result)
+
+        return result
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        for clip_path in animated_clips.values():
+            try:
+                clip_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        logger.info("Cleaned up temporary assembly directory %s", work_dir)

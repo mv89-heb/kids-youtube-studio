@@ -296,3 +296,189 @@ def test_is_provider_approved_for_upload_matches_explicit_provider(monkeypatch, 
 
     assert is_provider_approved_for_upload("image_generation", "pollinations") is True
     assert is_provider_approved_for_upload("image_generation", "gemini") is False
+
+
+def test_create_animated_scene_clip_loops_video_and_maps_hebrew_audio(monkeypatch, tmp_path):
+    captured_cmd = []
+
+    def fake_run(cmd, capture_output=True, text=True):
+        captured_cmd.extend(cmd)
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(pipeline, "resolve_binary", lambda name: name)
+    monkeypatch.setattr(pipeline.subprocess, "run", fake_run)
+
+    pipeline.create_animated_scene_clip(
+        video_path=tmp_path / "scene_001.mp4",
+        audio_path=tmp_path / "scene_001.wav",
+        audio_duration=7.5,
+        output_path=tmp_path / "out_001.mp4",
+        scene_number=1,
+    )
+
+    assert "-stream_loop" in captured_cmd
+    assert "0:v:0" in captured_cmd
+    assert "1:a:0" in captured_cmd
+    vf_arg = captured_cmd[captured_cmd.index("-vf") + 1]
+    assert "fade=t=in" in vf_arg
+    assert "fade=t=out" in vf_arg
+
+
+def test_run_animation_kit_pipeline_builds_zip_and_cleans_work_dir(monkeypatch, tmp_path):
+    import zipfile
+
+    monkeypatch.setenv("WORK_TMP_DIR", str(tmp_path / "work"))
+    preserved = {}
+
+    storyboard = pipeline.Storyboard(
+        youtube_title="החבר הקטן בערכת הנפשה",
+        youtube_description="תיאור",
+        tags=["ילדים"],
+        character_visual_anchor_en="Original sky-blue creature",
+        scenes=[
+            pipeline.Scene(
+                scene_number=1,
+                narration_he="החבר הקטן מחייך אל הכוכבים.",
+                image_prompt_en="Cozy pastel night meadow",
+                motion_prompt_en="The small sky-blue creature blinks warmly and looks up at glowing stars.",
+            )
+        ],
+    )
+
+    def fake_img(*, output_path, **kwargs):
+        output_path.write_bytes(b"jpg-bytes")
+        return "gemini"
+
+    def fake_tts(*, output_path, **kwargs):
+        output_path.write_bytes(b"wav-bytes")
+        return 4.2
+
+    def on_ready(work_dir, zip_path, manifest):
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            preserved["names"] = sorted(zf.namelist())
+        preserved["manifest"] = manifest
+        return {"kit_download_url": "/api/download-kit/kit001"}
+
+    monkeypatch.setattr(pipeline, "generate_image_with_fallback", fake_img)
+    monkeypatch.setattr(pipeline, "generate_scene_narration", fake_tts)
+
+    result = pipeline.run_animation_kit_pipeline(
+        job_id="kit001",
+        topic="בדיקה",
+        target_age="4-6",
+        duration_minutes=3,
+        voice="Sulafat",
+        storyboard_override=storyboard,
+        on_kit_ready_before_cleanup=on_ready,
+    )
+
+    assert result["mode"] == "animation_kit"
+    assert result["kit_download_url"] == "/api/download-kit/kit001"
+    assert preserved["names"] == [
+        "audio/scene_001.wav",
+        "images/scene_001.jpg",
+        "kit_manifest.json",
+        "motion_prompts.txt",
+    ]
+    assert not (tmp_path / "work" / "kit001").exists()
+
+
+def test_assemble_video_from_kit_combines_animated_and_storybook_scenes(monkeypatch, tmp_path):
+    import json
+
+    monkeypatch.setenv("WORK_TMP_DIR", str(tmp_path / "work"))
+    kit_dir = tmp_path / "kit_saved"
+    kit_dir.mkdir()
+    (kit_dir / "scene_001.jpg").write_bytes(b"img1")
+    (kit_dir / "scene_002.jpg").write_bytes(b"img2")
+    (kit_dir / "scene_001.wav").write_bytes(b"wav1")
+    (kit_dir / "scene_002.wav").write_bytes(b"wav2")
+    (kit_dir / "kit_manifest.json").write_text(
+        json.dumps(
+            {
+                "kit_id": "abcd1234",
+                "youtube_title": "פרק היברידי",
+                "youtube_description": "תיאור",
+                "tags": ["ילדים"],
+                "voice": "Sulafat",
+                "tts_provider": "gemini-tts",
+                "image_providers": ["gemini", "master_ref"],
+                "scene_count": 2,
+                "scenes": [
+                    {
+                        "scene_number": 1,
+                        "image_file": "scene_001.jpg",
+                        "audio_file": "scene_001.wav",
+                        "audio_duration": 4.0,
+                        "narration_he": "סצנה ראשונה",
+                        "image_prompt_en": "Scene 1",
+                        "motion_prompt_en": "Motion 1",
+                    },
+                    {
+                        "scene_number": 2,
+                        "image_file": "scene_002.jpg",
+                        "audio_file": "scene_002.wav",
+                        "audio_duration": 4.5,
+                        "narration_he": "סצנה שנייה",
+                        "image_prompt_en": "Scene 2",
+                        "motion_prompt_en": "Motion 2",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    uploaded_clip_1 = tmp_path / "uploaded_001.mp4"
+    uploaded_clip_1.write_bytes(b"mp4-animated-1")
+
+    called = []
+
+    def fake_anim_clip(*, output_path, scene_number, **kwargs):
+        called.append(("animated", scene_number))
+        output_path.write_bytes(b"clip")
+        return output_path
+
+    def fake_still_clip(*, output_path, scene_number, **kwargs):
+        called.append(("storybook", scene_number))
+        output_path.write_bytes(b"clip")
+        return output_path
+
+    def fake_concat(*, output_path, **kwargs):
+        output_path.write_bytes(b"final-mp4")
+        return output_path
+
+    monkeypatch.setattr(pipeline, "create_animated_scene_clip", fake_anim_clip)
+    monkeypatch.setattr(pipeline, "create_scene_clip", fake_still_clip)
+    monkeypatch.setattr(pipeline, "concat_and_mix_video", fake_concat)
+    monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 9.4)
+
+    result = pipeline.assemble_video_from_kit(
+        job_id="asm001",
+        kit_dir=kit_dir,
+        animated_clips={1: uploaded_clip_1},
+        auto_upload=False,
+    )
+
+    assert called == [("animated", 1), ("storybook", 2)]
+    assert result["animated_scene_count"] == 1
+    assert result["animated_scenes"] == [1]
+    assert result["uploaded"] is False
+    assert not uploaded_clip_1.exists()
+
+
+def test_animation_kit_endpoints_require_auth_and_validate_kit_id(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    test_client = TestClient(app)
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+
+    assert test_client.get("/api/kits").status_code == 401
+    assert test_client.post("/api/generate-kit", json={"topic": "בדיקה"}).status_code == 401
+    assert test_client.get("/api/download-kit/abcdef12").status_code == 401
+    assert test_client.post("/api/assemble-kit/abcdef12").status_code == 401
+
+    # Invalid / traversal kit_id must return 404 even when authenticated
+    resp = test_client.get("/api/download-kit/not-a-valid-id", auth=("admin", "test-password-123"))
+    assert resp.status_code == 404

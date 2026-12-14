@@ -606,7 +606,10 @@
             </span>
           </label>
 
-          <button type="submit" class="primary" id="submitBtn">התחל הפקת סרטון</button>
+          <button type="submit" class="primary" id="submitBtn">התחל הפקת סרטון (ספר חי אוטומטי)</button>
+          <button type="button" class="secondary" id="generateKitBtn" style="width:100%;margin-top:8px;padding:11px 14px;">
+            צור ערכת הנפשה להורדה (תמונות + קריינות + פרומפטים ב-ZIP)
+          </button>
           <div class="hint">
             כל קבצי העבודה נשמרים זמנית תחת <code>/tmp/{job_id}</code> ונמחקים אוטומטית בסיום.
           </div>
@@ -653,6 +656,54 @@
       </section>
     </div>
 
+
+    <section class="card" id="animationKitCard" style="margin-bottom:22px">
+      <h2>
+        <span>הרכבת סרטון מונפש מקליפים (מסלול הנפשה חינמי)</span>
+        <button type="button" class="secondary" id="refreshKitsBtn">רענן ערכות</button>
+      </h2>
+      <p class="hint" style="margin-top:0">
+        1) צור <strong>ערכת הנפשה (ZIP)</strong> למעלה ← 2) הנפש את התמונות (כולן או רק סצנות מפתח) לקליפים של 5 שנ׳ בכל כלי חינמי (Kling / Hailuo / Meta AI / Pika / Wan) ושמור בשמות <code>scene_001.mp4</code>, <code>scene_002.mp4</code>... ← 3) העלה כאן והסטודיו יסנכרן לקריינות בעברית ויחבר לסרטון מונפש שלם (סצנות ללא קליפ יקבלו אוטומטית תנועת מצלמה חיה ומעברים רכים).
+      </p>
+
+      <div id="noKitsNotice" class="hint" style="margin-top:10px">עדיין אין ערכת הנפשה זמינה. לחץ למעלה על <strong>צור ערכת הנפשה להורדה</strong>.</div>
+
+      <div id="kitAssemblerBody" style="display:none;margin-top:14px">
+        <div class="row-2" style="margin-bottom:12px">
+          <div class="field" style="margin-bottom:0">
+            <label for="kitSelect">ערכת הנפשה פעילה</label>
+            <select id="kitSelect"></select>
+          </div>
+          <div class="field" style="margin-bottom:0;display:flex;align-items:flex-end;">
+            <a id="kitDownloadLink" class="secondary" href="#" download style="display:inline-block;text-align:center;width:100%;text-decoration:none;padding:11px 14px;">
+              הורד ZIP ערכת הנפשה (תמונות + אודיו + פרומפטים)
+            </a>
+          </div>
+        </div>
+
+        <details style="margin-bottom:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 13px;">
+          <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;">הצג פרומפטים להנפשה לפי סצנה (להעתקה מהירה)</summary>
+          <div id="kitPromptsList" style="margin-top:10px;max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+        </details>
+
+        <div class="field">
+          <label for="animatedClipsInput">העלאת קליפי וידאו מונפשים (<code>scene_001.mp4</code>, <code>scene_002.mp4</code>... — אפשר להעלות גם רק חלק מהסצנות)</label>
+          <input type="file" id="animatedClipsInput" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" style="width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px;color:var(--text);" />
+          <div id="clipsSelectedSummary" class="hint">לא נבחרו קליפים עדיין (אם תלחץ הרכבה ללא קליפים, תופק גרסת ספר חי עם מעברים רכים).</div>
+        </div>
+
+        <label class="toggle-row" for="assembleAutoUpload">
+          <input type="checkbox" id="assembleAutoUpload" />
+          <span>
+            <span class="toggle-title">העלה אוטומטית ליוטיוב בסיום ההרכבה (פרטי)</span>
+            <span class="toggle-sub">דורש אישור זכויות ב-content_rights_manifest.json. מומלץ להשאיר כבוי לבדיקה ראשונה.</span>
+          </span>
+        </label>
+
+        <button type="button" class="primary" id="assembleKitBtn">הרכב סרטון מונפש סופי</button>
+        <div class="inline-notice" id="kitNotice"></div>
+      </div>
+    </section>
 
     <section class="card" id="automationCard" style="margin-bottom:22px">
       <h2>
@@ -720,7 +771,20 @@
 
     const form = document.getElementById("generateForm");
     const submitBtn = document.getElementById("submitBtn");
+    const generateKitBtn = document.getElementById("generateKitBtn");
     const formNotice = document.getElementById("formNotice");
+    const refreshKitsBtn = document.getElementById("refreshKitsBtn");
+    const noKitsNotice = document.getElementById("noKitsNotice");
+    const kitAssemblerBody = document.getElementById("kitAssemblerBody");
+    const kitSelect = document.getElementById("kitSelect");
+    const kitDownloadLink = document.getElementById("kitDownloadLink");
+    const kitPromptsList = document.getElementById("kitPromptsList");
+    const animatedClipsInput = document.getElementById("animatedClipsInput");
+    const clipsSelectedSummary = document.getElementById("clipsSelectedSummary");
+    const assembleAutoUpload = document.getElementById("assembleAutoUpload");
+    const assembleKitBtn = document.getElementById("assembleKitBtn");
+    const kitNotice = document.getElementById("kitNotice");
+    let availableKits = [];
     const topicInput = document.getElementById("topic");
     const ageSelect = document.getElementById("target_age");
     const durationSelect = document.getElementById("duration_minutes");
@@ -954,9 +1018,26 @@
 
         const metaEl = document.createElement("div");
         const ttsLabel = r.tts_provider ? ` | קריינות: ${r.tts_provider}` : "";
-        metaEl.textContent =
-          `סצנות: ${r.scene_count} | אורך: ${r.duration_seconds} שנ׳ | גודל: ${r.file_size_mb} MB | איורים: ${(r.image_providers || []).join(", ")}${ttsLabel}`;
+        if (r.mode === "animation_kit") {
+          metaEl.textContent =
+            `ערכת הנפשה | סצנות: ${r.scene_count} | איורים: ${(r.image_providers || []).join(", ")}${ttsLabel}`;
+        } else {
+          const animLabel = typeof r.animated_scene_count === "number" ? ` | סצנות מונפשות: ${r.animated_scene_count}/${r.scene_count}` : "";
+          metaEl.textContent =
+            `סצנות: ${r.scene_count}${animLabel} | אורך: ${r.duration_seconds} שנ׳ | גודל: ${r.file_size_mb} MB | איורים: ${(r.image_providers || []).join(", ")}${ttsLabel}`;
+        }
         resultBox.appendChild(metaEl);
+
+        if (r.kit_download_url) {
+          const linkWrap = document.createElement("div");
+          linkWrap.style.marginTop = "8px";
+          const a = document.createElement("a");
+          a.href = r.kit_download_url;
+          a.textContent = "הורדת ערכת ההנפשה (ZIP: תמונות + קריינות + פרומפטים)";
+          a.setAttribute("download", "");
+          linkWrap.appendChild(a);
+          resultBox.appendChild(linkWrap);
+        }
 
         if (r.youtube_url) {
           const linkWrap = document.createElement("div");
@@ -1005,7 +1086,14 @@
       if (st === "completed" || st === "failed") {
         stopPolling();
         submitBtn.disabled = false;
-        submitBtn.textContent = "התחל הפקת סרטון";
+        submitBtn.textContent = "התחל הפקת סרטון (ספר חי אוטומטי)";
+        generateKitBtn.disabled = false;
+        generateKitBtn.textContent = "צור ערכת הנפשה להורדה (תמונות + קריינות + פרומפטים ב-ZIP)";
+        assembleKitBtn.disabled = false;
+        assembleKitBtn.textContent = "הרכב סרטון מונפש סופי";
+        if (st === "completed" && data.result && data.result.mode === "animation_kit") {
+          loadAvailableKits(data.result.kit_id);
+        }
       }
     }
 
@@ -1022,7 +1110,9 @@
           jobErrorBox.textContent = "השרת הופעל מחדש במהלך ההפקה והמשימה בזיכרון התאפסה. ניתן להפעיל הפקה חדשה.";
           jobErrorBox.classList.add("show");
           submitBtn.disabled = false;
-          submitBtn.textContent = "התחל הפקת סרטון";
+          submitBtn.textContent = "התחל הפקת סרטון (ספר חי אוטומטי)";
+          generateKitBtn.disabled = false;
+          assembleKitBtn.disabled = false;
           return;
         }
         if (!res.ok) {
@@ -1081,7 +1171,180 @@
       } catch (err) {
         showNotice("err", err.message || "אירעה שגיאה לא צפויה.");
         submitBtn.disabled = false;
-        submitBtn.textContent = "התחל הפקת סרטון";
+        submitBtn.textContent = "התחל הפקת סרטון (ספר חי אוטומטי)";
+        generateKitBtn.disabled = false;
+      }
+    });
+
+    function showKitNotice(type, text) {
+      kitNotice.className = "inline-notice show " + type;
+      kitNotice.textContent = text;
+    }
+
+    function renderSelectedKit() {
+      const selectedId = kitSelect.value;
+      const kit = availableKits.find((k) => k.kit_id === selectedId) || availableKits[0];
+      if (!kit) {
+        noKitsNotice.style.display = "block";
+        kitAssemblerBody.style.display = "none";
+        return;
+      }
+      noKitsNotice.style.display = "none";
+      kitAssemblerBody.style.display = "block";
+      kitDownloadLink.href = kit.kit_download_url;
+      kitPromptsList.innerHTML = "";
+      (kit.scenes || []).forEach((s) => {
+        const row = document.createElement("div");
+        row.style.cssText = "padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;font-size:0.82rem;";
+        const header = document.createElement("div");
+        header.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;";
+        const label = document.createElement("strong");
+        label.textContent = `סצנה ${s.scene_number} (${s.audio_duration} שנ׳) ← ${s.recommended_clip_filename}`;
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "secondary";
+        copyBtn.style.cssText = "padding:3px 9px;font-size:0.75rem;";
+        copyBtn.textContent = "העתק פרומפט";
+        copyBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(s.motion_prompt_en || "");
+            copyBtn.textContent = "הועתק ✓";
+            setTimeout(() => { copyBtn.textContent = "העתק פרומפט"; }, 1800);
+          } catch (_) {
+            copyBtn.textContent = "סמן והעתק";
+          }
+        });
+        header.appendChild(label);
+        header.appendChild(copyBtn);
+
+        const promptText = document.createElement("div");
+        promptText.dir = "ltr";
+        promptText.style.cssText = "color:var(--muted);font-family:monospace;font-size:0.78rem;text-align:left;";
+        promptText.textContent = s.motion_prompt_en || "";
+
+        row.appendChild(header);
+        row.appendChild(promptText);
+        kitPromptsList.appendChild(row);
+      });
+    }
+
+    async function loadAvailableKits(preferKitId = null) {
+      refreshKitsBtn.disabled = true;
+      try {
+        const res = await fetch("/api/kits", { cache: "no-store" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "לא ניתן לטעון ערכות.");
+        availableKits = Array.isArray(data.kits) ? data.kits : [];
+        kitSelect.innerHTML = "";
+        availableKits.forEach((k) => {
+          const opt = document.createElement("option");
+          opt.value = k.kit_id;
+          opt.textContent = `#${k.kit_id} — ${k.youtube_title || "פרק"} (${k.scene_count} סצנות)`;
+          kitSelect.appendChild(opt);
+        });
+        if (preferKitId && availableKits.some((k) => k.kit_id === preferKitId)) {
+          kitSelect.value = preferKitId;
+        }
+        renderSelectedKit();
+      } catch (err) {
+        noKitsNotice.textContent = err.message || "שגיאה בטעינת ערכות הנפשה.";
+      } finally {
+        refreshKitsBtn.disabled = false;
+      }
+    }
+
+    kitSelect.addEventListener("change", renderSelectedKit);
+    refreshKitsBtn.addEventListener("click", () => loadAvailableKits());
+    loadAvailableKits();
+
+    animatedClipsInput.addEventListener("change", () => {
+      const files = Array.from(animatedClipsInput.files || []);
+      if (!files.length) {
+        clipsSelectedSummary.textContent = "לא נבחרו קליפים עדיין.";
+      } else {
+        clipsSelectedSummary.textContent = `נבחרו ${files.length} קליפים מונפשים: ${files.map((f) => f.name).slice(0, 6).join(", ")}${files.length > 6 ? "..." : ""}`;
+      }
+    });
+
+    generateKitBtn.addEventListener("click", async () => {
+      clearNotice();
+      const topic = topicInput.value.trim();
+      if (topic.length < 2) {
+        showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מוכן למטה.");
+        return;
+      }
+      const payload = {
+        topic,
+        target_age: ageSelect.value,
+        duration_minutes: Number(durationSelect.value),
+        voice: voiceSelect.value,
+        privacy_status: "private",
+        auto_upload: false,
+        series_character_lock: seriesLockCheckbox.checked
+      };
+      submitBtn.disabled = true;
+      generateKitBtn.disabled = true;
+      generateKitBtn.textContent = "מכין ערכת הנפשה...";
+      resultBox.classList.remove("show");
+      jobErrorBox.classList.remove("show");
+      try {
+        const res = await fetch("/api/generate-kit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "שגיאה ביצירת ערכת ההנפשה.");
+        activeJobId = data.job_id;
+        showNotice("ok", `יצירת ערכת ההנפשה #${activeJobId} התחילה.`);
+        stopPolling();
+        await pollStatus(activeJobId);
+        pollTimer = setInterval(() => pollStatus(activeJobId), 3000);
+      } catch (err) {
+        showNotice("err", err.message || "אירעה שגיאה לא צפויה.");
+        submitBtn.disabled = false;
+        generateKitBtn.disabled = false;
+        generateKitBtn.textContent = "צור ערכת הנפשה להורדה (תמונות + קריינות + פרומפטים ב-ZIP)";
+      }
+    });
+
+    assembleKitBtn.addEventListener("click", async () => {
+      const kitId = kitSelect.value;
+      if (!kitId) {
+        showKitNotice("err", "יש לבחור ערכת הנפשה קיימת.");
+        return;
+      }
+      kitNotice.className = "inline-notice";
+      const formData = new FormData();
+      const files = Array.from(animatedClipsInput.files || []);
+      files.forEach((file) => formData.append("clips", file, file.name));
+      formData.append("auto_upload", assembleAutoUpload.checked ? "true" : "false");
+      formData.append("privacy_status", document.getElementById("privacy_status").value || "private");
+
+      submitBtn.disabled = true;
+      generateKitBtn.disabled = true;
+      assembleKitBtn.disabled = true;
+      assembleKitBtn.textContent = "מעלה ומרכיב סרטון מונפש...";
+      resultBox.classList.remove("show");
+      jobErrorBox.classList.remove("show");
+      try {
+        const res = await fetch(`/api/assemble-kit/${encodeURIComponent(kitId)}`, {
+          method: "POST",
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "שגיאה בהרכבת הסרטון המונפש.");
+        activeJobId = data.job_id;
+        showKitNotice("ok", `הרכבת הסרטון המונפש #${activeJobId} התחילה (${data.animated_clips_received} קליפים מונפשים).`);
+        stopPolling();
+        await pollStatus(activeJobId);
+        pollTimer = setInterval(() => pollStatus(activeJobId), 3000);
+      } catch (err) {
+        showKitNotice("err", err.message || "אירעה שגיאה בהרכבה.");
+        submitBtn.disabled = false;
+        generateKitBtn.disabled = false;
+        assembleKitBtn.disabled = false;
+        assembleKitBtn.textContent = "הרכב סרטון מונפש סופי";
       }
     });
   </script>

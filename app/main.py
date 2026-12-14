@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+import re
 import secrets
 import shutil
 import threading
@@ -13,13 +15,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from app.pipeline import ALLOWED_VOICES, is_bg_music_ready, normalize_voice, run_video_pipeline
+from app.pipeline import (
+    ALLOWED_VOICES,
+    assemble_video_from_kit,
+    is_bg_music_ready,
+    normalize_voice,
+    run_animation_kit_pipeline,
+    run_video_pipeline,
+)
 from app.youtube_uploader import check_youtube_oauth
 from app.rights import publication_rights_readiness
 from app import automation_store
@@ -91,9 +100,15 @@ _JOBS_LOCK = threading.Lock()
 _JOBS: dict[str, dict] = {}
 MAX_STORED_JOBS = 25
 EXPORT_DIR = Path(os.getenv("EXPORT_DIR", "/tmp/kids-youtube-studio-exports"))
+KIT_DIR = Path(os.getenv("KIT_DIR", "/tmp/kids-youtube-studio-kits"))
 EXPORT_TTL_SECONDS = 12 * 60 * 60
 MAX_EXPORT_FILES = 3
+MAX_STORED_KITS = 2
+MAX_UPLOAD_CLIPS = 30
+MAX_CLIP_BYTES = 45 * 1024 * 1024
 _EXPORTS: dict[str, Path] = {}
+_KITS: dict[str, dict] = {}
+_JOB_ID_RE = re.compile(r"^[a-f0-9]{8,32}$")
 
 
 def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
@@ -124,6 +139,80 @@ def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
     shutil.copy2(source_path, destination)
     _EXPORTS[job_id] = destination
     return {"download_url": f"/api/download/{job_id}", "download_expires_in_hours": 12}
+
+
+def _preserve_animation_kit(job_id: str, source_work_dir: Path, zip_path: Path, manifest: dict) -> dict:
+    """Persist a short-lived Animation Kit directory + ZIP outside /tmp/{job_id}."""
+    KIT_DIR.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    existing_dirs = sorted(
+        [p for p in KIT_DIR.iterdir() if p.is_dir()],
+        key=lambda item: item.stat().st_mtime,
+    )
+    for old_dir in list(existing_dirs):
+        try:
+            if now - old_dir.stat().st_mtime > EXPORT_TTL_SECONDS:
+                shutil.rmtree(old_dir, ignore_errors=True)
+                existing_dirs.remove(old_dir)
+                _KITS.pop(old_dir.name, None)
+        except OSError:
+            logger.warning("Could not expire old kit %s", old_dir.name)
+    while len(existing_dirs) >= MAX_STORED_KITS:
+        oldest = existing_dirs.pop(0)
+        shutil.rmtree(oldest, ignore_errors=True)
+        _KITS.pop(oldest.name, None)
+
+    dest_dir = KIT_DIR / job_id
+    if dest_dir.exists():
+        shutil.rmtree(dest_dir, ignore_errors=True)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    shutil.copy2(source_work_dir / "kit_manifest.json", dest_dir / "kit_manifest.json")
+    shutil.copy2(source_work_dir / "motion_prompts.txt", dest_dir / "motion_prompts.txt")
+    dest_zip = dest_dir / f"animation_kit_{job_id}.zip"
+    shutil.copy2(zip_path, dest_zip)
+    for entry in manifest.get("scenes") or []:
+        for key in ("image_file", "audio_file"):
+            fname = entry.get(key)
+            if fname and (source_work_dir / fname).is_file():
+                shutil.copy2(source_work_dir / fname, dest_dir / fname)
+
+    kit_meta = {
+        "kit_id": job_id,
+        "dir": dest_dir,
+        "zip_path": dest_zip,
+        "youtube_title": manifest.get("youtube_title", ""),
+        "scene_count": manifest.get("scene_count", 0),
+        "created_at": _now_full_24h(),
+    }
+    _KITS[job_id] = kit_meta
+    return {
+        "kit_download_url": f"/api/download-kit/{job_id}",
+        "kit_expires_in_hours": 12,
+    }
+
+
+def _resolve_kit_dir(kit_id: str) -> Optional[Path]:
+    if not _JOB_ID_RE.match(kit_id or ""):
+        return None
+    cached = _KITS.get(kit_id)
+    if cached and Path(cached["dir"]).is_dir():
+        return Path(cached["dir"])
+    candidate = KIT_DIR / kit_id
+    if candidate.is_dir() and (candidate / "kit_manifest.json").is_file():
+        return candidate
+    return None
+
+
+def _extract_scene_number_from_filename(filename: str, fallback_index: int) -> int:
+    """Extract 1-based scene number from names like scene_003.mp4 or 03.mp4."""
+    stem = Path(filename or "").stem
+    match = re.search(r"(?:scene[_-]?)?(\d{1,3})", stem, re.IGNORECASE)
+    if match:
+        num = int(match.group(1))
+        if num >= 1:
+            return num
+    return fallback_index
 
 
 def _now_24h() -> str:
@@ -270,6 +359,107 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
         )
         _append_log(job_id, f"שגיאה: {err_text}")
         _persist_automation_job_state(job_id, "failed", error=err_text)
+
+
+def _run_kit_worker(job_id: str, payload: GenerateRequest) -> None:
+    _update_job(job_id, status="running", progress=2, message="מתחיל יצירת ערכת הנפשה...")
+    _append_log(job_id, f"התחלת יצירת ערכת הנפשה עבור: {payload.topic}")
+
+    def on_progress(pct: int, message: str, extra: Optional[dict]) -> None:
+        update_fields: dict = {"progress": pct, "message": message}
+        if extra:
+            for key in ("youtube_title", "scene_count", "current_scene", "total_scenes"):
+                if key in extra:
+                    update_fields[key] = extra[key]
+        _update_job(job_id, **update_fields)
+        _append_log(job_id, message)
+
+    try:
+        result = run_animation_kit_pipeline(
+            job_id=job_id,
+            topic=payload.topic,
+            target_age=payload.target_age,
+            duration_minutes=payload.duration_minutes,
+            voice=payload.voice,
+            series_character_lock=payload.series_character_lock,
+            progress_callback=on_progress,
+            on_kit_ready_before_cleanup=lambda wd, zp, mf: _preserve_animation_kit(job_id, wd, zp, mf),
+        )
+        _update_job(
+            job_id,
+            status="completed",
+            progress=100,
+            message="ערכת ההנפשה מוכנה! הורד את ה-ZIP, הנפש סצנות והעלה קליפים להרכבה.",
+            result=result,
+            error=None,
+        )
+        _append_log(job_id, "ערכת ההנפשה נשמרה והקבצים הזמניים נוקו.")
+    except Exception as exc:
+        logger.exception("Animation kit job %s failed", job_id)
+        err_text = str(exc)
+        _update_job(
+            job_id,
+            status="failed",
+            message="יצירת ערכת ההנפשה הופסקה עקב שגיאה.",
+            error=err_text,
+        )
+        _append_log(job_id, f"שגיאה: {err_text}")
+
+
+def _run_assembly_worker(
+    job_id: str,
+    kit_dir: Path,
+    animated_clips: dict[int, Path],
+    privacy_status: str,
+    auto_upload: bool,
+) -> None:
+    _update_job(job_id, status="running", progress=4, message="מתחיל הרכבת סרטון מונפש...")
+    _append_log(job_id, f"מרכיב סרטון עם {len(animated_clips)} קליפים מונפשים...")
+
+    def on_progress(pct: int, message: str, extra: Optional[dict]) -> None:
+        update_fields: dict = {"progress": pct, "message": message}
+        if extra:
+            for key in ("current_scene", "total_scenes"):
+                if key in extra:
+                    update_fields[key] = extra[key]
+        _update_job(job_id, **update_fields)
+        _append_log(job_id, message)
+
+    try:
+        result = assemble_video_from_kit(
+            job_id=job_id,
+            kit_dir=kit_dir,
+            animated_clips=animated_clips,
+            privacy_status=privacy_status,
+            auto_upload=auto_upload,
+            progress_callback=on_progress,
+            on_complete_before_cleanup=lambda video_path, _sb: _preserve_generated_video(job_id, video_path),
+        )
+        blocked_reason = result.get("upload_blocked_reason")
+        final_msg = (
+            "הסרטון המונפש נוצר להורדה בלבד (ההעלאה ליוטיוב נחסמה)."
+            if blocked_reason
+            else "הסרטון המונפש הורכב בהצלחה!"
+        )
+        _update_job(
+            job_id,
+            status="completed",
+            progress=100,
+            message=final_msg,
+            result=result,
+            error=None,
+        )
+        _append_log(job_id, blocked_reason or "ההרכבה הושלמה והקבצים הזמניים נוקו.")
+    except Exception as exc:
+        logger.exception("Assembly job %s failed", job_id)
+        err_text = str(exc)
+        _update_job(
+            job_id,
+            status="failed",
+            message="הרכבת הסרטון הופסקה עקב שגיאה.",
+            error=err_text,
+        )
+        _append_log(job_id, f"שגיאה: {err_text}")
 
 
 @app.get("/", response_class=HTMLResponse, dependencies=[Depends(require_studio_auth)])
@@ -532,6 +722,229 @@ async def start_generation(payload: GenerateRequest):
 
     return {
         "job_id": job_id,
+        "status": "queued",
+        "started_time": now_str,
+    }
+
+
+@app.post("/api/generate-kit", dependencies=[Depends(require_studio_auth)])
+async def start_animation_kit(payload: GenerateRequest):
+    """Generate a downloadable Animation Kit (images + Hebrew WAV narration + I2V motion prompts)."""
+    readiness = _env_readiness()
+    if not readiness["gemini_ready"]:
+        raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
+
+    job_id = uuid.uuid4().hex[:12]
+    now_str = _now_24h()
+    job_record = {
+        "job_id": job_id,
+        "mode": "animation_kit",
+        "status": "queued",
+        "progress": 0,
+        "message": "משימת ערכת ההנפשה נוספה לתור...",
+        "topic": payload.topic,
+        "target_age": payload.target_age,
+        "duration_minutes": payload.duration_minutes,
+        "voice": normalize_voice(payload.voice),
+        "privacy_status": "private",
+        "auto_upload": False,
+        "youtube_title": None,
+        "current_scene": 0,
+        "total_scenes": payload.duration_minutes * 6,
+        "created_at": _now_full_24h(),
+        "started_time": now_str,
+        "updated_at": now_str,
+        "logs": [f"[{now_str}] נוצרה משימת ערכת הנפשה (מזהה: {job_id})"],
+        "result": None,
+        "error": None,
+    }
+
+    with _JOBS_LOCK:
+        active_jobs = sum(1 for job in _JOBS.values() if job.get("status") in {"queued", "running"})
+        if active_jobs >= 1:
+            raise HTTPException(
+                status_code=429,
+                detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.",
+            )
+        _JOBS[job_id] = job_record
+        if len(_JOBS) > MAX_STORED_JOBS:
+            oldest_key = next(iter(_JOBS))
+            if oldest_key != job_id:
+                del _JOBS[oldest_key]
+
+    worker = threading.Thread(
+        target=_run_kit_worker,
+        args=(job_id, payload),
+        name=f"kit-{job_id}",
+        daemon=True,
+    )
+    worker.start()
+
+    return {"job_id": job_id, "status": "queued", "started_time": now_str}
+
+
+@app.get("/api/kits", dependencies=[Depends(require_studio_auth)])
+async def list_animation_kits():
+    kits = []
+    if KIT_DIR.is_dir():
+        for kit_dir in sorted(KIT_DIR.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+            manifest_path = kit_dir / "kit_manifest.json"
+            if kit_dir.is_dir() and manifest_path.is_file():
+                try:
+                    mf = json.loads(manifest_path.read_text(encoding="utf-8"))
+                    kits.append(
+                        {
+                            "kit_id": kit_dir.name,
+                            "youtube_title": mf.get("youtube_title", ""),
+                            "scene_count": mf.get("scene_count", 0),
+                            "voice": mf.get("voice", "Sulafat"),
+                            "kit_download_url": f"/api/download-kit/{kit_dir.name}",
+                            "scenes": [
+                                {
+                                    "scene_number": s.get("scene_number"),
+                                    "audio_duration": s.get("audio_duration"),
+                                    "narration_he": s.get("narration_he", ""),
+                                    "motion_prompt_en": s.get("motion_prompt_en", ""),
+                                    "recommended_clip_filename": s.get("recommended_clip_filename", ""),
+                                }
+                                for s in (mf.get("scenes") or [])
+                            ],
+                        }
+                    )
+                except (OSError, json.JSONDecodeError):
+                    continue
+    return {"kits": kits[:MAX_STORED_KITS]}
+
+
+@app.get("/api/download-kit/{kit_id}", dependencies=[Depends(require_studio_auth)])
+async def download_animation_kit(kit_id: str):
+    kit_dir = _resolve_kit_dir(kit_id)
+    if kit_dir is None:
+        raise HTTPException(status_code=404, detail="ערכת ההנפשה אינה זמינה או שפג תוקפה.")
+    zip_path = kit_dir / f"animation_kit_{kit_id}.zip"
+    if not zip_path.is_file():
+        raise HTTPException(status_code=404, detail="קובץ ה-ZIP של ערכת ההנפשה אינו זמין.")
+    return FileResponse(
+        path=zip_path,
+        media_type="application/zip",
+        filename=f"kids-youtube-studio-kit-{kit_id}.zip",
+    )
+
+
+@app.post("/api/assemble-kit/{kit_id}", dependencies=[Depends(require_studio_auth)])
+async def assemble_animation_kit(
+    kit_id: str,
+    clips: list[UploadFile] = File(default=[]),
+    auto_upload: bool = Form(default=False),
+    privacy_status: Literal["private", "unlisted", "public"] = Form(default="private"),
+):
+    """Upload animated scene MP4 clips and assemble them with the kit's Hebrew narration."""
+    kit_dir = _resolve_kit_dir(kit_id)
+    if kit_dir is None:
+        raise HTTPException(status_code=404, detail="ערכת ההנפשה אינה זמינה או שפג תוקפה.")
+    if len(clips) > MAX_UPLOAD_CLIPS:
+        raise HTTPException(status_code=400, detail=f"ניתן להעלות עד {MAX_UPLOAD_CLIPS} קליפים בכל הרכבה.")
+
+    readiness = _env_readiness()
+    if auto_upload and not readiness["youtube_ready"]:
+        raise HTTPException(
+            status_code=503,
+            detail="העלאה ליוטיוב חסומה: יש להגדיר פרויקט Upload ייעודי mfk110 ואת שלושת משתני OAuth הייעודיים שלו ב-Render.",
+        )
+    if auto_upload:
+        rights = publication_rights_readiness()
+        if not rights["ready"]:
+            raise HTTPException(
+                status_code=403,
+                detail="העלאה חסומה עד להשלמת בדיקת זכויות ותיעוד רישיונות: " + "; ".join(rights["reasons"]),
+            )
+    if privacy_status == "public" and os.getenv("AUTO_PUBLISH_ENABLED", "false").strip().lower() != "true":
+        raise HTTPException(
+            status_code=403,
+            detail="פרסום ציבורי אוטומטי מושבת כברירת מחדל.",
+        )
+
+    job_id = uuid.uuid4().hex[:12]
+    upload_staging_dir = KIT_DIR / f"_uploads_{job_id}"
+    upload_staging_dir.mkdir(parents=True, exist_ok=True)
+    animated_clips: dict[int, Path] = {}
+
+    try:
+        for idx, upload in enumerate(clips, start=1):
+            raw_bytes = await upload.read()
+            if not raw_bytes:
+                continue
+            if len(raw_bytes) > MAX_CLIP_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"הקליפ '{upload.filename}' גדול מהמותר (מקסימום 45MB לקליפ).",
+                )
+            scene_num = _extract_scene_number_from_filename(upload.filename or "", idx)
+            ext = Path(upload.filename or "clip.mp4").suffix.lower()
+            if ext not in {".mp4", ".mov", ".webm", ".mkv"}:
+                ext = ".mp4"
+            saved_path = upload_staging_dir / f"upload_scene_{scene_num:03d}{ext}"
+            saved_path.write_bytes(raw_bytes)
+            animated_clips[scene_num] = saved_path
+    except Exception:
+        shutil.rmtree(upload_staging_dir, ignore_errors=True)
+        raise
+
+    now_str = _now_24h()
+    job_record = {
+        "job_id": job_id,
+        "mode": "animated_assembly",
+        "status": "queued",
+        "progress": 0,
+        "message": f"מתחיל הרכבת סרטון מונפש ({len(animated_clips)} קליפים)...",
+        "topic": f"הרכבת ערכה #{kit_id}",
+        "target_age": "4-6",
+        "duration_minutes": 4,
+        "voice": "Sulafat",
+        "privacy_status": privacy_status,
+        "auto_upload": auto_upload,
+        "youtube_title": None,
+        "current_scene": 0,
+        "total_scenes": 0,
+        "created_at": _now_full_24h(),
+        "started_time": now_str,
+        "updated_at": now_str,
+        "logs": [f"[{now_str}] נוצרה משימת הרכבה מונפשת (מזהה: {job_id}, ערכה: {kit_id})"],
+        "result": None,
+        "error": None,
+    }
+
+    with _JOBS_LOCK:
+        active_jobs = sum(1 for job in _JOBS.values() if job.get("status") in {"queued", "running"})
+        if active_jobs >= 1:
+            shutil.rmtree(upload_staging_dir, ignore_errors=True)
+            raise HTTPException(
+                status_code=429,
+                detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.",
+            )
+        _JOBS[job_id] = job_record
+        if len(_JOBS) > MAX_STORED_JOBS:
+            oldest_key = next(iter(_JOBS))
+            if oldest_key != job_id:
+                del _JOBS[oldest_key]
+
+    def _run_and_cleanup_uploads() -> None:
+        try:
+            _run_assembly_worker(job_id, kit_dir, animated_clips, privacy_status, auto_upload)
+        finally:
+            shutil.rmtree(upload_staging_dir, ignore_errors=True)
+
+    worker = threading.Thread(
+        target=_run_and_cleanup_uploads,
+        name=f"assemble-{job_id}",
+        daemon=True,
+    )
+    worker.start()
+
+    return {
+        "job_id": job_id,
+        "kit_id": kit_id,
+        "animated_clips_received": len(animated_clips),
         "status": "queued",
         "started_time": now_str,
     }

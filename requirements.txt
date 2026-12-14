@@ -2,6 +2,7 @@ fastapi
 uvicorn[standard]
 jinja2
 pydantic
+python-multipart
 google-genai>=3.5.0
 Pillow
 requests
