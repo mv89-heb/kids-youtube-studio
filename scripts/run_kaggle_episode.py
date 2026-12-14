@@ -1,0 +1,233 @@
+"""End-to-end $0 automated 3D AI Video episode runner via Kaggle Free GPU (30h/week).
+
+Intended to run inside GitHub Actions (free, 7GB RAM) or locally:
+1. Generates Hebrew storyboard, locked 16:9 scene keyframes, and Gemini 3.8 TTS WAVs.
+2. Uploads scene keyframes + kit_manifest.json to a private Kaggle Dataset.
+3. Pushes and runs kaggle/animate_episode.py on Kaggle's free NVIDIA GPU (LTX-Video).
+4. Downloads the generated animated scene_XXX.mp4 clips from Kaggle.
+5. Stitches all animated clips + Hebrew narration into a finished 720p MP4 via
+   app.pipeline.assemble_video_from_kit() and optionally uploads to YouTube.
+
+Required environment variables:
+- GEMINI_API_KEY
+- KAGGLE_USERNAME
+- KAGGLE_KEY
+Optional:
+- AUTO_UPLOAD_ENABLED=true (+ YOUTUBE_UPLOAD_* & approved content_rights_manifest.json)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from app.pipeline import assemble_video_from_kit, run_animation_kit_pipeline
+from app.rights import publication_rights_readiness
+from app.series import LAUNCH_EPISODES, suggest_new_episodes
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
+logger = logging.getLogger("kaggle_runner")
+
+
+def _run_kaggle(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
+    cmd = ["kaggle", *args]
+    logger.info("Running: %s", " ".join(cmd))
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.stdout:
+        logger.info(res.stdout.strip())
+    if res.stderr:
+        logger.warning(res.stderr.strip())
+    if check and res.returncode != 0:
+        raise RuntimeError(f"Kaggle CLI failed ({res.returncode}): {res.stderr or res.stdout}")
+    return res
+
+
+def _ensure_kaggle_dataset(username: str, slug: str, dataset_dir: Path) -> str:
+    meta = {
+        "title": "Kids YouTube Studio Active Episode",
+        "id": f"{username}/{slug}",
+        "licenses": [{"name": "CC0-1.0"}],
+    }
+    (dataset_dir / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+    # Try creating first; if it already exists, push a new version
+    create_res = _run_kaggle(["datasets", "create", "-p", str(dataset_dir), "-u"], check=False)
+    if create_res.returncode != 0:
+        _run_kaggle(
+            [
+                "datasets",
+                "version",
+                "-p",
+                str(dataset_dir),
+                "-m",
+                f"Episode batch {int(time.time())}",
+                "--dir-mode",
+                "zip",
+            ]
+        )
+    # Give Kaggle a few seconds to index the dataset version
+    time.sleep(15)
+    return f"{username}/{slug}"
+
+
+def _push_and_wait_kaggle_kernel(
+    username: str,
+    kernel_slug: str,
+    dataset_ref: str,
+    staging_dir: Path,
+    timeout_minutes: int = 55,
+) -> Path:
+    kernel_dir = staging_dir / "kernel"
+    kernel_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(PROJECT_ROOT / "kaggle" / "animate_episode.py", kernel_dir / "animate_episode.py")
+
+    kernel_meta = {
+        "id": f"{username}/{kernel_slug}",
+        "title": "Kids YouTube Studio I2V Animator",
+        "code_file": "animate_episode.py",
+        "language": "python",
+        "kernel_type": "script",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_internet": True,
+        "dataset_sources": [dataset_ref],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }
+    (kernel_dir / "kernel-metadata.json").write_text(json.dumps(kernel_meta, indent=2), encoding="utf-8")
+
+    _run_kaggle(["kernels", "push", "-p", str(kernel_dir)])
+
+    kernel_ref = f"{username}/{kernel_slug}"
+    deadline = time.time() + timeout_minutes * 60
+    time.sleep(20)
+    while time.time() < deadline:
+        status_res = _run_kaggle(["kernels", "status", kernel_ref], check=False)
+        combined = f"{status_res.stdout} {status_res.stderr}".lower()
+        if "complete" in combined:
+            logger.info("Kaggle GPU kernel completed!")
+            break
+        if "error" in combined or "cancel" in combined:
+            raise RuntimeError(f"Kaggle GPU kernel failed: {combined.strip()}")
+        time.sleep(30)
+    else:
+        raise TimeoutError(f"Kaggle GPU kernel timed out after {timeout_minutes} minutes.")
+
+    output_dir = staging_dir / "kaggle_output"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    _run_kaggle(["kernels", "output", kernel_ref, "-p", str(output_dir)])
+    return output_dir
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run 100% automated $0 Kaggle GPU animated episode")
+    parser.add_argument("--topic", default="", help="Hebrew episode topic (auto-suggested if empty)")
+    parser.add_argument("--target-age", default="4-6")
+    parser.add_argument("--duration-minutes", type=int, default=3, choices=[3, 4, 5])
+    parser.add_argument("--voice", default="Sulafat")
+    parser.add_argument("--privacy-status", default="private", choices=["private", "unlisted", "public"])
+    parser.add_argument("--auto-upload", action="store_true")
+    parser.add_argument("--output-dir", default="output")
+    args = parser.parse_args()
+
+    username = os.getenv("KAGGLE_USERNAME", "").strip()
+    kaggle_key = os.getenv("KAGGLE_KEY", "").strip()
+    if not username or not kaggle_key:
+        raise RuntimeError("Missing KAGGLE_USERNAME or KAGGLE_KEY environment variables.")
+    if not os.getenv("GEMINI_API_KEY", "").strip():
+        raise RuntimeError("Missing GEMINI_API_KEY environment variable.")
+
+    if args.auto_upload:
+        rights = publication_rights_readiness()
+        if not rights["ready"]:
+            raise RuntimeError("YouTube upload blocked by rights manifest: " + "; ".join(rights["reasons"]))
+        if args.privacy_status == "public" and os.getenv("AUTO_PUBLISH_ENABLED", "false").lower() != "true":
+            raise RuntimeError("Public publishing is disabled (AUTO_PUBLISH_ENABLED != true).")
+
+    topic = args.topic.strip()
+    if not topic:
+        ideas, _ = suggest_new_episodes(count=3, existing_titles=[e["title"] for e in LAUNCH_EPISODES])
+        topic = ideas[0]["topic"]
+        logger.info("Auto-selected episode topic: %s", topic)
+
+    job_id = uuid.uuid4().hex[:12]
+    staging_root = PROJECT_ROOT / "_kaggle_staging" / job_id
+    kit_saved_dir = staging_root / "kit"
+    dataset_upload_dir = staging_root / "dataset"
+    out_dir = Path(args.output_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        def preserve_kit(work_dir: Path, _zip_path: Path, manifest: dict) -> dict:
+            kit_saved_dir.mkdir(parents=True, exist_ok=True)
+            dataset_upload_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(work_dir / "kit_manifest.json", kit_saved_dir / "kit_manifest.json")
+            shutil.copy2(work_dir / "kit_manifest.json", dataset_upload_dir / "kit_manifest.json")
+            for entry in manifest["scenes"]:
+                shutil.copy2(work_dir / entry["image_file"], kit_saved_dir / entry["image_file"])
+                shutil.copy2(work_dir / entry["image_file"], dataset_upload_dir / entry["image_file"])
+                shutil.copy2(work_dir / entry["audio_file"], kit_saved_dir / entry["audio_file"])
+            return {}
+
+        logger.info("Step 1/4: Generating storyboard, locked 16:9 keyframes, and Hebrew Gemini TTS...")
+        run_animation_kit_pipeline(
+            job_id=f"{job_id}a",
+            topic=topic,
+            target_age=args.target_age,
+            duration_minutes=args.duration_minutes,
+            voice=args.voice,
+            series_character_lock=True,
+            on_kit_ready_before_cleanup=preserve_kit,
+        )
+
+        logger.info("Step 2/4: Uploading scene keyframes to private Kaggle Dataset...")
+        dataset_slug = os.getenv("KAGGLE_EPISODE_DATASET_SLUG", "kids-youtube-studio-episode")
+        kernel_slug = os.getenv("KAGGLE_ANIMATOR_KERNEL_SLUG", "kids-youtube-studio-i2v")
+        dataset_ref = _ensure_kaggle_dataset(username, dataset_slug, dataset_upload_dir)
+
+        logger.info("Step 3/4: Running LTX-Video Image-to-Video on Kaggle Free GPU...")
+        kaggle_out_dir = _push_and_wait_kaggle_kernel(username, kernel_slug, dataset_ref, staging_root)
+
+        animated_clips: dict[int, Path] = {}
+        for mp4 in sorted(kaggle_out_dir.rglob("scene_*.mp4")):
+            digits = "".join(ch for ch in mp4.stem if ch.isdigit())
+            if digits:
+                animated_clips[int(digits)] = mp4
+        logger.info("Downloaded %d animated MP4 clips from Kaggle GPU.", len(animated_clips))
+
+        logger.info("Step 4/4: Assembling final animated MP4 with Hebrew Gemini TTS...")
+        final_dest = out_dir / f"animated-episode-{job_id}.mp4"
+
+        def copy_final(video_path: Path, _sb) -> dict:
+            shutil.copy2(video_path, final_dest)
+            return {"local_output": str(final_dest)}
+
+        result = assemble_video_from_kit(
+            job_id=f"{job_id}b",
+            kit_dir=kit_saved_dir,
+            animated_clips=animated_clips,
+            privacy_status=args.privacy_status,
+            auto_upload=args.auto_upload,
+            on_complete_before_cleanup=copy_final,
+        )
+        logger.info("Finished! Output saved to %s (animated scenes: %d/%d)", final_dest, result["animated_scene_count"], result["scene_count"])
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    finally:
+        shutil.rmtree(staging_root, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

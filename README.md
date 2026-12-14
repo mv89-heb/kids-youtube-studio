@@ -67,3 +67,7 @@ python scripts/get_youtube_token.py client_secrets.json
 ## Rights and audio defaults
 
 No background music is included in the new channel build until a rights-verified track is supplied. Add the exact approved track and set `BG_MUSIC_LICENSE_CONFIRMED=true` only after its commercial-use license is documented in the rights manifest. The initial rights manifest intentionally blocks all uploads until the owner completes a documented review.
+
+## שני מצבי אנימציה אוטומטיים ב-\$0
+1. **אנימציית דמות בשכבות + ליפ-סינק (`puppet_2d`, ברירת מחדל בסטודיו):** מרנדר ב-Render/CPU ללא צורך ב-GPU — דמות "החבר הקטן" מונפשת עם ליפ-סינק אמיתי לפי אודיו Gemini TTS, מצמוץ, הבעות פנים, ניצוצות מרחפים וכתוביות עברית RTL מתוזמנות מעל רקעים מאוירים.
+2. **אנימציית AI 3D מלאה ב-\$0 דרך Kaggle Free GPU (30 שעות בשבוע):** זמין דרך GitHub Actions ב-`.github/workflows/kaggle-animated-episode.yml` + `scripts/run_kaggle_episode.py` + `kaggle/animate_episode.py` (מודל קוד פתוח `LTX-Video`). להפעלה יש להוסיף ב-GitHub Secrets את `GEMINI_API_KEY`, `KAGGLE_USERNAME` ו-`KAGGLE_KEY` ולהריץ את ה-workflow מ-Actions → **Kaggle Free GPU Animated Episode (\$0)**.

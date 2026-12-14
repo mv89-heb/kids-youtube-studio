@@ -265,6 +265,10 @@ class GenerateRequest(BaseModel):
         default=True,
         description="נעילת הדמות המקורית הקבועה של עולם הקטנטנים",
     )
+    animation_mode: Literal["puppet_2d", "storybook"] = Field(
+        default="puppet_2d",
+        description="סגנון אנימציה ($0): דמות מונפשת עם ליפ-סינק או ספר איורים חי",
+    )
 
 
 class SuggestEpisodesRequest(BaseModel):
@@ -326,6 +330,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             privacy_status=payload.privacy_status,
             auto_upload=payload.auto_upload,
             series_character_lock=payload.series_character_lock,
+            animation_mode=payload.animation_mode,
             progress_callback=on_progress,
             on_complete_before_cleanup=lambda video_path, _storyboard: _preserve_generated_video(job_id, video_path),
         )

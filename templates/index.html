@@ -590,6 +590,14 @@
             </div>
           </div>
 
+          <div class="field">
+            <label for="animation_mode">סגנון הפקה אוטומטי ($0)</label>
+            <select id="animation_mode" name="animation_mode">
+              <option value="puppet_2d" selected>דמות מונפשת + ליפ-סינק בעברית + כתוביות + ניצוצות (מומלץ, $0)</option>
+              <option value="storybook">ספר איורים חי 3D (תנועת מצלמה מגוונת + מעברים רכים, $0)</option>
+            </select>
+          </div>
+
           <label class="toggle-row series-lock" for="series_character_lock">
             <input type="checkbox" id="series_character_lock" name="series_character_lock" checked />
             <span>
@@ -1142,7 +1150,8 @@
         voice: voiceSelect.value,
         privacy_status: document.getElementById("privacy_status").value,
         auto_upload: document.getElementById("auto_upload").checked,
-        series_character_lock: seriesLockCheckbox.checked
+        series_character_lock: seriesLockCheckbox.checked,
+        animation_mode: document.getElementById("animation_mode").value
       };
 
       submitBtn.disabled = true;

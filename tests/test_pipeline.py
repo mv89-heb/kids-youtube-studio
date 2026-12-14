@@ -246,6 +246,7 @@ def test_pollinations_fallback_blocks_youtube_upload_when_unapproved(monkeypatch
     monkeypatch.setattr(pipeline, "generate_image_with_fallback", fake_image_gen)
     monkeypatch.setattr(pipeline, "generate_scene_narration", fake_tts)
     monkeypatch.setattr(pipeline, "create_scene_clip", fake_clip)
+    monkeypatch.setattr(pipeline, "create_puppet_scene_clip", fake_clip)
     monkeypatch.setattr(pipeline, "concat_and_mix_video", fake_concat)
     monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 3.45)
     monkeypatch.setattr(pipeline, "upload_video_to_youtube", should_not_upload)
@@ -482,3 +483,47 @@ def test_animation_kit_endpoints_require_auth_and_validate_kit_id(monkeypatch):
     # Invalid / traversal kit_id must return 404 even when authenticated
     resp = test_client.get("/api/download-kit/not-a-valid-id", auth=("admin", "test-password-123"))
     assert resp.status_code == 404
+
+
+def test_puppet_animator_extracts_lip_sync_and_writes_rtl_ass(tmp_path):
+    import math
+    import struct
+    import wave
+    from app import puppet_animator
+
+    wav_path = tmp_path / "voice.wav"
+    sr = 24000
+    with wave.open(str(wav_path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        for i in range(sr):
+            # Half second loud, half second quiet
+            amp = 14000 if i < sr // 2 else 0
+            val = int(amp * math.sin(2 * math.pi * 300 * (i / sr)))
+            frames += struct.pack("<h", val)
+        wf.writeframes(bytes(frames))
+
+    envelope = puppet_animator.extract_mouth_envelope(wav_path, fps=24, total_frames=24)
+    assert len(envelope) == 24
+    assert max(envelope[:10]) >= 2
+    assert envelope[-1] == 0
+
+    sprite = puppet_animator.render_puppet_sprite(mood="happy", mouth_level=2, blink_state=0, target_height=200)
+    assert sprite.mode == "RGBA"
+    assert sprite.height == 200
+
+    ass_path = tmp_path / "scene.ass"
+    puppet_animator.write_scene_ass_subtitles("החבר הקטן מגלה יער קסום ומלא פרחים יפים.", 4.0, ass_path)
+    ass_text = ass_path.read_text(encoding="utf-8")
+    assert "Noto Sans Hebrew" in ass_text
+    assert "\u200f" in ass_text
+    assert "Dialogue:" in ass_text
+
+
+def test_generate_request_supports_puppet_and_storybook_modes():
+    req_default = GenerateRequest(topic="בדיקה")
+    req_storybook = GenerateRequest(topic="בדיקה", animation_mode="storybook")
+    assert req_default.animation_mode == "puppet_2d"
+    assert req_storybook.animation_mode == "storybook"

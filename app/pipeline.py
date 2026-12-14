@@ -33,6 +33,7 @@ from google import genai
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.puppet_animator import create_puppet_scene_clip
 from app.rights import is_provider_approved_for_upload
 from app.series import CHARACTER_ANCHOR_EN, CHARACTER_LABEL_HE, SERIES_NAME_HE
 from app.youtube_uploader import upload_video_to_youtube
@@ -283,6 +284,7 @@ def generate_storyboard(
     client: Optional[genai.Client] = None,
     series_character_lock: bool = True,
     character_anchor_override: Optional[str] = None,
+    background_only_images: bool = False,
 ) -> Storyboard:
     """Generate a structured Hebrew kids storyboard via google-genai Interactions API."""
     genai_client = client or _create_genai_client()
@@ -312,6 +314,17 @@ def generate_storyboard(
             "(Low-Stimulation, מתאים גם לצפייה לפני השינה), ושהכותרת תכלול את השם 'החבר הקטן'.\n\n"
         )
 
+    image_rule_line = (
+        "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר אך ורק את **הרקע והסביבה** "
+        "(חדר, יער, גינה, שמיים, צעצועים) בסגנון איור ספר ילדים מקורי 16:9 עם מרווח נקי מלפנים לדמות מונפשת — "
+        "**בלי לצייר את הדמות הראשית או דמויות נוספות ברקע**, ללא טקסט או אותיות.\n"
+        if background_only_images
+        else (
+            "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר את ההתרחשות, התאורה, הרקע והרגש בסצנה "
+            "בסגנון איור ספר ילדים מקורי בפורמט רחב 16:9, ללא טקסט או אותיות. אין לחקות דמויות, מותגים, זיכיונות, אמנים או סגנון מזוהה של אולפן.\n"
+        )
+    )
+
     prompt = (
         "אתה יוצר תוכן חינוכי וקסום לערוץ יוטיוב לילדים בעברית.\n"
         f"{series_block}"
@@ -323,8 +336,7 @@ def generate_storyboard(
         "2. כל סצנה (`narration_he`) תהיה באורך של 18 עד 28 מילים בדיוק בעברית, בקצב נוח ומרגיע לקריינות.\n"
         "3. הגדר `character_visual_anchor_en` באנגלית: תיאור ויזואלי מדויק ועקבי של הדמות הראשית "
         "(מראה, צבעים, בגדים, הבעה וסגנון איור 3D storybook מקורי, רך וצבעוני שאינו מחקה אולפן או זיכיון מוכר).\n"
-        "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר את ההתרחשות, התאורה, הרקע והרגש בסצנה "
-        "בסגנון איור ספר ילדים מקורי בפורמט רחב 16:9, ללא טקסט או אותיות. אין לחקות דמויות, מותגים, זיכיונות, אמנים או סגנון מזוהה של אולפן.\n"
+        f"{image_rule_line}"
         "5. לכל סצנה כתוב גם `motion_prompt_en` (משפט אחד קצר באנגלית להנפשת Image-to-Video של 5 שניות: "
         "תנועות עדינות של הגיבור כמו מצמוץ, חיוך, הליכה רכה ותנועת רקע רגועה, ללא טקסט).\n"
         "6. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\n"
@@ -965,6 +977,7 @@ def run_video_pipeline(
     privacy_status: str = "private",
     auto_upload: bool = True,
     series_character_lock: bool = True,
+    animation_mode: Literal["puppet_2d", "storybook"] = "puppet_2d",
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
     on_complete_before_cleanup: Optional[Callable[[Path, Storyboard], Optional[dict]]] = None,
@@ -977,7 +990,8 @@ def run_video_pipeline(
 
     work_dir = get_work_dir(job_id)
     selected_voice = normalize_voice(voice)
-    logger.info("Starting job %s in work_dir=%s (voice=%s)", job_id, work_dir, selected_voice)
+    use_puppet = animation_mode == "puppet_2d"
+    logger.info("Starting job %s in work_dir=%s (voice=%s, mode=%s)", job_id, work_dir, selected_voice, animation_mode)
 
     try:
         genai_client = _create_genai_client()
@@ -995,6 +1009,7 @@ def run_video_pipeline(
                 duration_minutes=duration_minutes,
                 client=genai_client,
                 series_character_lock=series_character_lock,
+                background_only_images=use_puppet,
             )
             report(
                 15,
@@ -1005,9 +1020,12 @@ def run_video_pipeline(
                 },
             )
 
-        # 2. Main character reference image (use locked master ref when available in series mode)
+        # 2. Main character reference image (used in storybook mode; puppet_2d animates the foreground puppet directly)
         char_ref_path = work_dir / "character_ref.jpg"
-        if series_character_lock and CHARACTER_MASTER_REF_PATH.exists() and CHARACTER_MASTER_REF_PATH.stat().st_size > 0:
+        if use_puppet:
+            report(18, "מכין מנוע אנימציה דו-ממדית (דמות מונפשת + ליפ-סינק בעברית + כתוביות)...", None)
+            char_provider = "puppet_2d"
+        elif series_character_lock and CHARACTER_MASTER_REF_PATH.exists() and CHARACTER_MASTER_REF_PATH.stat().st_size > 0:
             report(
                 18,
                 f"טוען את תמונת המאסטר הקבועה של {SERIES_NAME_HE} (assets/world_kids_character_master.jpg)...",
@@ -1041,22 +1059,28 @@ def run_video_pipeline(
             base_pct = 20 + int(((idx - 1) / max(1, total_scenes)) * 62)
             report(
                 base_pct,
-                f"סצנה {idx}/{total_scenes}: מייצר איור 16:9...",
+                f"סצנה {idx}/{total_scenes}: מייצר {'רקע סצנה' if use_puppet else 'איור'} 16:9...",
                 {"current_scene": idx, "total_scenes": total_scenes},
             )
 
             scene_img_path = work_dir / f"scene_{idx:03d}.jpg"
+            scene_prompt = (
+                f"{scene.image_prompt_en}. Empty scenic storybook background with open space in the foreground, "
+                "no people, no characters, no animals, calm pastel lighting"
+                if use_puppet
+                else scene.image_prompt_en
+            )
             provider = generate_image_with_fallback(
-                prompt=scene.image_prompt_en,
+                prompt=scene_prompt,
                 output_path=scene_img_path,
-                reference_image_path=char_ref_path,
-                character_anchor=storyboard.character_visual_anchor_en,
+                reference_image_path=None if use_puppet else char_ref_path,
+                character_anchor="" if use_puppet else storyboard.character_visual_anchor_en,
                 client=genai_client,
                 seed=2000 + idx,
             )
             image_providers_used.add(provider)
             if idx == 1:
-                first_scene_image = scene_img_path
+                first_scene_image = CHARACTER_MASTER_REF_PATH if (use_puppet and CHARACTER_MASTER_REF_PATH.is_file()) else scene_img_path
 
             report(
                 min(84, base_pct + 1),
@@ -1073,17 +1097,29 @@ def run_video_pipeline(
 
             report(
                 min(85, base_pct + 2),
-                f"סצנה {idx}/{total_scenes}: מרנדר קליפ וידאו ({audio_duration:.1f} שנ' + 0.45 שנ')...",
+                f"סצנה {idx}/{total_scenes}: מרנדר {'אנימציית דמות + ליפ-סינק' if use_puppet else 'קליפ וידאו'} ({audio_duration:.1f} שנ' + 0.45 שנ')...",
                 {"current_scene": idx, "total_scenes": total_scenes},
             )
             scene_clip_path = work_dir / f"scene_{idx:03d}.mp4"
-            create_scene_clip(
-                image_path=scene_img_path,
-                audio_path=scene_audio_path,
-                audio_duration=audio_duration,
-                output_path=scene_clip_path,
-                scene_number=idx,
-            )
+            if use_puppet:
+                create_puppet_scene_clip(
+                    background_image_path=scene_img_path,
+                    audio_path=scene_audio_path,
+                    audio_duration=audio_duration,
+                    narration_he=scene.narration_he,
+                    image_prompt_en=scene.image_prompt_en,
+                    output_path=scene_clip_path,
+                    scene_number=idx,
+                    ffmpeg_bin=resolve_binary("ffmpeg"),
+                )
+            else:
+                create_scene_clip(
+                    image_path=scene_img_path,
+                    audio_path=scene_audio_path,
+                    audio_duration=audio_duration,
+                    output_path=scene_clip_path,
+                    scene_number=idx,
+                )
             clip_paths.append(scene_clip_path)
 
         # 4. Concat & background music mix
@@ -1103,6 +1139,7 @@ def run_video_pipeline(
 
         result: dict = {
             "job_id": job_id,
+            "animation_mode": animation_mode,
             "youtube_title": storyboard.youtube_title,
             "scene_count": total_scenes,
             "duration_seconds": round(final_duration, 2),
