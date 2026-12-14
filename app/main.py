@@ -240,16 +240,25 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             progress_callback=on_progress,
             on_complete_before_cleanup=lambda video_path, _storyboard: _preserve_generated_video(job_id, video_path),
         )
+        blocked_reason = result.get("upload_blocked_reason")
+        final_message = (
+            "הסרטון נוצר להורדה בלבד (ההעלאה ליוטיוב נחסמה)."
+            if blocked_reason
+            else "התהליך הושלם בהצלחה!"
+        )
         _update_job(
             job_id,
             status="completed",
             progress=100,
-            message="התהליך הושלם בהצלחה!",
+            message=final_message,
             result=result,
             error=None,
         )
-        _append_log(job_id, "הסתיים בהצלחה וקבצים זמניים נוקו.")
-        _persist_automation_job_state(job_id, "completed")
+        _append_log(job_id, blocked_reason or "הסתיים בהצלחה וקבצים זמניים נוקו.")
+        if blocked_reason:
+            _persist_automation_job_state(job_id, "deferred", error=blocked_reason)
+        else:
+            _persist_automation_job_state(job_id, "completed")
     except Exception as exc:
         logger.exception("Job %s failed", job_id)
         err_text = str(exc)

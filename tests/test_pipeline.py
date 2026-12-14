@@ -175,3 +175,124 @@ def test_automation_store_allows_retry_when_previous_status_was_deferred(monkeyp
     )
     assert created is True
     assert "WHERE studio_automation_runs.status IN ('deferred', 'failed')" in executed_sql[0]
+
+
+def test_pollinations_fallback_blocks_youtube_upload_when_unapproved(monkeypatch, tmp_path):
+    import json
+
+    manifest = tmp_path / "rights.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "approved_for_publication": True,
+                "approved_by": "owner",
+                "reviewed_at": "2026-12-14",
+                "assets": [
+                    {
+                        "type": "image_generation",
+                        "provider": "Google Gemini API",
+                        "license": "Gemini API Terms",
+                        "evidence_url": "https://ai.google.dev/gemini-api/terms",
+                        "commercial_use_confirmed": True,
+                    },
+                    {
+                        "type": "voice",
+                        "provider": "Google Gemini API",
+                        "license": "Gemini API Terms",
+                        "evidence_url": "https://ai.google.dev/gemini-api/terms",
+                        "commercial_use_confirmed": True,
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CONTENT_RIGHTS_MANIFEST_PATH", str(manifest))
+    monkeypatch.setenv("WORK_TMP_DIR", str(tmp_path / "work"))
+
+    storyboard = pipeline.Storyboard(
+        youtube_title="החבר הקטן בבדיקה",
+        youtube_description="תיאור בדיקה",
+        tags=["ילדים"],
+        character_visual_anchor_en="Original sky-blue creature",
+        scenes=[
+            pipeline.Scene(
+                scene_number=1,
+                narration_he="שלום חברים, היום נבדוק את ההגנה שלנו.",
+                image_prompt_en="Cozy pastel meadow scene",
+            )
+        ],
+    )
+
+    def fake_image_gen(*, output_path, **kwargs):
+        output_path.write_bytes(b"fake-jpg")
+        return "pollinations"
+
+    def fake_tts(*, output_path, **kwargs):
+        output_path.write_bytes(b"fake-wav")
+        return 3.0
+
+    def fake_clip(*, output_path, **kwargs):
+        output_path.write_bytes(b"fake-mp4")
+        return output_path
+
+    def fake_concat(*, output_path, **kwargs):
+        output_path.write_bytes(b"fake-final-mp4")
+        return output_path
+
+    def should_not_upload(**kwargs):
+        raise AssertionError("upload_video_to_youtube must not run when unapproved Pollinations was used.")
+
+    monkeypatch.setattr(pipeline, "generate_image_with_fallback", fake_image_gen)
+    monkeypatch.setattr(pipeline, "generate_scene_narration", fake_tts)
+    monkeypatch.setattr(pipeline, "create_scene_clip", fake_clip)
+    monkeypatch.setattr(pipeline, "concat_and_mix_video", fake_concat)
+    monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 3.45)
+    monkeypatch.setattr(pipeline, "upload_video_to_youtube", should_not_upload)
+
+    result = pipeline.run_video_pipeline(
+        job_id="test-pollinations-block",
+        topic="בדיקה",
+        target_age="4-6",
+        duration_minutes=3,
+        voice="Sulafat",
+        privacy_status="private",
+        auto_upload=True,
+        series_character_lock=True,
+        storyboard_override=storyboard,
+    )
+
+    assert result["uploaded"] is False
+    assert result["upload_blocked_reason"] is not None
+    assert "Pollinations" in result["upload_blocked_reason"]
+    assert "pollinations" in result["image_providers"]
+
+
+def test_is_provider_approved_for_upload_matches_explicit_provider(monkeypatch, tmp_path):
+    import json
+    from app.rights import is_provider_approved_for_upload
+
+    manifest = tmp_path / "rights.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "approved_for_publication": True,
+                "approved_by": "owner",
+                "reviewed_at": "2026-12-14",
+                "assets": [
+                    {
+                        "type": "image_generation",
+                        "provider": "Pollinations AI",
+                        "license": "Commercial Terms",
+                        "evidence_url": "https://pollinations.ai/terms",
+                        "commercial_use_confirmed": True,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CONTENT_RIGHTS_MANIFEST_PATH", str(manifest))
+
+    assert is_provider_approved_for_upload("image_generation", "pollinations") is True
+    assert is_provider_approved_for_upload("image_generation", "gemini") is False

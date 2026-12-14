@@ -31,6 +31,7 @@ from google import genai
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.rights import is_provider_approved_for_upload
 from app.series import CHARACTER_ANCHOR_EN, CHARACTER_LABEL_HE, SERIES_NAME_HE
 from app.youtube_uploader import upload_video_to_youtube
 
@@ -942,6 +943,7 @@ def run_video_pipeline(
             "voice": selected_voice,
             "bg_music_applied": is_bg_music_ready(),
             "uploaded": False,
+            "upload_blocked_reason": None,
             "youtube_url": None,
             "video_id": None,
             "thumbnail_uploaded": False,
@@ -949,33 +951,45 @@ def run_video_pipeline(
         }
         result.update(completion_metadata)
 
-        # 5. Optional YouTube upload
+        # 5. Optional YouTube upload (fail-closed if unapproved Pollinations fallback was used)
         if auto_upload:
-            report(91, "מעלה את הסרטון ליוטיוב (Resumable Upload)...", None)
+            if "pollinations" in image_providers_used and not is_provider_approved_for_upload(
+                "image_generation", "pollinations"
+            ):
+                blocked_reason = (
+                    "העלאה ליוטיוב נחסמה: חלק מהאיורים הופקו דרך Pollinations (Fallback) "
+                    "ואין עבורו אישור רישיון מסחרי ב-content_rights_manifest.json. "
+                    "הסרטון זמין להורדה כטיוטה בלבד."
+                )
+                logger.warning("Blocked YouTube upload for job %s: unapproved Pollinations fallback", job_id)
+                result["upload_blocked_reason"] = blocked_reason
+                report(100, "הסרטון נוצר להורדה בלבד — ההעלאה ליוטיוב נחסמה (Fallback ל-Pollinations).", result)
+            else:
+                report(91, "מעלה את הסרטון ליוטיוב (Resumable Upload)...", None)
 
-            def on_upload_progress(upload_pct: int) -> None:
-                mapped = 91 + int(upload_pct * 0.08)
-                report(min(99, mapped), f"מעלה ליוטיוב... {upload_pct}%", None)
+                def on_upload_progress(upload_pct: int) -> None:
+                    mapped = 91 + int(upload_pct * 0.08)
+                    report(min(99, mapped), f"מעלה ליוטיוב... {upload_pct}%", None)
 
-            upload_info = upload_video_to_youtube(
-                video_path=final_video_path,
-                title=storyboard.youtube_title,
-                description=storyboard.youtube_description,
-                tags=storyboard.tags,
-                privacy_status=privacy_status,
-                thumbnail_path=first_scene_image,
-                progress_callback=on_upload_progress,
-            )
-            result.update(
-                {
-                    "uploaded": True,
-                    "video_id": upload_info["video_id"],
-                    "youtube_url": upload_info["video_url"],
-                    "thumbnail_uploaded": upload_info["thumbnail_uploaded"],
-                    "thumbnail_warning": upload_info["thumbnail_warning"],
-                }
-            )
-            report(100, "הסרטון נוצר ופורסם בהצלחה ביוטיוב!", result)
+                upload_info = upload_video_to_youtube(
+                    video_path=final_video_path,
+                    title=storyboard.youtube_title,
+                    description=storyboard.youtube_description,
+                    tags=storyboard.tags,
+                    privacy_status=privacy_status,
+                    thumbnail_path=first_scene_image,
+                    progress_callback=on_upload_progress,
+                )
+                result.update(
+                    {
+                        "uploaded": True,
+                        "video_id": upload_info["video_id"],
+                        "youtube_url": upload_info["video_url"],
+                        "thumbnail_uploaded": upload_info["thumbnail_uploaded"],
+                        "thumbnail_warning": upload_info["thumbnail_warning"],
+                    }
+                )
+                report(100, "הסרטון נוצר ופורסם בהצלחה ביוטיוב!", result)
         else:
             report(100, "הסרטון נוצר בהצלחה (ללא העלאה ליוטיוב).", result)
 

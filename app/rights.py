@@ -49,3 +49,31 @@ def publication_rights_readiness() -> dict[str, Any]:
         if not valid:
             reasons.append(f"חסרה ראיית רישיון לשימוש מסחרי עבור {asset_type}.")
     return {"ready": not reasons, "reasons": reasons, "manifest_path": path.name}
+
+
+def is_provider_approved_for_upload(asset_type: str, provider_keyword: str) -> bool:
+    """Return True only when the owner's approved rights manifest explicitly covers this provider."""
+    path = _manifest_path()
+    if not path.is_file():
+        return False
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(manifest, dict) or manifest.get("approved_for_publication") is not True:
+        return False
+    assets = manifest.get("assets")
+    if not isinstance(assets, list):
+        return False
+    needle = provider_keyword.strip().lower()
+    if not needle:
+        return False
+    return any(
+        isinstance(item, dict)
+        and item.get("type") == asset_type
+        and item.get("commercial_use_confirmed") is True
+        and needle in str(item.get("provider", "")).strip().lower()
+        and str(item.get("license", "")).strip()
+        and str(item.get("evidence_url", "")).strip().startswith("https://")
+        for item in assets
+    )

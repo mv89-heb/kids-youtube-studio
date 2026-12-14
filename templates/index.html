@@ -981,6 +981,14 @@
           resultBox.appendChild(linkWrap);
         }
 
+        if (r.upload_blocked_reason) {
+          const blockEl = document.createElement("div");
+          blockEl.style.marginTop = "8px";
+          blockEl.style.color = "#fde68a";
+          blockEl.textContent = r.upload_blocked_reason;
+          resultBox.appendChild(blockEl);
+        }
+
         if (r.thumbnail_warning) {
           const warnEl = document.createElement("div");
           warnEl.style.marginTop = "6px";
