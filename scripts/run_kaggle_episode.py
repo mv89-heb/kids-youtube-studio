@@ -58,7 +58,7 @@ def _ensure_kaggle_dataset(username: str, slug: str, dataset_dir: Path) -> str:
     meta = {
         "title": "Kids YouTube Studio Active Episode",
         "id": f"{username}/{slug}",
-        "licenses": [{"name": "CC0-1.0"}],
+        "licenses": [{"name": "unknown"}],
     }
     (dataset_dir / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
