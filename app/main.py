@@ -107,6 +107,7 @@ MAX_STORED_KITS = 2
 MAX_UPLOAD_CLIPS = 30
 MAX_CLIP_BYTES = 45 * 1024 * 1024
 _EXPORTS: dict[str, Path] = {}
+_SHORT_EXPORTS: dict[str, Path] = {}
 _KITS: dict[str, dict] = {}
 _JOB_ID_RE = re.compile(r"^[a-f0-9]{8,32}$")
 
@@ -138,7 +139,16 @@ def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
     destination = EXPORT_DIR / f"{job_id}.mp4"
     shutil.copy2(source_path, destination)
     _EXPORTS[job_id] = destination
-    return {"download_url": f"/api/download/{job_id}", "download_expires_in_hours": 12}
+    meta: dict = {"download_url": f"/api/download/{job_id}", "download_expires_in_hours": 12}
+
+    short_src = source_path.parent / "final_short_9x16.mp4"
+    if short_src.is_file() and short_src.stat().st_size > 0:
+        short_dest = EXPORT_DIR / f"{job_id}_short.mp4"
+        shutil.copy2(short_src, short_dest)
+        _SHORT_EXPORTS[job_id] = short_dest
+        meta["short_download_url"] = f"/api/download-short/{job_id}"
+
+    return meta
 
 
 def _preserve_animation_kit(job_id: str, source_work_dir: Path, zip_path: Path, manifest: dict) -> dict:
@@ -969,6 +979,20 @@ async def download_video(job_id: str):
         path=video_path,
         media_type="video/mp4",
         filename=f"kids-youtube-studio-{job_id}.mp4",
+    )
+
+
+@app.get("/api/download-short/{job_id}", dependencies=[Depends(require_studio_auth)])
+async def download_short_video(job_id: str):
+    if not _JOB_ID_RE.match(job_id or ""):
+        raise HTTPException(status_code=404, detail="מזהה ריצה לא תקין.")
+    short_path = _SHORT_EXPORTS.get(job_id)
+    if short_path is None or not short_path.is_file():
+        raise HTTPException(status_code=404, detail="קובץ ה-Short האנכי אינו זמין או שפג תוקפו.")
+    return FileResponse(
+        path=short_path,
+        media_type="video/mp4",
+        filename=f"kids-youtube-studio-{job_id}-short-9x16.mp4",
     )
 
 

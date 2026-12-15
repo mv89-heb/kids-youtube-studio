@@ -686,12 +686,20 @@ def test_run_video_pipeline_cartoon_tv_uses_multi_character_voices_and_sfx(monke
         output_path.write_bytes(b"thumb-jpg")
         return output_path
 
+    short_called = []
+
+    def fake_short(*, output_path, episode_title, **kwargs):
+        short_called.append(episode_title)
+        output_path.write_bytes(b"short-mp4")
+        return output_path
+
     monkeypatch.setattr(pipeline, "generate_image_with_fallback", fake_image_gen)
     monkeypatch.setattr(pipeline, "generate_scene_narration", fake_tts)
     monkeypatch.setattr(pipeline, "build_scene_dialogue_audio", fake_mix)
     monkeypatch.setattr(pipeline, "create_cartoon_tv_scene_clip", fake_cartoon_clip)
     monkeypatch.setattr(pipeline, "create_series_bumper_clip", fake_bumper)
     monkeypatch.setattr(pipeline, "generate_episode_thumbnail", fake_thumb)
+    monkeypatch.setattr(pipeline, "create_vertical_short_from_episode", fake_short)
     monkeypatch.setattr(pipeline, "concat_and_mix_video", fake_concat)
     monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 12.58)
     monkeypatch.setattr(pipeline, "resolve_binary", lambda name: name)
@@ -714,9 +722,35 @@ def test_run_video_pipeline_cartoon_tv_uses_multi_character_voices_and_sfx(monke
     assert rendered_beats[0].speaker == "hero" and rendered_beats[1].speaker == "dad"
     assert bumper_kinds == ["intro", "outro"]
     assert thumb_called == ["dad"]
+    assert short_called == ["החבר הקטן ואבא משחקים בגינה"]
     assert concat_kwargs.get("use_procedural_bed") is True
     assert concat_kwargs.get("auto_duck") is True
     assert concat_kwargs.get("cartoon_transitions") is True
+
+
+def test_create_vertical_short_builds_9x16_ffmpeg_pipeline(monkeypatch, tmp_path):
+    captured_cmd = []
+
+    def fake_run(cmd, capture_output=True, text=True):
+        captured_cmd.extend(cmd)
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(pipeline, "resolve_binary", lambda name: name)
+    monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 180.0)
+    monkeypatch.setattr(pipeline.subprocess, "run", fake_run)
+
+    out_short = tmp_path / "short.mp4"
+    pipeline.create_vertical_short_from_episode(
+        source_video_path=tmp_path / "full.mp4",
+        episode_title="החבר הקטן בגינה",
+        output_path=out_short,
+    )
+
+    fc = captured_cmd[captured_cmd.index("-filter_complex") + 1]
+    assert "scale=720:1280" in fc
+    assert "boxblur=" in fc
+    assert "ass=" in fc
+    assert not out_short.with_suffix(".short.ass").exists()
 
 
 def test_sound_design_jingles_mood_inference_and_props(tmp_path):

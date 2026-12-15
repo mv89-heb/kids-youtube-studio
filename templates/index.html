@@ -1073,10 +1073,21 @@
           linkWrap.style.marginTop = "8px";
           const a = document.createElement("a");
           a.href = r.download_url;
-          a.textContent = "הורדת הסרטון (MP4) — זמין עד 12 שעות";
+          a.textContent = "הורדת הסרטון המלא (16:9 MP4) — זמין עד 12 שעות";
           a.setAttribute("download", "");
           linkWrap.appendChild(a);
           resultBox.appendChild(linkWrap);
+        }
+
+        if (r.short_download_url) {
+          const shortWrap = document.createElement("div");
+          shortWrap.style.marginTop = "8px";
+          const a = document.createElement("a");
+          a.href = r.short_download_url;
+          a.textContent = "הורדת YouTube Short אנכי (9:16 MP4) — מוכן ל-Shorts / Reels";
+          a.setAttribute("download", "");
+          shortWrap.appendChild(a);
+          resultBox.appendChild(shortWrap);
         }
 
         if (r.upload_blocked_reason) {

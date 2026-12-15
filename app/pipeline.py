@@ -44,7 +44,7 @@ from app.cartoon_engine import (
     create_series_bumper_clip,
     generate_episode_thumbnail,
 )
-from app.puppet_animator import create_puppet_scene_clip
+from app.puppet_animator import _escape_ffmpeg_filter_path, create_puppet_scene_clip
 from app.rights import is_provider_approved_for_upload
 from app.series import (
     CHARACTER_ANCHOR_2D_TV_EN,
@@ -1284,6 +1284,118 @@ def concat_and_mix_video(
     return output_path
 
 
+def create_vertical_short_from_episode(
+    source_video_path: Path,
+    episode_title: str,
+    output_path: Path,
+    max_duration: float = 36.0,
+) -> Path:
+    """Create a 720x1280 (9:16) vertical YouTube Short highlight from a finished episode ($0).
+
+    Uses a crisp center-framed 2D cartoon window over a soft blurred vertical pastel backdrop
+    with native RTL Hebrew title & CTA badges via FFmpeg libass.
+    """
+    ffmpeg_bin = resolve_binary("ffmpeg")
+    try:
+        src_dur = probe_media_duration(source_video_path)
+    except Exception:
+        src_dur = max_duration
+
+    # Skip the 3.6s intro bumper when the full episode is long enough
+    start_sec = 3.8 if src_dur > 44.0 else 0.0
+    clip_dur = max(4.0, min(max_duration, src_dur - start_sec))
+    fade_out_start = max(0.2, clip_dur - 0.45)
+
+    short_title = (episode_title or "עולם הקטנטנים").strip()
+    if len(short_title) > 32:
+        short_title = short_title[:31].rsplit(" ", 1)[0]
+    safe_title = short_title.replace("\n", " ").replace("{", "").replace("}", "").strip()
+
+    ass_path = output_path.with_suffix(".short.ass")
+    ass_text = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        "PlayResX: 720\n"
+        "PlayResY: 1280\n"
+        "WrapStyle: 0\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: ShortHead,Noto Sans Hebrew,44,&H00FFFFFF,&H000000FF,&H00482A14,&H80141C2E,"
+        "1,0,0,0,100,100,0,0,1,5,2,8,32,32,68,177\n"
+        "Style: ShortBrand,Noto Sans Hebrew,28,&H00FFE98A,&H000000FF,&H90182438,&HB0182438,"
+        "1,0,0,0,100,100,0,0,3,9,0,8,32,32,140,177\n"
+        "Style: ShortCta,Noto Sans Hebrew,30,&H00FFFFFF,&H000000FF,&H90182438,&HB0182438,"
+        "1,0,0,0,100,100,0,0,3,10,0,2,32,32,96,177\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        f"Dialogue: 0,0:00:00.00,0:01:00.00,ShortHead,,0,0,0,,\u200f{safe_title}\u200f\n"
+        "Dialogue: 0,0:00:00.00,0:01:00.00,ShortBrand,,0,0,0,,\u200fעולם הקטנטנים\u200f\n"
+        "Dialogue: 0,0:00:00.00,0:01:00.00,ShortCta,,0,0,0,,\u200fהפרק המלא מחכה בערוץ!\u200f\n"
+    )
+    ass_path.write_text(ass_text, encoding="utf-8")
+    escaped_ass = _escape_ffmpeg_filter_path(ass_path)
+
+    filter_complex = (
+        "[0:v]split=2[bg_in][fg_in];"
+        "[bg_in]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=16:2[bg];"
+        "[fg_in]scale=-1:760,crop=720:760[fg];"
+        f"[bg][fg]overlay=(W-w)/2:(H-h)/2+20,ass='{escaped_ass}',"
+        f"fade=t=in:st=0:d=0.30,fade=t=out:st={fade_out_start:.2f}:d=0.45,format=yuv420p[vout];"
+        f"[0:a]afade=t=in:st=0:d=0.25,afade=t=out:st={fade_out_start:.2f}:d=0.45[aout]"
+    )
+
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-loglevel",
+        "error",
+        "-threads",
+        "2",
+        "-ss",
+        f"{start_sec:.2f}",
+        "-t",
+        f"{clip_dur:.2f}",
+        "-i",
+        str(source_video_path),
+        "-filter_complex",
+        filter_complex,
+        "-map",
+        "[vout]",
+        "-map",
+        "[aout]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "superfast",
+        "-crf",
+        "23",
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        str(VIDEO_FPS),
+        "-c:a",
+        "aac",
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        str(output_path),
+    ]
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"שגיאת FFmpeg ביצירת YouTube Short אנכי: {res.stderr[-500:]}")
+    finally:
+        ass_path.unlink(missing_ok=True)
+    return output_path
+
+
 def run_video_pipeline(
     job_id: str,
     topic: str,
@@ -1587,6 +1699,17 @@ def run_video_pipeline(
         )
         final_duration = probe_media_duration(final_video_path)
         final_size_mb = round(final_video_path.stat().st_size / (1024 * 1024), 2)
+
+        if use_cartoon_tv:
+            try:
+                report(88, "מייצר אוטומטית YouTube Short אנכי (9:16) לקידום הפרק...", None)
+                create_vertical_short_from_episode(
+                    source_video_path=final_video_path,
+                    episode_title=storyboard.youtube_title,
+                    output_path=work_dir / "final_short_9x16.mp4",
+                )
+            except Exception as short_exc:
+                logger.warning("Could not generate vertical Short for job %s: %s", job_id, short_exc)
 
         completion_metadata: dict = {}
         if on_complete_before_cleanup:
