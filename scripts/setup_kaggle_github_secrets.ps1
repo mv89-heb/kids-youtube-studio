@@ -42,17 +42,29 @@ if ([string]::IsNullOrWhiteSpace($username) -or [string]::IsNullOrWhiteSpace($ke
     Fail "The JSON must contain non-empty 'username' and 'key' fields."
 }
 
-Write-Host ""
-Write-Host "Enter your Gemini API key. It will be hidden while typing."
-$secureGemini = Read-Host "GEMINI_API_KEY" -AsSecureString
-if ($secureGemini.Length -eq 0) {
-    Fail "GEMINI_API_KEY cannot be empty."
+# Preserve an existing Gemini secret; only prompt when it is missing.
+$existingSecrets = @(& gh secret list --repo $repo --json name --jq '.[].name')
+if ($LASTEXITCODE -ne 0) {
+    Fail "Could not read the repository secret names."
 }
-$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureGemini)
-try {
-    $gemini = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
-} finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+$needsGemini = $existingSecrets -notcontains "GEMINI_API_KEY"
+$gemini = $null
+$secureGemini = $null
+if ($needsGemini) {
+    Write-Host ""
+    Write-Host "GEMINI_API_KEY is not set yet. Enter it now; typing will be hidden."
+    $secureGemini = Read-Host "GEMINI_API_KEY" -AsSecureString
+    if ($secureGemini.Length -eq 0) {
+        Fail "GEMINI_API_KEY cannot be empty."
+    }
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureGemini)
+    try {
+        $gemini = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+} else {
+    Write-Host "Existing GEMINI_API_KEY found; it will be preserved."
 }
 
 function Set-GitHubSecret([string]$name, [string]$value) {
@@ -86,8 +98,10 @@ try {
     Set-GitHubSecret "KAGGLE_KEY" $key
     Write-Host "Saved: KAGGLE_KEY" -ForegroundColor Green
 
-    Set-GitHubSecret "GEMINI_API_KEY" $gemini
-    Write-Host "Saved: GEMINI_API_KEY" -ForegroundColor Green
+    if ($needsGemini) {
+        Set-GitHubSecret "GEMINI_API_KEY" $gemini
+        Write-Host "Saved: GEMINI_API_KEY" -ForegroundColor Green
+    }
 } catch {
     Fail $_.Exception.Message
 } finally {
@@ -95,7 +109,7 @@ try {
     $key = $null
     $gemini = $null
     $kaggle = $null
-    $secureGemini.Dispose()
+    if ($secureGemini) { $secureGemini.Dispose() }
 }
 
 Write-Host ""
