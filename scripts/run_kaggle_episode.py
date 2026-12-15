@@ -58,13 +58,20 @@ def _ensure_kaggle_dataset(username: str, slug: str, dataset_dir: Path) -> str:
     meta = {
         "title": "Kids YouTube Studio Active Episode",
         "id": f"{username}/{slug}",
-        "licenses": [{"name": "CC0-1.0"}],
+        "licenses": [{"name": "unknown"}],
     }
     (dataset_dir / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     # Create as PRIVATE dataset (no -u flag); if it already exists, push a new version
     create_res = _run_kaggle(["datasets", "create", "-p", str(dataset_dir), "--dir-mode", "zip"], check=False)
     if create_res.returncode != 0:
+        create_error = f"{create_res.stdout}\n{create_res.stderr}".strip()
+        if "already exists" not in create_error.lower():
+            raise RuntimeError(
+                "Kaggle dataset creation failed; refusing to mask the error by "
+                f"attempting a version upload. Details: {create_error or 'no CLI output'}"
+            )
+        logger.info("Kaggle dataset already exists; uploading a new private version.")
         _run_kaggle(
             [
                 "datasets",
