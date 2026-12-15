@@ -41,7 +41,7 @@ from app.sound_design import synthesize_theme_jingle
 
 logger = logging.getLogger(__name__)
 
-SpeakerId = Literal["hero", "mom", "dad", "friend", "narrator"]
+SpeakerId = Literal["hero", "mom", "dad", "friend", "grandma", "guide", "narrator"]
 EmotionType = Literal["happy", "curious", "excited", "surprised", "sad", "calm", "sleepy", "laughing"]
 ActionType = Literal["idle", "walk_in", "wave", "jump", "nod", "point", "hug_lean", "look_around"]
 CameraShotType = Literal["wide", "two_shot", "closeup", "reaction"]
@@ -65,10 +65,11 @@ class CharacterPalette:
     accessory_detail: tuple[int, int, int]
     cheek: tuple[int, int, int]
     height_scale: float
-    accessory_kind: Literal["scarf", "collar", "vest", "bandana"]
+    accessory_kind: Literal["scarf", "collar", "vest", "bandana", "shawl", "badge"]
     has_freckles: bool = False
     has_lashes: bool = False
     thick_brows: bool = False
+    has_glasses: bool = False
     subtitle_color_ass: str = "&H00F8FAFC"
 
 
@@ -148,6 +149,45 @@ CHARACTER_PALETTES: dict[str, CharacterPalette] = {
         accessory_kind="bandana",
         has_lashes=True,
         subtitle_color_ass="&H00E4FFEC",
+    ),
+    "grandma": CharacterPalette(
+        key="grandma",
+        name_he="סבתא",
+        body=(222, 174, 200),
+        body_shadow=(186, 136, 166),
+        body_highlight=(244, 212, 230),
+        outline=(118, 70, 98),
+        belly=(255, 246, 236),
+        belly_shadow=(234, 218, 204),
+        iris=(126, 106, 148),
+        accessory=(142, 184, 158),
+        accessory_shadow=(96, 138, 112),
+        accessory_detail=(252, 224, 132),
+        cheek=(246, 156, 168),
+        height_scale=1.02,
+        accessory_kind="shawl",
+        has_lashes=True,
+        has_glasses=True,
+        subtitle_color_ass="&H00FFEAF6",
+    ),
+    "guide": CharacterPalette(
+        key="guide",
+        name_he="הגננת",
+        body=(124, 196, 200),
+        body_shadow=(88, 158, 164),
+        body_highlight=(176, 230, 234),
+        outline=(48, 104, 110),
+        belly=(252, 252, 246),
+        belly_shadow=(224, 230, 226),
+        iris=(96, 128, 78),
+        accessory=(250, 248, 240),
+        accessory_shadow=(188, 196, 196),
+        accessory_detail=(242, 146, 102),
+        cheek=(242, 158, 152),
+        height_scale=1.08,
+        accessory_kind="badge",
+        has_lashes=True,
+        subtitle_color_ass="&H00E2FFFF",
     ),
 }
 
@@ -378,6 +418,17 @@ class ArticulatedCharacterRig:
             ad.line([(62, 34), (298, 34), (180, 146), (62, 34)], fill=(*p.accessory_shadow, 255), width=6)
             for dx, dy in ((144, 64), (216, 64), (180, 102)):
                 ad.ellipse((dx - 8, dy - 8, dx + 8, dy + 8), fill=(*p.accessory_detail, 255))
+        elif p.accessory_kind == "shawl":
+            # Cozy knitted floral shawl for grandma
+            ad.chord((42, 6, 318, 156), 12, 168, fill=(*p.accessory, 255), outline=(*p.accessory_shadow, 255), width=6)
+            for dx, dy in ((118, 92), (180, 114), (242, 92)):
+                ad.ellipse((dx - 10, dy - 10, dx + 10, dy + 10), fill=(*p.accessory_detail, 255))
+                ad.ellipse((dx - 4, dy - 4, dx + 4, dy + 4), fill=(240, 126, 134, 255))
+        elif p.accessory_kind == "badge":
+            # Friendly coat lapels + warm star name badge (teacher / doctor)
+            ad.polygon([(58, 46), (132, 46), (112, 262), (46, 230)], fill=(*p.accessory, 255), outline=(*p.accessory_shadow, 255))
+            ad.polygon([(302, 46), (228, 46), (248, 262), (314, 230)], fill=(*p.accessory, 255), outline=(*p.accessory_shadow, 255))
+            ad.rounded_rectangle((236, 104, 286, 142), radius=10, fill=(*p.accessory_detail, 255), outline=(*p.outline, 255), width=4)
 
         img.alpha_composite(acc)
         return self._down(img)
@@ -468,6 +519,13 @@ class ArticulatedCharacterRig:
             if effective_blink == 1:
                 fd.pieslice((cx - 32, cy - 34, cx + 32, cy + 20), 180, 360, fill=(*p.body, 255))
                 fd.line([(cx - 30, cy - 6), (cx + 30, cy - 6)], fill=brow_col, width=6)
+
+        if p.has_glasses:
+            # Cozy round gold wire-rimmed glasses
+            glass_col = (196, 148, 66, 255)
+            fd.ellipse((84, 138, 164, 218), outline=glass_col, width=6)
+            fd.ellipse((216, 138, 296, 218), outline=glass_col, width=6)
+            fd.line([(164, 176), (216, 176)], fill=glass_col, width=6)
 
         # 5-Viseme Lip-Synced Cartoon Mouth
         m_out = (*p.outline, 255)
@@ -944,12 +1002,32 @@ def create_cartoon_tv_scene_clip(
     ffmpeg_bin: str,
     setting_time: SettingTimeType = "day",
     image_prompt_en: str = "",
+    show_subtitles: bool = False,
 ) -> Path:
     """Render a living 720p/24fps multi-character 2D TV cartoon scene clip with camera cuts & lip-sync."""
     total_frames = max(1, int(round(total_duration * VIDEO_FPS)))
     visemes = extract_viseme_envelope(audio_path, fps=VIDEO_FPS, total_frames=total_frames)
     combined_he = " ".join(b.text_he for b in timed_beats)
     scene_prop = infer_scene_prop(combined_he, image_prompt_en, setting_time=setting_time)
+
+    # Pre-render static parallax tuft sprites once per scene (Render-Free CPU speedup)
+    leaf_rgb = (68, 108, 86) if setting_time == "night" else (98, 166, 92)
+    leaf_hi = (88, 134, 108) if setting_time == "night" else (126, 196, 114)
+    tuft_left = Image.new("RGBA", (200, 110), (0, 0, 0, 0))
+    tld = ImageDraw.Draw(tuft_left)
+    tld.ellipse((0, 36, 92, 138), fill=(*leaf_rgb, 205))
+    tld.ellipse((46, 54, 134, 138), fill=(*leaf_hi, 205))
+    tld.ellipse((86, 68, 168, 138), fill=(*leaf_rgb, 205))
+    tuft_right = tuft_left.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+
+    # Pre-render static diagonal sunbeam overlay once per scene
+    static_sunbeam: Optional[Image.Image] = None
+    if setting_time in ("morning", "sunset"):
+        static_sunbeam = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (0, 0, 0, 0))
+        sbd = ImageDraw.Draw(static_sunbeam)
+        beam_rgb = (255, 240, 185) if setting_time == "morning" else (255, 204, 154)
+        sbd.polygon([(80, 0), (340, 0), (620, VIDEO_HEIGHT), (220, VIDEO_HEIGHT)], fill=(*beam_rgb, 28))
+        sbd.polygon([(460, 0), (610, 0), (880, VIDEO_HEIGHT), (660, VIDEO_HEIGHT)], fill=(*beam_rgb, 15))
 
     # Determine on-stage cast (always keep hero + co-star if present)
     non_narrator_speakers: list[str] = []
@@ -1002,17 +1080,23 @@ def create_cartoon_tv_scene_clip(
     ]
 
     ass_path = output_path.with_suffix(".ass")
-    write_dialogue_ass_subtitles(timed_beats, ass_path)
-
     fade_dur = min(0.22, total_duration / 5.0)
     fade_out_start = max(0.0, total_duration - fade_dur)
-    escaped_ass = _escape_ffmpeg_filter_path(ass_path)
-    vf = (
-        f"ass='{escaped_ass}',"
-        f"fade=t=in:st=0:d={fade_dur:.3f},"
-        f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
-        "format=yuv420p"
-    )
+    if show_subtitles:
+        write_dialogue_ass_subtitles(timed_beats, ass_path)
+        escaped_ass = _escape_ffmpeg_filter_path(ass_path)
+        vf = (
+            f"ass='{escaped_ass}',"
+            f"fade=t=in:st=0:d={fade_dur:.3f},"
+            f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
+            "format=yuv420p"
+        )
+    else:
+        vf = (
+            f"fade=t=in:st=0:d={fade_dur:.3f},"
+            f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
+            "format=yuv420p"
+        )
 
     cmd = [
         ffmpeg_bin,
@@ -1145,11 +1229,16 @@ def create_cartoon_tv_scene_clip(
                         "nod" if (in_speech_window and (f_idx // 36) % 2 == 1) else "idle"
                     )
 
-                    # Walk-in entrance slide
+                    # Walk-in entrance slide OR real walk-together hug in hug_lean!
                     slide_dx = 0
                     if char_action == "walk_in" and beat_elapsed < 0.75:
                         rem = 1.0 - (beat_elapsed / 0.75)
                         slide_dx = int(round((-1 if not facing_left else 1) * rem * 180))
+                    elif beat.action == "hug_lean" and len(stage_slots) == 2:
+                        hug_prog = min(1.0, beat_elapsed / 0.55)
+                        target_x = int(VIDEO_WIDTH * (0.43 if slot_idx == 0 else 0.57))
+                        slide_dx = int(round((target_x - base_x) * hug_prog))
+                        char_action = "hug_lean"
 
                     pose_img, _jump_h, sh_pct = compose_character_pose(
                         rig,
@@ -1188,19 +1277,25 @@ def create_cartoon_tv_scene_clip(
                     draw_y = proj_ground_y - int(round(pose_draw.height * 0.92))
                     stage.alpha_composite(pose_draw, (draw_x, draw_y))
 
-                    if is_speaker:
+                    if is_speaker or beat.action == "hug_lean":
                         _draw_emotion_badge(
                             stage,
                             anchor_x=proj_x,
                             anchor_y=draw_y + int(round(pose_draw.height * 0.14)),
                             t=t,
-                            emotion=char_emotion,
+                            emotion="excited" if beat.action == "hug_lean" else char_emotion,
                         )
 
-                # 3. Living interactive prop + foreground parallax + atmosphere overlay
+                # 3. Living interactive prop + fast cached parallax tufts + sunbeam
                 _draw_animated_prop(stage, scene_prop, t=t, scene_number=scene_number)
-                _draw_foreground_parallax(stage, cam_cx=cam_cx, t=t, setting_time=setting_time)
-                _apply_atmosphere_overlay(stage, t=t, setting_time=setting_time, particles=particles)
+                px_shift = int(round(-(cam_cx - VIDEO_WIDTH * 0.5) * 0.42))
+                sway = int(round(math.sin(t * 2.1) * 4))
+                stage.alpha_composite(tuft_left, (-24 + px_shift + sway, VIDEO_HEIGHT - 108))
+                stage.alpha_composite(tuft_right, (VIDEO_WIDTH - 176 + px_shift + sway, VIDEO_HEIGHT - 108))
+                if static_sunbeam is not None:
+                    stage.alpha_composite(static_sunbeam)
+                elif setting_time == "night":
+                    _apply_atmosphere_overlay(stage, t=t, setting_time=setting_time, particles=particles)
 
                 proc.stdin.write(stage.convert("RGB").tobytes())
 

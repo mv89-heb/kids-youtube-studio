@@ -607,6 +607,14 @@
             </span>
           </label>
 
+          <label class="toggle-row" for="show_subtitles">
+            <input type="checkbox" id="show_subtitles" name="show_subtitles" />
+            <span>
+              <span class="toggle-title">הצג כתוביות בעברית על הסרטון</span>
+              <span class="toggle-sub">כבוי = מראה סדרת טלוויזיה נקי (מומלץ לגילאי 3–5). דלוק = כתוביות צבעוניות לפי דובר (לגילאי 5–8).</span>
+            </span>
+          </label>
+
           <label class="toggle-row" for="auto_upload">
             <input type="checkbox" id="auto_upload" name="auto_upload" checked />
             <span>
@@ -1095,7 +1103,7 @@
       if (st === "completed" || st === "failed") {
         stopPolling();
         submitBtn.disabled = false;
-        submitBtn.textContent = "התחל הפקת סרטון (ספר חי אוטומטי)";
+        submitBtn.textContent = "התחל הפקת פרק מצויר";
         generateKitBtn.disabled = false;
         generateKitBtn.textContent = "צור ערכת הנפשה להורדה (תמונות + קריינות + פרומפטים ב-ZIP)";
         assembleKitBtn.disabled = false;
@@ -1119,7 +1127,7 @@
           jobErrorBox.textContent = "השרת הופעל מחדש במהלך ההפקה והמשימה בזיכרון התאפסה. ניתן להפעיל הפקה חדשה.";
           jobErrorBox.classList.add("show");
           submitBtn.disabled = false;
-          submitBtn.textContent = "התחל הפקת סרטון (ספר חי אוטומטי)";
+          submitBtn.textContent = "התחל הפקת פרק מצויר";
           generateKitBtn.disabled = false;
           assembleKitBtn.disabled = false;
           return;
@@ -1152,7 +1160,8 @@
         privacy_status: document.getElementById("privacy_status").value,
         auto_upload: document.getElementById("auto_upload").checked,
         series_character_lock: seriesLockCheckbox.checked,
-        animation_mode: document.getElementById("animation_mode").value
+        animation_mode: document.getElementById("animation_mode").value,
+        show_subtitles: document.getElementById("show_subtitles").checked
       };
 
       submitBtn.disabled = true;
@@ -1181,7 +1190,7 @@
       } catch (err) {
         showNotice("err", err.message || "אירעה שגיאה לא צפויה.");
         submitBtn.disabled = false;
-        submitBtn.textContent = "התחל הפקת סרטון (ספר חי אוטומטי)";
+        submitBtn.textContent = "התחל הפקת פרק מצויר";
         generateKitBtn.disabled = false;
       }
     });

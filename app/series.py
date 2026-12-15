@@ -38,6 +38,16 @@ CAST_MEMBERS: dict[str, dict[str, str]] = {
         "voice": "Vindemiatrix",
         "base_style": "sweet, imaginative, friendly young Hebrew kid character, bright and gentle tone",
     },
+    "grandma": {
+        "name_he": "סבתא",
+        "voice": "Vindemiatrix",
+        "base_style": "warm, wise, tender Hebrew grandmother character, unhurried affectionate rhythm",
+    },
+    "guide": {
+        "name_he": "הגננת",
+        "voice": "Sulafat",
+        "base_style": "kind, calm, encouraging Hebrew kindergarten teacher or friendly doctor, clear reassuring tone",
+    },
     "narrator": {
         "name_he": "מספר",
         "voice": "Sulafat",

@@ -398,7 +398,7 @@ def generate_storyboard(
     if cartoon_dialogue_mode:
         narration_rule_line = (
             "2. **מצב סדרת טלוויזיה מצוירת חיה (דיאלוג מרובה דמויות):** לכל סצנה מלא את `dialogue_beats` ב-2 עד 3 משפטים קצרים וחיים בעברית "
-            "(5 עד 14 מילים למשפט, ~2.5 עד 4.5 שניות) בשיחה טבעית, מצחיקה ומרגשת בין `hero` (החבר הקטן) לבין `mom` (אמא), `dad` (אבא) או `friend` (נועה) "
+            "(5 עד 14 מילים למשפט, ~2.5 עד 4.5 שניות) בשיחה טבעית, מצחיקה ומרגשת בין `hero` (החבר הקטן) לבין `mom` (אמא), `dad` (אבא), `friend` (נועה), `grandma` (סבתא) או `guide` (הגננת / רופא ידידותי) "
             "(מותר גם `narrator` בקצרה בפתיחה/סיום). לכל beat בחר `emotion` מתאים, `action` פיזי חי (`walk_in`, `wave`, `jump`, `nod`, `point`, `hug_lean`, `look_around`, `idle`), "
             "`camera_shot` מגוון (`wide` -> `two_shot` -> `closeup` -> `reaction`), ו-`sfx` עדין כשמתאים (`pop`, `boing`, `chime`, `giggle_chime`, `whoosh`, `footsteps`, `sparkle`, `none`). "
             "בנוסף, מלא את `narration_he` כצירוף קצר של שורות הסצנה.\n"
@@ -1294,6 +1294,7 @@ def run_video_pipeline(
     auto_upload: bool = True,
     series_character_lock: bool = True,
     animation_mode: Literal["cartoon_tv", "puppet_2d", "storybook"] = "storybook",
+    show_subtitles: bool = False,
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
     on_complete_before_cleanup: Optional[Callable[[Path, Storyboard], Optional[dict]]] = None,
@@ -1491,10 +1492,11 @@ def run_video_pipeline(
                     ffmpeg_bin=ffmpeg_bin,
                     setting_time=scene.setting_time,
                     image_prompt_en=scene.image_prompt_en,
+                    show_subtitles=show_subtitles,
                 )
                 if idx == 1:
                     co_star: SpeakerId = next(
-                        (b.speaker for b in timed_beats if b.speaker in ("mom", "dad", "friend")),
+                        (b.speaker for b in timed_beats if b.speaker in ("mom", "dad", "friend", "grandma", "guide")),
                         "dad",
                     )
                     thumb_path = work_dir / "episode_thumbnail.jpg"

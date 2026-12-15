@@ -269,6 +269,10 @@ class GenerateRequest(BaseModel):
         default="storybook",
         description="סגנון אנימציה ($0): סדרה מצוירת 2D חיה עם דיאלוגים, דמות מונפשת בשכבות, או ספר איורים חי",
     )
+    show_subtitles: bool = Field(
+        default=False,
+        description="האם לצרוב כתוביות בעברית על הסרטון (כבוי = מראה טלוויזיוני נקי)",
+    )
 
 
 class SuggestEpisodesRequest(BaseModel):
@@ -331,6 +335,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             auto_upload=payload.auto_upload,
             series_character_lock=payload.series_character_lock,
             animation_mode=payload.animation_mode,
+            show_subtitles=payload.show_subtitles,
             progress_callback=on_progress,
             on_complete_before_cleanup=lambda video_path, _storyboard: _preserve_generated_video(job_id, video_path),
         )
