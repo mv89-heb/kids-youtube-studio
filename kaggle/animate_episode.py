@@ -83,14 +83,15 @@ def main() -> None:
     if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_slicing"):
         pipe.vae.enable_slicing()
 
-    # 640x384 (divisible by 32) @ 24fps, 65 frames (~2.7s, 64%8==0) — fast & rock-solid on 16GB T4
-    width = int(os.getenv("KAGGLE_I2V_WIDTH", "640"))
-    height = int(os.getenv("KAGGLE_I2V_HEIGHT", "384"))
-    num_frames = int(os.getenv("KAGGLE_I2V_FRAMES", "65"))
-    num_steps = int(os.getenv("KAGGLE_I2V_STEPS", "25"))
+    # 768x448 (16:9 divisible by 32) @ 24fps, 121 frames (~5.0s, 120%8==0) — full living animated shot on 16GB T4
+    width = int(os.getenv("KAGGLE_I2V_WIDTH", "768"))
+    height = int(os.getenv("KAGGLE_I2V_HEIGHT", "448"))
+    num_frames = int(os.getenv("KAGGLE_I2V_FRAMES", "121"))
+    num_steps = int(os.getenv("KAGGLE_I2V_STEPS", "32"))
+    guidance_scale = float(os.getenv("KAGGLE_I2V_GUIDANCE", "3.5"))
     negative_prompt = (
-        "worst quality, blurry, jittery, distorted face, extra limbs, morphing, "
-        "text, watermark, logo, scary, dark horror, abrupt cut"
+        "static image, frozen background, still frame, slideshow, worst quality, blurry, jittery, "
+        "distorted face, extra limbs, morphing, text, watermark, logo, scary, dark horror, abrupt cut"
     )
 
     for idx, entry in enumerate(scenes, start=1):
@@ -102,11 +103,17 @@ def main() -> None:
             print(f"[Kaggle I2V] Skipping scene {scene_num}: missing {entry['image_file']}")
             continue
 
-        motion_prompt = (entry.get("motion_prompt_en") or "").strip() or (
-            "Gentle 3D children's storybook animation, cute character blinking and smiling warmly, "
-            "soft natural motion, calm lighting, smooth camera."
+        raw_motion = (entry.get("motion_prompt_en") or "").strip() or (
+            "Smooth cinematic tracking camera moving gently forward through a living 3D children's storybook world. "
+            "The cute sky-blue creature walks happily and looks around while trees, grass, clouds, and glowing fireflies sway and drift continuously."
         )
-        print(f"[Kaggle I2V] Animating scene {idx}/{len(scenes)} (scene_{scene_num:03d})...")
+        motion_prompt = (
+            f"{raw_motion} "
+            "Rich lively animation throughout the entire scene: smooth continuous camera movement, "
+            "swaying foliage and grass in the breeze, drifting clouds and floating glowing particles, "
+            "expressive full-body character motion, vibrant original theatrical-grade children's 3D animated film feel."
+        )
+        print(f"[Kaggle I2V] Animating scene {idx}/{len(scenes)} (scene_{scene_num:03d}, {num_frames}f @ {width}x{height})...", flush=True)
         image = load_image(str(img_file)).resize((width, height))
         generator = torch.Generator(device="cuda" if has_cuda else "cpu").manual_seed(1000 + scene_num)
 
@@ -118,7 +125,7 @@ def main() -> None:
             height=height,
             num_frames=num_frames,
             num_inference_steps=num_steps,
-            guidance_scale=3.0,
+            guidance_scale=guidance_scale,
             generator=generator,
         )
         frames = result.frames[0]

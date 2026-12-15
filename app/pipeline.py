@@ -285,6 +285,7 @@ def generate_storyboard(
     series_character_lock: bool = True,
     character_anchor_override: Optional[str] = None,
     background_only_images: bool = False,
+    concise_animated_shots: bool = False,
 ) -> Storyboard:
     """Generate a structured Hebrew kids storyboard via google-genai Interactions API."""
     genai_client = client or _create_genai_client()
@@ -325,6 +326,21 @@ def generate_storyboard(
         )
     )
 
+    narration_rule_line = (
+        "2. כל סצנה (`narration_he`) תהיה **קצרה, חיה ודינמית באורך 10 עד 14 מילים בדיוק בעברית** "
+        "(~4.5 עד 5.5 שניות קריינות), כדי שכל 5 שניות יעבור הסרטון לשוט מונפש וזווית מצלמה חדשה כמו בסדרה מצוירת אמיתית!\n"
+        if concise_animated_shots
+        else (
+            "2. כל סצנה (`narration_he`) תהיה באורך של 18 עד 28 מילים בדיוק בעברית, בקצב נוח ומרגיע לקריינות.\n"
+        )
+    )
+    motion_rule_line = (
+        "5. לכל סצנה כתוב `motion_prompt_en` עשיר באנגלית (2 משפטים קצרים ל-Image-to-Video של 5 שניות) "
+        "שמנפיש את **כל העולם בסצנה ולא רק את הדמות**: חובה לכלול (א) תנועת מצלמה קולנועית (כגון slow dolly-in, gentle tracking shot, smooth panning), "
+        "(ב) תנועת גוף מלאה ופעילה של הגיבור (הולך, מסתובב, מרים ידיים, קופץ בעדינות, מצביע), "
+        "ו-(ג) תנועה חיה ברקע כולו (עלים ודשא מתנועעים ברוח, עננים נעים, גחליליות/פרפרים מרחפים, קרני אור או כוכבים מנצנצים, מים זורמים). ללא טקסט.\n"
+    )
+
     prompt = (
         "אתה יוצר תוכן חינוכי וקסום לערוץ יוטיוב לילדים בעברית.\n"
         f"{series_block}"
@@ -333,12 +349,11 @@ def generate_storyboard(
         f"מספר סצנות מדויק נדרש: {target_scenes} סצנות.\n\n"
         "דרישות מחייבות:\n"
         "1. כתוב סיפור רציף, חם, מהנה, בטוח וחינוכי בעברית טבעית ותקנית לילדים.\n"
-        "2. כל סצנה (`narration_he`) תהיה באורך של 18 עד 28 מילים בדיוק בעברית, בקצב נוח ומרגיע לקריינות.\n"
+        f"{narration_rule_line}"
         "3. הגדר `character_visual_anchor_en` באנגלית: תיאור ויזואלי מדויק ועקבי של הדמות הראשית "
         "(מראה, צבעים, בגדים, הבעה וסגנון איור 3D storybook מקורי, רך וצבעוני שאינו מחקה אולפן או זיכיון מוכר).\n"
         f"{image_rule_line}"
-        "5. לכל סצנה כתוב גם `motion_prompt_en` (משפט אחד קצר באנגלית להנפשת Image-to-Video של 5 שניות: "
-        "תנועות עדינות של הגיבור כמו מצמוץ, חיוך, הליכה רכה ותנועת רקע רגועה, ללא טקסט).\n"
+        f"{motion_rule_line}"
         "6. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\n"
         "7. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
         "ורשימת `tags` רלוונטית.\n"
@@ -754,65 +769,165 @@ def create_animated_scene_clip(
     scene_number: int,
     padding_seconds: float = SCENE_PADDING_SECONDS,
 ) -> Path:
-    """Normalize an uploaded animated MP4 clip and sync it to the Hebrew scene narration."""
+    """Normalize an uploaded animated MP4 clip and smoothly sync it to Hebrew narration without hard loop jumps."""
     ffmpeg_bin = resolve_binary("ffmpeg")
     clip_duration = audio_duration + padding_seconds
     fade_dur = min(0.25, clip_duration / 4.0)
     fade_out_start = max(0.0, clip_duration - fade_dur)
 
-    vf = (
+    try:
+        src_duration = probe_media_duration(video_path)
+    except Exception:
+        src_duration = 5.0
+
+    base_scale = (
         f"scale={VIDEO_WIDTH}:{VIDEO_HEIGHT}:force_original_aspect_ratio=increase,"
         f"crop={VIDEO_WIDTH}:{VIDEO_HEIGHT},"
-        f"fps={VIDEO_FPS},"
+        f"fps={VIDEO_FPS}"
+    )
+    end_fades = (
         f"fade=t=in:st=0:d={fade_dur:.3f},"
         f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
         "format=yuv420p"
     )
     af = f"apad=pad_dur={padding_seconds:.2f}"
 
-    cmd = [
-        ffmpeg_bin,
-        "-y",
-        "-threads",
-        "2",
-        "-stream_loop",
-        "-1",
-        "-i",
-        str(video_path),
-        "-i",
-        str(audio_path),
-        "-map",
-        "0:v:0",
-        "-map",
-        "1:a:0",
-        "-vf",
-        vf,
-        "-af",
-        af,
-        "-t",
-        f"{clip_duration:.3f}",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "superfast",
-        "-crf",
-        "23",
-        "-pix_fmt",
-        "yuv420p",
-        "-r",
-        str(VIDEO_FPS),
-        "-c:a",
-        "aac",
-        "-ar",
-        "44100",
-        "-ac",
-        "2",
-        "-b:a",
-        "128k",
-        "-movflags",
-        "+faststart",
-        str(output_path),
-    ]
+    if clip_duration <= src_duration + 0.05:
+        # Clip is already long enough: play straight through once with zero looping
+        cmd = [
+            ffmpeg_bin,
+            "-y",
+            "-threads",
+            "2",
+            "-i",
+            str(video_path),
+            "-i",
+            str(audio_path),
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-vf",
+            f"{base_scale},{end_fades}",
+            "-af",
+            af,
+            "-t",
+            f"{clip_duration:.3f}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "superfast",
+            "-crf",
+            "23",
+            "-pix_fmt",
+            "yuv420p",
+            "-r",
+            str(VIDEO_FPS),
+            "-c:a",
+            "aac",
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            str(output_path),
+        ]
+    elif clip_duration <= src_duration * 1.38:
+        # Gentle cinematic stretch (up to ~0.72x speed) so it fills the shot seamlessly with zero loop cut
+        stretch = clip_duration / max(0.5, src_duration)
+        cmd = [
+            ffmpeg_bin,
+            "-y",
+            "-threads",
+            "2",
+            "-i",
+            str(video_path),
+            "-i",
+            str(audio_path),
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-vf",
+            f"{base_scale},setpts={stretch:.4f}*PTS,{end_fades}",
+            "-af",
+            af,
+            "-t",
+            f"{clip_duration:.3f}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "superfast",
+            "-crf",
+            "23",
+            "-pix_fmt",
+            "yuv420p",
+            "-r",
+            str(VIDEO_FPS),
+            "-c:a",
+            "aac",
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            str(output_path),
+        ]
+    else:
+        # Seamless ping-pong (forward + reverse) loop so motion flows smoothly without snapping back to frame 0
+        ping_pong_cycles = max(1, int(clip_duration // max(1.0, src_duration * 2.0)) + 1)
+        filter_complex = (
+            f"[0:v]{base_scale},split[fwd][rev_in];"
+            "[rev_in]reverse[rev];"
+            f"[fwd][rev]concat=n=2:v=1:a=0,loop=loop={ping_pong_cycles}:size=32767:start=0,{end_fades}[vout]"
+        )
+        cmd = [
+            ffmpeg_bin,
+            "-y",
+            "-threads",
+            "2",
+            "-i",
+            str(video_path),
+            "-i",
+            str(audio_path),
+            "-filter_complex",
+            filter_complex,
+            "-map",
+            "[vout]",
+            "-map",
+            "1:a:0",
+            "-af",
+            af,
+            "-t",
+            f"{clip_duration:.3f}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "superfast",
+            "-crf",
+            "23",
+            "-pix_fmt",
+            "yuv420p",
+            "-r",
+            str(VIDEO_FPS),
+            "-c:a",
+            "aac",
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            str(output_path),
+        ]
 
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
@@ -1255,6 +1370,7 @@ def run_animation_kit_pipeline(
                 scene_count_override=scene_count_override,
                 client=genai_client,
                 series_character_lock=series_character_lock,
+                concise_animated_shots=True,
             )
             report(
                 15,

@@ -300,29 +300,48 @@ def test_is_provider_approved_for_upload_matches_explicit_provider(monkeypatch, 
 
 
 def test_create_animated_scene_clip_loops_video_and_maps_hebrew_audio(monkeypatch, tmp_path):
-    captured_cmd = []
+    captured_cmds = []
 
     def fake_run(cmd, capture_output=True, text=True):
-        captured_cmd.extend(cmd)
+        captured_cmds.append(list(cmd))
         return SimpleNamespace(returncode=0, stderr="")
 
     monkeypatch.setattr(pipeline, "resolve_binary", lambda name: name)
     monkeypatch.setattr(pipeline.subprocess, "run", fake_run)
+    monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 5.0)
 
+    # Case 1: 5.0s clip covers 4.5s narration -> straight play (no loop/stretch)
     pipeline.create_animated_scene_clip(
         video_path=tmp_path / "scene_001.mp4",
         audio_path=tmp_path / "scene_001.wav",
-        audio_duration=7.5,
+        audio_duration=4.5,
         output_path=tmp_path / "out_001.mp4",
         scene_number=1,
     )
+    vf_1 = captured_cmds[0][captured_cmds[0].index("-vf") + 1]
+    assert "fade=t=in" in vf_1 and "fade=t=out" in vf_1 and "setpts=" not in vf_1
 
-    assert "-stream_loop" in captured_cmd
-    assert "0:v:0" in captured_cmd
-    assert "1:a:0" in captured_cmd
-    vf_arg = captured_cmd[captured_cmd.index("-vf") + 1]
-    assert "fade=t=in" in vf_arg
-    assert "fade=t=out" in vf_arg
+    # Case 2: 5.0s clip covers 6.0s narration -> smooth slow-mo stretch (setpts)
+    pipeline.create_animated_scene_clip(
+        video_path=tmp_path / "scene_002.mp4",
+        audio_path=tmp_path / "scene_002.wav",
+        audio_duration=6.0,
+        output_path=tmp_path / "out_002.mp4",
+        scene_number=2,
+    )
+    vf_2 = captured_cmds[1][captured_cmds[1].index("-vf") + 1]
+    assert "setpts=" in vf_2
+
+    # Case 3: 5.0s clip covers 9.0s narration -> seamless ping-pong (reverse + concat)
+    pipeline.create_animated_scene_clip(
+        video_path=tmp_path / "scene_003.mp4",
+        audio_path=tmp_path / "scene_003.wav",
+        audio_duration=9.0,
+        output_path=tmp_path / "out_003.mp4",
+        scene_number=3,
+    )
+    fc_3 = captured_cmds[2][captured_cmds[2].index("-filter_complex") + 1]
+    assert "reverse" in fc_3 and "concat=n=2" in fc_3 and "1:a:0" in captured_cmds[2]
 
 
 def test_run_animation_kit_pipeline_builds_zip_and_cleans_work_dir(monkeypatch, tmp_path):
