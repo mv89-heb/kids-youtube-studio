@@ -679,11 +679,19 @@ def test_run_video_pipeline_cartoon_tv_uses_multi_character_voices_and_sfx(monke
         output_path.write_bytes(b"final-mp4")
         return output_path
 
+    thumb_called = []
+
+    def fake_thumb(*, output_path, co_star, **kwargs):
+        thumb_called.append(co_star)
+        output_path.write_bytes(b"thumb-jpg")
+        return output_path
+
     monkeypatch.setattr(pipeline, "generate_image_with_fallback", fake_image_gen)
     monkeypatch.setattr(pipeline, "generate_scene_narration", fake_tts)
     monkeypatch.setattr(pipeline, "build_scene_dialogue_audio", fake_mix)
     monkeypatch.setattr(pipeline, "create_cartoon_tv_scene_clip", fake_cartoon_clip)
     monkeypatch.setattr(pipeline, "create_series_bumper_clip", fake_bumper)
+    monkeypatch.setattr(pipeline, "generate_episode_thumbnail", fake_thumb)
     monkeypatch.setattr(pipeline, "concat_and_mix_video", fake_concat)
     monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 12.58)
     monkeypatch.setattr(pipeline, "resolve_binary", lambda name: name)
@@ -705,19 +713,32 @@ def test_run_video_pipeline_cartoon_tv_uses_multi_character_voices_and_sfx(monke
     assert len(rendered_beats) == 2
     assert rendered_beats[0].speaker == "hero" and rendered_beats[1].speaker == "dad"
     assert bumper_kinds == ["intro", "outro"]
+    assert thumb_called == ["dad"]
     assert concat_kwargs.get("use_procedural_bed") is True
     assert concat_kwargs.get("auto_duck") is True
+    assert concat_kwargs.get("cartoon_transitions") is True
 
 
-def test_sound_design_jingles_and_music_bed_generate_valid_wavs(tmp_path):
-    from app import sound_design
+def test_sound_design_jingles_mood_inference_and_props(tmp_path):
+    from app import cartoon_engine, sound_design
 
     intro_wav = sound_design.synthesize_theme_jingle(tmp_path / "intro.wav", kind="intro")
     outro_wav = sound_design.synthesize_theme_jingle(tmp_path / "outro.wav", kind="outro")
-    bed_wav = sound_design.synthesize_cartoon_music_bed(tmp_path / "bed.wav", loop_seconds=8.0)
-
     assert intro_wav.stat().st_size > 100_000
     assert outro_wav.stat().st_size > 100_000
-    assert bed_wav.stat().st_size > 300_000
+
+    for mood in ("playful", "bedtime", "curious"):
+        bed_wav = sound_design.synthesize_cartoon_music_bed(tmp_path / f"bed_{mood}.wav", loop_seconds=8.0, mood=mood)
+        assert bed_wav.stat().st_size > 300_000
+
+    assert sound_design.infer_episode_music_mood("לילה טוב חלומות", "") == "bedtime"
+    assert sound_design.infer_episode_music_mood("מסע בעולם הצבעים", "") == "curious"
+    assert sound_design.infer_episode_music_mood("לומדים לשתף במשחק", "") == "playful"
+
+    assert cartoon_engine.infer_scene_prop("תראה איזה פרפר!", "") == "butterfly"
+    assert cartoon_engine.infer_scene_prop("אמבטיית בועות", "") == "bubbles"
+    assert cartoon_engine.infer_scene_prop("רעמים וגשם בחלון", "") == "rain"
+    assert cartoon_engine.infer_scene_prop("", "night sky", setting_time="night") == "stars_moon"
+
 
 

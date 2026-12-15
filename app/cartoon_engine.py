@@ -46,6 +46,7 @@ EmotionType = Literal["happy", "curious", "excited", "surprised", "sad", "calm",
 ActionType = Literal["idle", "walk_in", "wave", "jump", "nod", "point", "hug_lean", "look_around"]
 CameraShotType = Literal["wide", "two_shot", "closeup", "reaction"]
 SettingTimeType = Literal["morning", "day", "sunset", "night"]
+ScenePropType = Literal["none", "butterfly", "bubbles", "rain", "stars_moon", "ball", "flowers"]
 
 
 @dataclass(frozen=True)
@@ -296,9 +297,17 @@ class ArticulatedCharacterRig:
         self.arm_left_img = self._build_arm(is_left=True)
         self.arm_right_img = self._build_arm(is_left=False)
         self.foot_img = self._build_foot()
+        self.tail_img = self._build_tail()
         self.ear_left_img = self._build_ear(is_left=True)
         self.ear_right_img = self._build_ear(is_left=False)
         self._head_cache: dict[tuple[str, int, int, int], Image.Image] = {}
+
+    def _build_tail(self) -> Image.Image:
+        p = self.palette
+        img = Image.new("RGBA", (150, 120), (0, 0, 0, 0))
+        _cel_ellipse(img, (12, 22, 134, 98), p.body, p.body_shadow, p.body_highlight, p.outline, 6)
+        ImageDraw.Draw(img).ellipse((24, 38, 66, 76), fill=(*p.belly, 180))
+        return self._down(img)
 
     def _down(self, img: Image.Image) -> Image.Image:
         tw = max(1, int(round(img.width * self.scale)))
@@ -581,6 +590,17 @@ def compose_character_pose(
         right_arm_deg -= abs(gesture) * 0.9
         head_tilt_deg += math.sin(t * 3.8) * 3.5
 
+    # 0. Cute wagging tail behind body (wags rapidly when excited/laughing/jumping!)
+    wag_speed = 15.0 if (emotion in ("excited", "laughing") or action == "jump") else 3.8
+    wag_amp = 24.0 if (emotion in ("excited", "laughing") or action == "jump") else 8.0
+    tail_deg = math.sin(t * wag_speed) * wag_amp
+    tail_rot = rig.tail_img.rotate(tail_deg, resample=Image.Resampling.BICUBIC, expand=True)
+    tail_y = int(round(564 * s)) - int(round(jump_arc))
+    pose.alpha_composite(
+        tail_rot,
+        (cx - int(round(182 * s)) - (tail_rot.width - rig.tail_img.width) // 2, tail_y - (tail_rot.height - rig.tail_img.height) // 2),
+    )
+
     # 1. Feet
     foot = rig.foot_img
     foot_y = int(round(654 * s)) - int(round(jump_arc * 0.65))
@@ -756,6 +776,127 @@ def _draw_emotion_badge(
     stage.alpha_composite(overlay)
 
 
+def infer_scene_prop(text_he: str = "", image_prompt_en: str = "", setting_time: SettingTimeType = "day") -> ScenePropType:
+    """Infer a lively animated 2D foreground/midground prop matching the scene's story."""
+    combined = f"{text_he} {image_prompt_en}".lower()
+    if any(w in combined for w in ("פרפר", "butterfly", "butterflies")):
+        return "butterfly"
+    if any(w in combined for w in ("בועות", "אמבטי", "סבון", "bubble", "bath")):
+        return "bubbles"
+    if any(w in combined for w in ("גשם", "רעמים", "מטרי", "rain", "storm")):
+        return "rain"
+    if any(w in combined for w in ("כדור", "לשחק", "משחק", "ball", "play")):
+        return "ball"
+    if setting_time == "night" or any(w in combined for w in ("כוכב", "ירח", "לילה", "star", "moon", "night")):
+        return "stars_moon"
+    if any(w in combined for w in ("פרח", "גינה", "יער", "טבע", "flower", "garden", "meadow", "park")):
+        return "flowers"
+    return "none"
+
+
+def _draw_animated_prop(stage: Image.Image, prop: ScenePropType, t: float, scene_number: int) -> None:
+    """Draw a living 2D cel-shaded interactive prop onto the scene."""
+    if prop == "none":
+        return
+    overlay = Image.new("RGBA", stage.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+
+    if prop == "butterfly":
+        # Graceful figure-8 fluttering butterfly with flapping wings
+        bx = int(VIDEO_WIDTH * 0.50 + math.sin(t * 1.1 + scene_number) * 260)
+        by = int(210 + math.sin(t * 2.2) * 58)
+        flap = 0.35 + 0.65 * abs(math.sin(t * 13.0))
+        w_span = int(round(26 * flap))
+        # Left & right coral-gold wings
+        d.ellipse((bx - w_span - 8, by - 20, bx - 2, by + 6), fill=(252, 168, 92, 245), outline=(146, 76, 36, 255), width=3)
+        d.ellipse((bx + 2, by - 20, bx + w_span + 8, by + 6), fill=(252, 168, 92, 245), outline=(146, 76, 36, 255), width=3)
+        d.ellipse((bx - int(w_span * 0.7) - 5, by + 2, bx - 2, by + 18), fill=(255, 218, 108, 245), outline=(146, 76, 36, 255), width=2)
+        d.ellipse((bx + 2, by + 2, bx + int(w_span * 0.7) + 5, by + 18), fill=(255, 218, 108, 245), outline=(146, 76, 36, 255), width=2)
+        d.ellipse((bx - 4, by - 14, bx + 4, by + 14), fill=(92, 54, 34, 255))
+
+    elif prop == "bubbles":
+        for k in range(8):
+            bx = int((140 + k * 145 + math.sin(t * 1.4 + k) * 32) % (VIDEO_WIDTH - 80)) + 40
+            by = int((VIDEO_HEIGHT - ((t * (48 + k * 7) + k * 95) % (VIDEO_HEIGHT + 40))))
+            rad = 14 + (k % 3) * 7
+            d.ellipse((bx - rad, by - rad, bx + rad, by + rad), fill=(204, 240, 255, 78), outline=(255, 255, 255, 195), width=3)
+            d.ellipse((bx - rad // 2, by - rad // 2, bx - rad // 6, by - rad // 6), fill=(255, 255, 255, 220))
+
+    elif prop == "rain":
+        for k in range(28):
+            rx = int((k * 53 + (t * 180 + k * 37)) % VIDEO_WIDTH)
+            ry = int((k * 41 + t * 520) % VIDEO_HEIGHT)
+            d.line([(rx, ry), (rx - 8, ry + 22)], fill=(176, 216, 248, 165), width=3)
+
+    elif prop == "stars_moon":
+        # Cozy glowing crescent moon in upper-left sky + twinkling stars
+        mx, my = 152, 108
+        d.ellipse((mx - 44, my - 44, mx + 44, my + 44), fill=(255, 240, 174, 235))
+        d.ellipse((mx - 22, my - 50, mx + 52, my + 34), fill=(0, 0, 0, 0))
+        for k, (sx, sy) in enumerate(((320, 88), (520, 64), (780, 96), (1040, 74), (1140, 140))):
+            sz = int(9 + 5 * (0.5 + 0.5 * math.sin(t * 3.4 + k * 1.3)))
+            pts = [
+                (sx, sy - sz), (sx + sz // 3, sy - sz // 3),
+                (sx + sz, sy), (sx + sz // 3, sy + sz // 3),
+                (sx, sy + sz), (sx - sz // 3, sy + sz // 3),
+                (sx - sz, sy), (sx - sz // 3, sy - sz // 3),
+            ]
+            d.polygon(pts, fill=(255, 246, 196, 225))
+
+    elif prop == "ball":
+        # Cheerful bouncing pastel ball in foreground-center
+        cycle = (t * 1.65) % 1.0
+        bounce_y = int(round(math.sin(cycle * math.pi) * 68))
+        bx = int(VIDEO_WIDTH * 0.50 + math.sin(t * 0.9) * 34)
+        by = VIDEO_HEIGHT - 122 - bounce_y
+        rad = 26
+        d.ellipse((bx - rad, by - rad, bx + rad, by + rad), fill=(248, 128, 104, 255), outline=(148, 64, 48, 255), width=4)
+        d.chord((bx - rad, by - rad, bx + rad, by + rad), 20, 160, fill=(252, 214, 96, 255))
+        d.ellipse((bx - 12, by - 14, bx - 2, by - 4), fill=(255, 255, 255, 190))
+
+    elif prop == "flowers":
+        # Swaying garden daisies near lower-left and lower-right edges
+        for idx_f, (fx, fy, petal_col) in enumerate((
+            (92, VIDEO_HEIGHT - 64, (255, 244, 178)),
+            (158, VIDEO_HEIGHT - 54, (255, 198, 212)),
+            (VIDEO_WIDTH - 102, VIDEO_HEIGHT - 62, (255, 244, 178)),
+            (VIDEO_WIDTH - 166, VIDEO_HEIGHT - 52, (198, 232, 255)),
+        )):
+            sway = int(round(math.sin(t * 2.4 + idx_f) * 6))
+            d.line([(fx, fy + 38), (fx + sway, fy)], fill=(84, 154, 88, 240), width=5)
+            for ang in range(0, 360, 60):
+                px = fx + sway + int(round(math.cos(math.radians(ang)) * 11))
+                py = fy + int(round(math.sin(math.radians(ang)) * 11))
+                d.ellipse((px - 6, py - 6, px + 6, py + 6), fill=(*petal_col, 245))
+            d.ellipse((fx + sway - 7, fy - 7, fx + sway + 7, fy + 7), fill=(252, 202, 74, 255))
+
+    stage.alpha_composite(overlay)
+
+
+def _draw_foreground_parallax(
+    stage: Image.Image,
+    cam_cx: float,
+    t: float,
+    setting_time: SettingTimeType,
+) -> None:
+    """Draw soft multiplane foreground framing tufts at bottom corners moving faster than camera."""
+    overlay = Image.new("RGBA", stage.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+    # Parallax shift moves 1.4x opposite camera pan for studio multiplane depth
+    px_shift = int(round(-(cam_cx - VIDEO_WIDTH * 0.5) * 0.42))
+    sway = int(round(math.sin(t * 2.1) * 5))
+    leaf_rgb = (68, 108, 86) if setting_time == "night" else (98, 166, 92)
+    leaf_hi = (88, 134, 108) if setting_time == "night" else (126, 196, 114)
+
+    # Bottom-left and bottom-right rounded framing grass/foliage tufts (never blocking center subtitles)
+    for base_x, side in ((16, -1), (VIDEO_WIDTH - 16, 1)):
+        gx = base_x + px_shift
+        for off_x, h_b, col in ((0, 74, leaf_rgb), (-side * 42, 56, leaf_hi), (-side * 80, 42, leaf_rgb)):
+            bx = gx + off_x
+            d.ellipse((bx - 42 + sway, VIDEO_HEIGHT - h_b, bx + 42 + sway, VIDEO_HEIGHT + 28), fill=(*col, 205))
+    stage.alpha_composite(overlay)
+
+
 def _apply_atmosphere_overlay(
     frame: Image.Image,
     t: float,
@@ -802,10 +943,13 @@ def create_cartoon_tv_scene_clip(
     scene_number: int,
     ffmpeg_bin: str,
     setting_time: SettingTimeType = "day",
+    image_prompt_en: str = "",
 ) -> Path:
     """Render a living 720p/24fps multi-character 2D TV cartoon scene clip with camera cuts & lip-sync."""
     total_frames = max(1, int(round(total_duration * VIDEO_FPS)))
     visemes = extract_viseme_envelope(audio_path, fps=VIDEO_FPS, total_frames=total_frames)
+    combined_he = " ".join(b.text_he for b in timed_beats)
+    scene_prop = infer_scene_prop(combined_he, image_prompt_en, setting_time=setting_time)
 
     # Determine on-stage cast (always keep hero + co-star if present)
     non_narrator_speakers: list[str] = []
@@ -1053,7 +1197,9 @@ def create_cartoon_tv_scene_clip(
                             emotion=char_emotion,
                         )
 
-                # 3. Living world atmosphere overlay
+                # 3. Living interactive prop + foreground parallax + atmosphere overlay
+                _draw_animated_prop(stage, scene_prop, t=t, scene_number=scene_number)
+                _draw_foreground_parallax(stage, cam_cx=cam_cx, t=t, setting_time=setting_time)
                 _apply_atmosphere_overlay(stage, t=t, setting_time=setting_time, particles=particles)
 
                 proc.stdin.write(stage.convert("RGB").tobytes())
@@ -1313,4 +1459,119 @@ def create_series_bumper_clip(
             ass_path.unlink(missing_ok=True)
 
     return output_path
+
+
+def generate_episode_thumbnail(
+    *,
+    background_image_path: Path,
+    episode_title: str,
+    output_path: Path,
+    ffmpeg_bin: str,
+    co_star: SpeakerId = "dad",
+) -> Path:
+    """Generate a high-CTR 1280x720 branded Hebrew YouTube Thumbnail for a cartoon_tv episode."""
+    with Image.open(background_image_path) as raw_bg:
+        bg = raw_bg.convert("RGBA").resize((VIDEO_WIDTH, VIDEO_HEIGHT), Image.Resampling.LANCZOS)
+
+    # Smooth top-down gradient banner so the Hebrew title pops cleanly with zero hard seam
+    glow = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for gy in range(230):
+        alpha = int(round(92 * (1.0 - gy / 230.0) ** 1.4))
+        gd.line([(0, gy), (VIDEO_WIDTH, gy)], fill=(18, 30, 54, alpha))
+    bg.alpha_composite(glow)
+
+    # Big expressive hero + co-star posing happily for the thumbnail
+    partner = co_star if co_star in CHARACTER_PALETTES and co_star != "hero" else "dad"
+    hero_rig = ArticulatedCharacterRig(CHARACTER_PALETTES["hero"], base_height=465)
+    partner_rig = ArticulatedCharacterRig(CHARACTER_PALETTES[partner], base_height=450)
+
+    hero_pose, _, _ = compose_character_pose(
+        hero_rig,
+        t=0.6,
+        beat_elapsed=0.4,
+        is_speaking=True,
+        emotion="excited",
+        action="jump",
+        viseme=4,
+        blink=0,
+        gaze_dx=0,
+        facing_left=False,
+    )
+    partner_pose, _, _ = compose_character_pose(
+        partner_rig,
+        t=0.4,
+        beat_elapsed=0.4,
+        is_speaking=False,
+        emotion="happy",
+        action="wave",
+        viseme=0,
+        blink=0,
+        gaze_dx=6,
+        facing_left=False,
+    )
+
+    bg.alpha_composite(partner_pose, (int(VIDEO_WIDTH * 0.23) - partner_pose.width // 2, VIDEO_HEIGHT - int(partner_pose.height * 0.90)))
+    bg.alpha_composite(hero_pose, (int(VIDEO_WIDTH * 0.74) - hero_pose.width // 2, VIDEO_HEIGHT - int(hero_pose.height * 0.92)))
+
+    _draw_emotion_badge(bg, anchor_x=int(VIDEO_WIDTH * 0.74), anchor_y=210, t=0.5, emotion="excited")
+    _draw_animated_prop(bg, "butterfly", t=0.4, scene_number=1)
+
+    raw_png = output_path.with_suffix(".raw.png")
+    ass_path = output_path.with_suffix(".thumb.ass")
+    bg.convert("RGB").save(raw_png, format="PNG")
+
+    # Crisp native RTL Hebrew title via FFmpeg libass at t=0.00 (no fade delay on still frame)
+    short_title = (episode_title or "עולם הקטנטנים").strip()
+    if len(short_title) > 36:
+        short_title = short_title[:35].rsplit(" ", 1)[0]
+    safe_head = short_title.replace("\n", " ").replace("{", "").replace("}", "").strip()
+    thumb_ass = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        f"PlayResX: {VIDEO_WIDTH}\n"
+        f"PlayResY: {VIDEO_HEIGHT}\n"
+        "WrapStyle: 0\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: ThumbTitle,Noto Sans Hebrew,66,&H00FFFFFF,&H000000FF,&H00482A14,&H80141C2E,"
+        "1,0,0,0,100,100,0,0,1,6,3,8,48,48,38,177\n"
+        "Style: ThumbBadge,Noto Sans Hebrew,34,&H00FFE98A,&H000000FF,&H90182438,&HB0182438,"
+        "1,0,0,0,100,100,0,0,3,10,0,8,48,48,124,177\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        f"Dialogue: 0,0:00:00.00,0:00:05.00,ThumbTitle,,0,0,0,,\u200f{safe_head}\u200f\n"
+        "Dialogue: 0,0:00:00.00,0:00:05.00,ThumbBadge,,0,0,0,,\u200fעולם הקטנטנים\u200f\n"
+    )
+    ass_path.write_text(thumb_ass, encoding="utf-8")
+
+    escaped_ass = _escape_ffmpeg_filter_path(ass_path)
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-loglevel",
+        "error",
+        "-i",
+        str(raw_png),
+        "-vf",
+        f"ass='{escaped_ass}'",
+        "-frames:v",
+        "1",
+        "-q:v",
+        "2",
+        str(output_path),
+    ]
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            # Fallback to raw composited thumbnail without text if libass fails
+            bg.convert("RGB").save(output_path, format="JPEG", quality=92)
+    finally:
+        raw_png.unlink(missing_ok=True)
+        ass_path.unlink(missing_ok=True)
+
+    return output_path
+
 

@@ -325,43 +325,108 @@ def synthesize_theme_jingle(
     return _write_mono_wav(samples, output_path, sample_rate=sr)
 
 
+MusicMood = Literal["playful", "bedtime", "curious"]
+
+
+def infer_episode_music_mood(title_he: str = "", topic_he: str = "") -> MusicMood:
+    """Infer the best original soundtrack mood from the episode's Hebrew title and topic."""
+    text = f"{title_he} {topic_he}".lower()
+    bedtime_words = ("שינה", "חלומות", "לילה", "הרדמה", "חושך", "כוכבים", "ירח", "להירגע", "רעמים", "גשם", "אמבטי")
+    curious_words = ("גילה", "מגלה", "מסע", "צבעים", "טבע", "פרח", "זרע", "למה", "איך", "יער", "פרפר")
+    if any(w in text for w in bedtime_words):
+        return "bedtime"
+    if any(w in text for w in curious_words):
+        return "curious"
+    return "playful"
+
+
 def synthesize_cartoon_music_bed(
     output_path: Path,
     *,
     loop_seconds: float = 16.0,
+    mood: MusicMood = "playful",
     sr: int = SFX_SAMPLE_RATE,
 ) -> Path:
-    """Synthesize a warm, gentle, loopable 16s acoustic-marimba kids TV underscore (100% original).
+    """Synthesize a warm, gentle, loopable 16s original kids TV underscore (100% copyright-free).
 
-    Designed to sit softly beneath Hebrew dialogue and duck smoothly via FFmpeg sidechaincompress.
+    Supports 3 moods:
+    - 'playful': lively 120 BPM C-major pentatonic marimba bounce
+    - 'bedtime': soothing slow F-major lullaby harp/music-box with warm sustained pad
+    - 'curious': whimsical G-major celesta sparkle with gentle pizzicato bass
     """
     total = int(sr * loop_seconds)
     samples = [0.0] * total
 
-    # 4 warm bars (4s each, 120 BPM quarter=0.5s): C -> Am -> F -> G
-    chords = [
-        (0.0, 261.63, (523.25, 659.25, 783.99, 659.25, 523.25, 783.99, 659.25, 587.33)),
-        (4.0, 220.00, (440.00, 523.25, 659.25, 523.25, 440.00, 659.25, 523.25, 493.88)),
-        (8.0, 174.61, (349.23, 440.00, 523.25, 440.00, 523.25, 659.25, 523.25, 440.00)),
-        (12.0, 196.00, (392.00, 493.88, 587.33, 493.88, 587.33, 659.25, 587.33, 523.25)),
-    ]
+    if mood == "bedtime":
+        # Soothing slow lullaby (F -> Dm -> Bb -> C, gentle 1.0s harp notes + warm soft sine pad)
+        bars = [
+            (0.0, 174.61, (349.23, 440.00, 523.25, 440.00)),
+            (4.0, 146.83, (293.66, 349.23, 440.00, 349.23)),
+            (8.0, 233.08, (349.23, 466.16, 587.33, 466.16)),
+            (12.0, 196.00, (329.63, 392.00, 523.25, 392.00)),
+        ]
+        for bar_start, bass_freq, notes in bars:
+            # Soft warm lullaby pad
+            pad_len = int(4.0 * sr)
+            start_p = int(bar_start * sr)
+            for i in range(pad_len):
+                if start_p + i >= total:
+                    break
+                t = i / sr
+                env = math.sin(math.pi * (t / 4.0)) ** 0.7
+                samples[start_p + i] += 0.085 * env * math.sin(2.0 * math.pi * bass_freq * t)
+            for idx_n, freq in enumerate(notes):
+                nt = _soft_tone(freq, 1.35, amp=0.11, sr=sr)
+                st = int((bar_start + idx_n * 1.0) * sr)
+                for i, v in enumerate(nt):
+                    if st + i < total:
+                        samples[st + i] += v
 
-    for bar_start, bass_freq, arp_notes in chords:
-        # Soft warm plucked bass on beats 1 and 3
-        for beat_off in (0.0, 2.0):
-            bt = _soft_tone(bass_freq, 1.4, amp=0.14, sr=sr)
-            start = int((bar_start + beat_off) * sr)
-            for i, v in enumerate(bt):
-                if start + i < total:
-                    samples[start + i] += v
+    elif mood == "curious":
+        # Whimsical G-major celesta exploration (G -> Em -> C -> D)
+        bars = [
+            (0.0, 196.00, (783.99, 987.77, 1174.66, 987.77, 783.99, 880.00)),
+            (4.0, 164.81, (659.25, 783.99, 987.77, 783.99, 659.25, 739.99)),
+            (8.0, 261.63, (523.25, 659.25, 783.99, 1046.50, 783.99, 659.25)),
+            (12.0, 293.66, (587.33, 739.99, 880.00, 1174.66, 880.00, 739.99)),
+        ]
+        for bar_start, bass_freq, notes in bars:
+            for beat_off in (0.0, 2.0):
+                bt = _soft_tone(bass_freq, 1.1, amp=0.13, sr=sr)
+                st = int((bar_start + beat_off) * sr)
+                for i, v in enumerate(bt):
+                    if st + i < total:
+                        samples[st + i] += v
+            step_s = 4.0 / len(notes)
+            for idx_n, freq in enumerate(notes):
+                nt = _soft_tone(freq, 0.55, amp=0.095, sr=sr)
+                st = int((bar_start + idx_n * step_s) * sr)
+                for i, v in enumerate(nt):
+                    if st + i < total:
+                        samples[st + i] += v
 
-        # Gentle marimba eighth-note pulse
-        for step_idx, note_freq in enumerate(arp_notes):
-            nt = _soft_tone(note_freq, 0.42, amp=0.13 if step_idx % 2 == 0 else 0.09, sr=sr)
-            start = int((bar_start + step_idx * 0.5) * sr)
-            for i, v in enumerate(nt):
-                if start + i < total:
-                    samples[start + i] += v
+    else:
+        # Playful 120 BPM C-major pentatonic marimba bounce (C -> Am -> F -> G)
+        chords = [
+            (0.0, 261.63, (523.25, 659.25, 783.99, 659.25, 523.25, 783.99, 659.25, 587.33)),
+            (4.0, 220.00, (440.00, 523.25, 659.25, 523.25, 440.00, 659.25, 523.25, 493.88)),
+            (8.0, 174.61, (349.23, 440.00, 523.25, 440.00, 523.25, 659.25, 523.25, 440.00)),
+            (12.0, 196.00, (392.00, 493.88, 587.33, 493.88, 587.33, 659.25, 587.33, 523.25)),
+        ]
+        for bar_start, bass_freq, arp_notes in chords:
+            for beat_off in (0.0, 2.0):
+                bt = _soft_tone(bass_freq, 1.4, amp=0.14, sr=sr)
+                start = int((bar_start + beat_off) * sr)
+                for i, v in enumerate(bt):
+                    if start + i < total:
+                        samples[start + i] += v
+
+            for step_idx, note_freq in enumerate(arp_notes):
+                nt = _soft_tone(note_freq, 0.42, amp=0.13 if step_idx % 2 == 0 else 0.09, sr=sr)
+                start = int((bar_start + step_idx * 0.5) * sr)
+                for i, v in enumerate(nt):
+                    if start + i < total:
+                        samples[start + i] += v
 
     # Subtle seamless loop boundary cross-taper (20ms)
     edge = int(0.02 * sr)

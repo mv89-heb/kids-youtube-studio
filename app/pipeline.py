@@ -42,6 +42,7 @@ from app.cartoon_engine import (
     TimedBeat,
     create_cartoon_tv_scene_clip,
     create_series_bumper_clip,
+    generate_episode_thumbnail,
 )
 from app.puppet_animator import create_puppet_scene_clip
 from app.rights import is_provider_approved_for_upload
@@ -53,7 +54,13 @@ from app.series import (
     get_cast_speech_style,
     get_cast_voice,
 )
-from app.sound_design import SfxKind, build_scene_dialogue_audio, synthesize_cartoon_music_bed
+from app.sound_design import (
+    MusicMood,
+    SfxKind,
+    build_scene_dialogue_audio,
+    infer_episode_music_mood,
+    synthesize_cartoon_music_bed,
+)
 from app.youtube_uploader import upload_video_to_youtube
 
 logger = logging.getLogger(__name__)
@@ -1069,6 +1076,92 @@ def _normalize_bumper_clip(source_path: Path, output_path: Path) -> Path:
     return output_path
 
 
+def _merge_clips_with_cartoon_xfade(
+    ordered_clips: list[Path],
+    output_path: Path,
+    ffmpeg_bin: str,
+    fade_duration: float = 0.36,
+) -> bool:
+    """Merge <=10 clips with smooth cartoon xfade transitions (circleopen / fade / circleclose)."""
+    if len(ordered_clips) < 2 or len(ordered_clips) > 10:
+        return False
+    try:
+        durations = [probe_media_duration(c) for c in ordered_clips]
+    except Exception:
+        return False
+    if any(d <= fade_duration * 2.2 for d in durations):
+        return False
+
+    inputs: list[str] = []
+    for clip in ordered_clips:
+        inputs.extend(["-i", str(clip)])
+
+    filter_parts: list[str] = []
+    v_prev = "0:v"
+    a_prev = "0:a"
+    running_dur = durations[0]
+
+    for idx in range(1, len(ordered_clips)):
+        offset = max(0.1, running_dur - fade_duration)
+        if idx == 1:
+            trans = "circleopen"
+        elif idx == len(ordered_clips) - 1:
+            trans = "circleclose"
+        else:
+            trans = "fade"
+        v_out = f"v{idx}"
+        a_out = f"a{idx}"
+        filter_parts.append(
+            f"[{v_prev}][{idx}:v]xfade=transition={trans}:duration={fade_duration:.2f}:offset={offset:.3f}[{v_out}]"
+        )
+        filter_parts.append(
+            f"[{a_prev}][{idx}:a]acrossfade=d={fade_duration:.2f}:c1=tri:c2=tri[{a_out}]"
+        )
+        v_prev = v_out
+        a_prev = a_out
+        running_dur = running_dur + durations[idx] - fade_duration
+
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-loglevel",
+        "error",
+        "-threads",
+        "2",
+        *inputs,
+        "-filter_complex",
+        ";".join(filter_parts),
+        "-map",
+        f"[{v_prev}]",
+        "-map",
+        f"[{a_prev}]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "superfast",
+        "-crf",
+        "22",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-b:a",
+        "160k",
+        "-movflags",
+        "+faststart",
+        str(output_path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        logger.warning("Cartoon xfade merge fell back to concat copy: %s", res.stderr[-300:])
+        return False
+    return output_path.is_file() and output_path.stat().st_size > 0
+
+
 def concat_and_mix_video(
     clip_paths: list[Path],
     work_dir: Path,
@@ -1078,6 +1171,8 @@ def concat_and_mix_video(
     auto_duck: bool = False,
     intro_clip_override: Optional[Path] = None,
     outro_clip_override: Optional[Path] = None,
+    music_mood: MusicMood = "playful",
+    cartoon_transitions: bool = False,
 ) -> Path:
     """Concatenate all scene clips and optionally mix background music (with voice ducking for TV mode)."""
     ffmpeg_bin = resolve_binary("ffmpeg")
@@ -1087,7 +1182,7 @@ def concat_and_mix_video(
     resolved_bg_music = bg_music_path if bg_music_path is not None else get_bg_music_path()
     is_procedural = False
     if resolved_bg_music is None and use_procedural_bed:
-        resolved_bg_music = synthesize_cartoon_music_bed(work_dir / "procedural_bed.wav")
+        resolved_bg_music = synthesize_cartoon_music_bed(work_dir / "procedural_bed.wav", mood=music_mood)
         is_procedural = True
 
     ordered_clips: list[Path] = []
@@ -1103,30 +1198,35 @@ def concat_and_mix_video(
     elif outro_clip_override is not None and outro_clip_override.is_file():
         ordered_clips.append(outro_clip_override)
 
-    concat_list_path = work_dir / "concat_list.txt"
-    lines = []
-    for clip in ordered_clips:
-        escaped = clip.resolve().as_posix().replace("'", "'\\''")
-        lines.append(f"file '{escaped}'")
-    concat_list_path.write_text("\n".join(lines), encoding="utf-8")
-
     merged_path = work_dir / "merged_no_music.mp4"
-    concat_cmd = [
-        ffmpeg_bin,
-        "-y",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        str(concat_list_path),
-        "-c",
-        "copy",
-        str(merged_path),
-    ]
-    res = subprocess.run(concat_cmd, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(f"שגיאת FFmpeg באיחוד הקליפים: {res.stderr[-600:]}")
+    used_xfade = False
+    if cartoon_transitions and 2 <= len(ordered_clips) <= 10:
+        used_xfade = _merge_clips_with_cartoon_xfade(ordered_clips, merged_path, ffmpeg_bin)
+
+    if not used_xfade:
+        concat_list_path = work_dir / "concat_list.txt"
+        lines = []
+        for clip in ordered_clips:
+            escaped = clip.resolve().as_posix().replace("'", "'\\''")
+            lines.append(f"file '{escaped}'")
+        concat_list_path.write_text("\n".join(lines), encoding="utf-8")
+
+        concat_cmd = [
+            ffmpeg_bin,
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(concat_list_path),
+            "-c",
+            "copy",
+            str(merged_path),
+        ]
+        res = subprocess.run(concat_cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"שגיאת FFmpeg באיחוד הקליפים: {res.stderr[-600:]}")
 
     if resolved_bg_music is not None and resolved_bg_music.exists() and resolved_bg_music.stat().st_size > 0:
         total_duration = probe_media_duration(merged_path)
@@ -1390,7 +1490,21 @@ def run_video_pipeline(
                     scene_number=idx,
                     ffmpeg_bin=ffmpeg_bin,
                     setting_time=scene.setting_time,
+                    image_prompt_en=scene.image_prompt_en,
                 )
+                if idx == 1:
+                    co_star: SpeakerId = next(
+                        (b.speaker for b in timed_beats if b.speaker in ("mom", "dad", "friend")),
+                        "dad",
+                    )
+                    thumb_path = work_dir / "episode_thumbnail.jpg"
+                    first_scene_image = generate_episode_thumbnail(
+                        background_image_path=scene_img_path,
+                        episode_title=storyboard.youtube_title,
+                        output_path=thumb_path,
+                        ffmpeg_bin=ffmpeg_bin,
+                        co_star=co_star,
+                    )
             else:
                 report(
                     min(84, base_pct + 1),
@@ -1455,7 +1569,8 @@ def run_video_pipeline(
                     ffmpeg_bin=ffmpeg_bin,
                 )
 
-        report(86, "מאחד את כל הסצנות ומוסיף מוזיקת רקע עם הנמכה אוטומטית בדיבור...", None)
+        episode_mood = infer_episode_music_mood(storyboard.youtube_title, topic)
+        report(86, f"מאחד את כל הסצנות ומוסיף מוזיקת רקע ({episode_mood}) עם הנמכה אוטומטית בדיבור...", None)
         final_video_path = work_dir / "final_video.mp4"
         concat_and_mix_video(
             clip_paths=clip_paths,
@@ -1465,6 +1580,8 @@ def run_video_pipeline(
             auto_duck=use_cartoon_tv,
             intro_clip_override=intro_override,
             outro_clip_override=outro_override,
+            music_mood=episode_mood,
+            cartoon_transitions=use_cartoon_tv,
         )
         final_duration = probe_media_duration(final_video_path)
         final_size_mb = round(final_video_path.stat().st_size / (1024 * 1024), 2)
