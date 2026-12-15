@@ -524,6 +524,6 @@ def test_puppet_animator_extracts_lip_sync_and_writes_rtl_ass(tmp_path):
 
 def test_generate_request_supports_puppet_and_storybook_modes():
     req_default = GenerateRequest(topic="בדיקה")
-    req_storybook = GenerateRequest(topic="בדיקה", animation_mode="storybook")
-    assert req_default.animation_mode == "puppet_2d"
-    assert req_storybook.animation_mode == "storybook"
+    req_puppet = GenerateRequest(topic="בדיקה", animation_mode="puppet_2d")
+    assert req_default.animation_mode == "storybook"
+    assert req_puppet.animation_mode == "puppet_2d"

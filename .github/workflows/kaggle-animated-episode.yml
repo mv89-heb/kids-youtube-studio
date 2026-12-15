@@ -7,15 +7,16 @@ on:
         description: "נושא הפרק בעברית (השאר ריק לבחירה אוטומטית)"
         required: false
         default: "חבר קטן וסקרן מגלה איך אור הירח והכוכבים עוזרים לו להרגיש בטוח בלילה."
-      duration_minutes:
-        description: "אורך הפרק בדקות (3-5)"
+      scene_count:
+        description: "מספר סצנות (3 = ניסיון מהיר ~5 דק׳, 6 = קצר, 18 = פרק 3 דק׳)"
         required: true
         default: "3"
         type: choice
         options:
           - "3"
-          - "4"
-          - "5"
+          - "6"
+          - "18"
+          - "24"
       voice:
         description: "קול קריינות (Gemini 3.8 TTS)"
         required: true
@@ -68,13 +69,16 @@ jobs:
           YOUTUBE_UPLOAD_REFRESH_TOKEN: ${{ secrets.YOUTUBE_UPLOAD_REFRESH_TOKEN }}
           AUTO_PUBLISH_ENABLED: "false"
         run: |
+          mkdir -p ~/.kaggle
+          python -c "import json, os, pathlib; pathlib.Path('~/.kaggle/kaggle.json').expanduser().write_text(json.dumps({'username': os.environ['KAGGLE_USERNAME'], 'key': os.environ['KAGGLE_KEY']}))"
+          chmod 600 ~/.kaggle/kaggle.json
           UPLOAD_FLAG=""
           if [ "${{ inputs.auto_upload }}" = "true" ]; then
             UPLOAD_FLAG="--auto-upload"
           fi
           python scripts/run_kaggle_episode.py \
             --topic "${{ inputs.topic }}" \
-            --duration-minutes "${{ inputs.duration_minutes }}" \
+            --scene-count "${{ inputs.scene_count }}" \
             --voice "${{ inputs.voice }}" \
             --privacy-status private \
             --output-dir output \

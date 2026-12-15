@@ -79,11 +79,13 @@ def main() -> None:
     if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_tiling"):
         pipe.vae.enable_tiling()
 
-    # 768x448 (16:9 divisible by 32) @ 24fps, 97 frames (~4.0s) — fast & safe on 16GB T4
+    # 768x448 (16:9 divisible by 32) @ 24fps, 81 frames (~3.4s, 80%8==0) — fast & safe on 16GB T4
     width = int(os.getenv("KAGGLE_I2V_WIDTH", "768"))
     height = int(os.getenv("KAGGLE_I2V_HEIGHT", "448"))
-    num_frames = int(os.getenv("KAGGLE_I2V_FRAMES", "97"))
-    num_steps = int(os.getenv("KAGGLE_I2V_STEPS", "30"))
+    num_frames = int(os.getenv("KAGGLE_I2V_FRAMES", "81"))
+    num_steps = int(os.getenv("KAGGLE_I2V_STEPS", "28"))
+    if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_slicing"):
+        pipe.vae.enable_slicing()
     negative_prompt = (
         "worst quality, blurry, jittery, distorted face, extra limbs, morphing, "
         "text, watermark, logo, scary, dark horror, abrupt cut"

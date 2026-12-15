@@ -62,8 +62,8 @@ def _ensure_kaggle_dataset(username: str, slug: str, dataset_dir: Path) -> str:
     }
     (dataset_dir / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    # Try creating first; if it already exists, push a new version
-    create_res = _run_kaggle(["datasets", "create", "-p", str(dataset_dir), "-u"], check=False)
+    # Create as PRIVATE dataset (no -u flag); if it already exists, push a new version
+    create_res = _run_kaggle(["datasets", "create", "-p", str(dataset_dir), "--dir-mode", "zip"], check=False)
     if create_res.returncode != 0:
         _run_kaggle(
             [
@@ -136,6 +136,7 @@ def main() -> int:
     parser.add_argument("--topic", default="", help="Hebrew episode topic (auto-suggested if empty)")
     parser.add_argument("--target-age", default="4-6")
     parser.add_argument("--duration-minutes", type=int, default=3, choices=[3, 4, 5])
+    parser.add_argument("--scene-count", type=int, default=0, help="Exact scene count override (e.g. 3 for a fast test)")
     parser.add_argument("--voice", default="Sulafat")
     parser.add_argument("--privacy-status", default="private", choices=["private", "unlisted", "public"])
     parser.add_argument("--auto-upload", action="store_true")
@@ -181,7 +182,11 @@ def main() -> int:
                 shutil.copy2(work_dir / entry["audio_file"], kit_saved_dir / entry["audio_file"])
             return {}
 
-        logger.info("Step 1/4: Generating storyboard, locked 16:9 keyframes, and Hebrew Gemini TTS...")
+        scene_override = args.scene_count if args.scene_count and args.scene_count > 0 else None
+        logger.info(
+            "Step 1/4: Generating storyboard, locked 16:9 keyframes, and Hebrew Gemini TTS (scenes=%s)...",
+            scene_override or f"{args.duration_minutes * 6} default",
+        )
         run_animation_kit_pipeline(
             job_id=f"{job_id}a",
             topic=topic,
@@ -189,6 +194,7 @@ def main() -> int:
             duration_minutes=args.duration_minutes,
             voice=args.voice,
             series_character_lock=True,
+            scene_count_override=scene_override,
             on_kit_ready_before_cleanup=preserve_kit,
         )
 
