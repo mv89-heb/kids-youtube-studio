@@ -131,6 +131,19 @@ def _push_and_wait_kaggle_kernel(
             logger.info("Kaggle GPU kernel completed!")
             break
         if "error" in combined or "cancel" in combined:
+            err_dir = staging_root_err = staging_dir / "kaggle_error_logs"
+            err_dir.mkdir(parents=True, exist_ok=True)
+            _run_kaggle(["kernels", "output", kernel_ref, "-p", str(err_dir)], check=False)
+            log_snippets: list[str] = []
+            for log_file in sorted(err_dir.rglob("*.log")):
+                try:
+                    content = log_file.read_text(encoding="utf-8", errors="replace")
+                    log_snippets.append(f"=== {log_file.name} ===\n{content[-3000:]}")
+                except OSError:
+                    pass
+            details = "\n".join(log_snippets)
+            if details:
+                logger.error("Kaggle kernel log tail:\n%s", details)
             raise RuntimeError(f"Kaggle GPU kernel failed: {combined.strip()}")
         if "cannot access kernel" in combined or "denied" in combined:
             consecutive_access_errors += 1

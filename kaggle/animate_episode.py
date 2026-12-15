@@ -29,11 +29,10 @@ def _install_deps() -> None:
             "pip",
             "install",
             "-q",
-            "--upgrade",
             "diffusers>=0.32.2",
-            "transformers",
             "accelerate",
             "sentencepiece",
+            "protobuf",
             "imageio",
             "imageio-ffmpeg",
             "Pillow",
@@ -70,22 +69,25 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     model_id = os.getenv("KAGGLE_I2V_MODEL", "Lightricks/LTX-Video-0.9.5")
-    print(f"[Kaggle I2V] Loading {model_id} on CUDA={torch.cuda.is_available()}...")
+    has_cuda = torch.cuda.is_available()
+    cap = torch.cuda.get_device_capability() if has_cuda else (0, 0)
+    print(f"[Kaggle I2V] Loading {model_id} on CUDA={has_cuda} cap={cap}...", flush=True)
 
-    dtype = torch.bfloat16 if (torch.cuda.is_available() and torch.cuda.is_bf16_supported()) else torch.float16
+    # T4 (sm_75) lacks native bf16; use fp16 on sm_<80 and bf16 on Ampere+
+    dtype = torch.bfloat16 if (has_cuda and cap[0] >= 8) else torch.float16
     pipe = LTXImageToVideoPipeline.from_pretrained(model_id, torch_dtype=dtype)
-    # Sequential/model CPU offload ensures smooth execution inside 16GB T4/P100 VRAM
-    pipe.enable_model_cpu_offload()
+    # Sequential CPU offload keeps peak VRAM under ~6GB so T5-XXL + LTX never OOM on 16GB T4
+    pipe.enable_sequential_cpu_offload()
     if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_tiling"):
         pipe.vae.enable_tiling()
-
-    # 768x448 (16:9 divisible by 32) @ 24fps, 81 frames (~3.4s, 80%8==0) — fast & safe on 16GB T4
-    width = int(os.getenv("KAGGLE_I2V_WIDTH", "768"))
-    height = int(os.getenv("KAGGLE_I2V_HEIGHT", "448"))
-    num_frames = int(os.getenv("KAGGLE_I2V_FRAMES", "81"))
-    num_steps = int(os.getenv("KAGGLE_I2V_STEPS", "28"))
     if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_slicing"):
         pipe.vae.enable_slicing()
+
+    # 640x384 (divisible by 32) @ 24fps, 65 frames (~2.7s, 64%8==0) — fast & rock-solid on 16GB T4
+    width = int(os.getenv("KAGGLE_I2V_WIDTH", "640"))
+    height = int(os.getenv("KAGGLE_I2V_HEIGHT", "384"))
+    num_frames = int(os.getenv("KAGGLE_I2V_FRAMES", "65"))
+    num_steps = int(os.getenv("KAGGLE_I2V_STEPS", "25"))
     negative_prompt = (
         "worst quality, blurry, jittery, distorted face, extra limbs, morphing, "
         "text, watermark, logo, scary, dark horror, abrupt cut"
