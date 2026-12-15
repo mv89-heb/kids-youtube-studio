@@ -55,24 +55,24 @@ def _run_kaggle(args: list[str], *, check: bool = True) -> subprocess.CompletedP
 
 
 def _ensure_kaggle_dataset(username: str, slug: str, dataset_dir: Path) -> str:
+    dataset_ref = f"{username}/{slug}"
     meta = {
         "title": "Kids YouTube Studio Active Episode",
-        "id": f"{username}/{slug}",
+        "id": dataset_ref,
         "licenses": [{"name": "unknown"}],
     }
     (dataset_dir / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    # Create as PRIVATE dataset (no -u flag); if it already exists, push a new version
-    create_res = _run_kaggle(["datasets", "create", "-p", str(dataset_dir), "--dir-mode", "zip"], check=False)
-    if create_res.returncode != 0:
-        create_error = f"{create_res.stdout}\n{create_res.stderr}".strip()
-        if "already exists" not in create_error.lower():
-            raise RuntimeError(
-                "Kaggle dataset creation failed; refusing to mask the error by "
-                f"attempting a version upload. Details: {create_error or 'no CLI output'}"
-            )
-        logger.info("Kaggle dataset already exists; uploading a new private version.")
-        _run_kaggle(
+    # Check if the private dataset already exists before calling create (Kaggle CLI often exits 0 on 'already in use')
+    status_check = _run_kaggle(["datasets", "status", dataset_ref], check=False)
+    status_text = f"{status_check.stdout}\n{status_check.stderr}".lower()
+    dataset_exists = status_check.returncode == 0 and any(
+        state in status_text for state in ("ready", "pending")
+    ) and "404" not in status_text and "error" not in status_text
+
+    if dataset_exists:
+        logger.info("Kaggle dataset %s already exists; uploading a new private version.", dataset_ref)
+        ver_res = _run_kaggle(
             [
                 "datasets",
                 "version",
@@ -84,9 +84,43 @@ def _ensure_kaggle_dataset(username: str, slug: str, dataset_dir: Path) -> str:
                 "zip",
             ]
         )
-    # Give Kaggle a few seconds to index the dataset version
-    time.sleep(15)
-    return f"{username}/{slug}"
+        ver_text = f"{ver_res.stdout}\n{ver_res.stderr}".strip()
+        if "version error" in ver_text.lower():
+            raise RuntimeError(f"Kaggle dataset version upload failed: {ver_text}")
+    else:
+        create_res = _run_kaggle(["datasets", "create", "-p", str(dataset_dir), "--dir-mode", "zip"], check=False)
+        create_text = f"{create_res.stdout}\n{create_res.stderr}".strip()
+        already_exists = any(phrase in create_text.lower() for phrase in ("already exists", "already in use"))
+        if create_res.returncode != 0 or "creation error" in create_text.lower() or already_exists:
+            if not already_exists:
+                raise RuntimeError(
+                    "Kaggle dataset creation failed; refusing to mask the error by "
+                    f"attempting a version upload. Details: {create_text or 'no CLI output'}"
+                )
+            logger.info("Kaggle dataset already exists; uploading a new private version.")
+            ver_res = _run_kaggle(
+                [
+                    "datasets",
+                    "version",
+                    "-p",
+                    str(dataset_dir),
+                    "-m",
+                    f"Episode batch {int(time.time())}",
+                    "--dir-mode",
+                    "zip",
+                ]
+            )
+            ver_text = f"{ver_res.stdout}\n{ver_res.stderr}".strip()
+            if "version error" in ver_text.lower():
+                raise RuntimeError(f"Kaggle dataset version upload failed: {ver_text}")
+
+    # Wait until Kaggle finishes indexing the new dataset version (up to 60s)
+    for _ in range(12):
+        time.sleep(5)
+        ready_check = _run_kaggle(["datasets", "status", dataset_ref], check=False)
+        if "ready" in f"{ready_check.stdout}\n{ready_check.stderr}".lower():
+            break
+    return dataset_ref
 
 
 def _push_and_wait_kaggle_kernel(
