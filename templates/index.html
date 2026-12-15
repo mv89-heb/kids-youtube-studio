@@ -3,66 +3,94 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kids YouTube Studio — סדרת {{ series_name }}</title>
+  <title>Kids YouTube Studio — {{ series_name }}</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --surface: #131a26;
-      --surface-2: #1a2333;
-      --surface-hover: #212d42;
-      --border: #263247;
-      --text: #eef2f9;
-      --muted: #93a4bd;
+      --bg: #080c14;
+      --surface: #111827;
+      --surface-2: #172033;
+      --surface-hover: #1e2a42;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
       --accent: #6366f1;
-      --accent-hover: #7c7ff6;
-      --accent-glow: rgba(99, 102, 241, 0.25);
+      --accent-2: #8b5cf6;
+      --accent-hover: #818cf8;
+      --accent-glow: rgba(99, 102, 241, 0.28);
       --ok: #22c55e;
       --warn: #f59e0b;
       --err: #ef4444;
-      --radius: 14px;
+      --radius: 16px;
+      --radius-sm: 11px;
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: "Segoe UI", "Heebo", "Noto Sans Hebrew", Arial, sans-serif;
-      background: radial-gradient(circle at top left, #151e30 0%, var(--bg) 55%);
+      font-family: "Segoe UI", "Heebo", "Noto Sans Hebrew", system-ui, -apple-system, Arial, sans-serif;
+      background:
+        radial-gradient(ellipse 80% 50% at 80% -10%, rgba(99, 102, 241, 0.18), transparent 60%),
+        radial-gradient(ellipse 60% 45% at 10% 10%, rgba(14, 165, 233, 0.10), transparent 55%),
+        var(--bg);
       color: var(--text);
       line-height: 1.55;
-      padding: 28px 18px 56px;
+      padding: 20px 18px 64px;
     }
 
     .container {
-      max-width: 1000px;
+      max-width: 1120px;
       margin: 0 auto;
     }
 
-    header {
+    /* Top Studio Header */
+    .topbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      margin-bottom: 24px;
-      padding-bottom: 18px;
-      border-bottom: 1px solid var(--border);
+      padding: 16px 20px;
+      background: rgba(17, 24, 39, 0.82);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 18px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #6366f1 0%, #38bdf8 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35);
+      flex-shrink: 0;
     }
 
     .brand h1 {
       margin: 0;
-      font-size: 1.65rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
+      font-size: 1.32rem;
+      font-weight: 800;
+      letter-spacing: -0.015em;
     }
 
     .brand p {
-      margin: 4px 0 0;
+      margin: 2px 0 0;
       color: var(--muted);
-      font-size: 0.94rem;
+      font-size: 0.84rem;
     }
 
     .status-pills {
@@ -78,10 +106,11 @@
       gap: 6px;
       padding: 5px 11px;
       border-radius: 999px;
-      background: var(--surface);
+      background: var(--surface-2);
       border: 1px solid var(--border);
-      font-size: 0.8rem;
-      color: var(--muted);
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      white-space: nowrap;
     }
 
     .dot {
@@ -89,23 +118,86 @@
       height: 8px;
       border-radius: 50%;
       background: var(--muted);
+      flex-shrink: 0;
     }
-
-    .dot.ok { background: var(--ok); }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(34, 197, 94, 0.55); }
     .dot.warn { background: var(--warn); }
 
-    .grid {
-      display: grid;
-      grid-template-columns: 1.1fr 0.9fr;
-      gap: 20px;
-      align-items: start;
-      margin-bottom: 22px;
+    .clock {
+      font-variant-numeric: tabular-nums;
+      color: #e2e8f0;
+      font-weight: 600;
+      font-size: 0.82rem;
     }
 
-    @media (max-width: 820px) {
-      .grid {
-        grid-template-columns: 1fr;
-      }
+    /* Segmented Navigation Bar */
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 6px;
+      background: rgba(17, 24, 39, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 20px;
+    }
+
+    .nav-tab {
+      flex: 1 1 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 16px;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .nav-tab.active {
+      color: #ffffff;
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.92), rgba(79, 70, 229, 0.92));
+      border-color: rgba(165, 180, 252, 0.35);
+      box-shadow: 0 4px 16px rgba(99, 102, 241, 0.3);
+    }
+
+    .tab-badge {
+      font-size: 0.72rem;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeIn 0.18s ease; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Main Workspace Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 880px) {
+      .grid { grid-template-columns: 1fr; }
     }
 
     .card {
@@ -113,30 +205,46 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 22px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
     }
 
-    .card h2 {
-      margin: 0 0 16px;
-      font-size: 1.12rem;
-      font-weight: 600;
+    .card-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
     }
 
-    .field {
-      margin-bottom: 14px;
+    .card-header h2 {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
+
+    .section-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #a5b4fc;
+      margin: 16px 0 10px;
+    }
+
+    .field { margin-bottom: 14px; }
 
     label {
       display: block;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       font-weight: 600;
       margin-bottom: 6px;
-      color: #dbe4f3;
+      color: #e2e8f0;
     }
 
     input[type="text"],
@@ -145,10 +253,10 @@
       width: 100%;
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       color: var(--text);
       padding: 11px 13px;
-      font-size: 0.95rem;
+      font-size: 0.93rem;
       font-family: inherit;
       outline: none;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -167,192 +275,290 @@
       gap: 12px;
     }
 
-    @media (max-width: 520px) {
-      .row-2 {
-        grid-template-columns: 1fr;
-      }
+    @media (max-width: 540px) {
+      .row-2 { grid-template-columns: 1fr; }
     }
 
-    .toggle-row {
-      display: flex;
-      align-items: flex-start;
+    /* Visual Animation Mode Cards */
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
       gap: 10px;
-      padding: 11px 13px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 620px) {
+      .mode-grid { grid-template-columns: 1fr; }
+    }
+
+    .mode-card {
+      position: relative;
+      text-align: right;
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      margin-bottom: 12px;
+      border-radius: 12px;
+      padding: 12px 13px;
+      color: var(--text);
+      font-family: inherit;
       cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mode-card:hover {
+      background: var(--surface-hover);
+      border-color: rgba(129, 140, 248, 0.55);
+    }
+
+    .mode-card.selected {
+      background: rgba(99, 102, 241, 0.16);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-glow);
+    }
+
+    .mode-tag {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+      margin-bottom: 6px;
+    }
+
+    .mode-title {
+      display: block;
+      font-size: 0.9rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .mode-desc {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    /* Modern Toggle Switches */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 11px 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .toggle-row:hover {
+      background: var(--surface-hover);
     }
 
     .toggle-row.series-lock {
-      border-color: rgba(99, 102, 241, 0.45);
+      border-color: rgba(99, 102, 241, 0.4);
       background: rgba(99, 102, 241, 0.08);
     }
 
-    .toggle-row input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
+    .toggle-text { flex: 1; }
+    .toggle-title {
+      font-size: 0.88rem;
+      font-weight: 600;
+      display: block;
+      color: var(--text);
+    }
+    .toggle-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+      display: block;
       margin-top: 2px;
-      accent-color: var(--accent);
-      cursor: pointer;
+    }
+
+    .switch-wrap {
+      position: relative;
+      width: 42px;
+      height: 24px;
       flex-shrink: 0;
     }
 
-    .toggle-title {
-      font-size: 0.9rem;
-      font-weight: 600;
-      display: block;
+    .switch-wrap input[type="checkbox"] {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
     }
 
-    .toggle-sub {
-      font-size: 0.78rem;
-      color: var(--muted);
-      display: block;
-      margin-top: 2px;
+    .switch-slider {
+      position: absolute;
+      inset: 0;
+      background: #334155;
+      border-radius: 999px;
+      transition: background 0.18s ease;
     }
 
-    .hint {
-      font-size: 0.8rem;
-      color: var(--muted);
-      margin-top: 6px;
+    .switch-slider::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      right: 3px;
+      top: 3px;
+      background: #ffffff;
+      border-radius: 50%;
+      transition: transform 0.18s ease;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    .switch-wrap input:checked + .switch-slider {
+      background: var(--accent);
+    }
+
+    .switch-wrap input:checked + .switch-slider::before {
+      transform: translateX(-18px);
+    }
+
+    /* Buttons */
+    .btn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 14px;
     }
 
     button.primary {
       width: 100%;
       border: none;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       padding: 13px 18px;
-      font-size: 1rem;
+      font-size: 0.98rem;
       font-weight: 700;
       font-family: inherit;
       color: #ffffff;
-      background: linear-gradient(135deg, var(--accent) 0%, #4f46e5 100%);
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
       cursor: pointer;
+      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.32);
       transition: transform 0.1s ease, filter 0.15s ease, opacity 0.15s ease;
-      margin-top: 6px;
     }
 
-    button.primary:hover:not(:disabled) {
-      filter: brightness(1.08);
-    }
+    button.primary:hover:not(:disabled) { filter: brightness(1.09); }
+    button.primary:active:not(:disabled) { transform: translateY(1px); }
+    button.primary:disabled { opacity: 0.55; cursor: not-allowed; }
 
-    button.primary:active:not(:disabled) {
-      transform: translateY(1px);
-    }
-
-    button.primary:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-
-    button.secondary {
-      border: 1px solid rgba(99, 102, 241, 0.55);
-      border-radius: 9px;
-      padding: 8px 14px;
+    button.secondary, a.secondary {
+      border: 1px solid rgba(129, 140, 248, 0.42);
+      border-radius: 10px;
+      padding: 9px 14px;
       font-size: 0.85rem;
       font-weight: 600;
       font-family: inherit;
       color: #c7d2fe;
-      background: rgba(99, 102, 241, 0.14);
+      background: rgba(99, 102, 241, 0.12);
       cursor: pointer;
+      text-decoration: none;
       transition: background 0.15s ease, border-color 0.15s ease;
     }
 
-    button.secondary:hover:not(:disabled) {
-      background: rgba(99, 102, 241, 0.26);
+    button.secondary:hover:not(:disabled), a.secondary:hover {
+      background: rgba(99, 102, 241, 0.24);
       border-color: var(--accent-hover);
     }
+    button.secondary:disabled { opacity: 0.55; cursor: not-allowed; }
 
-    button.secondary:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
+    .hint {
+      font-size: 0.79rem;
+      color: var(--muted);
+      margin-top: 8px;
     }
 
     .inline-notice {
       margin-top: 12px;
       padding: 10px 13px;
       border-radius: 10px;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       display: none;
     }
-
     .inline-notice.show { display: block; }
-    .inline-notice.err {
-      background: rgba(239, 68, 68, 0.12);
-      border: 1px solid rgba(239, 68, 68, 0.4);
-      color: #fecaca;
-    }
-    .inline-notice.ok {
-      background: rgba(34, 197, 94, 0.12);
-      border: 1px solid rgba(34, 197, 94, 0.4);
-      color: #bbf7d0;
-    }
-    .inline-notice.info {
-      background: rgba(99, 102, 241, 0.12);
-      border: 1px solid rgba(99, 102, 241, 0.4);
-      color: #c7d2fe;
-    }
+    .inline-notice.err { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; }
+    .inline-notice.ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+    .inline-notice.info { background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.4); color: #c7d2fe; }
 
-    /* Progress Panel */
+    /* Live Production Monitor & 5-Step Stepper */
     .empty-state {
       color: var(--muted);
-      font-size: 0.92rem;
-      padding: 18px 0;
+      font-size: 0.9rem;
+      padding: 28px 14px;
       text-align: center;
+      background: var(--surface-2);
+      border: 1px dashed var(--border-strong);
+      border-radius: 12px;
     }
 
-    .progress-wrap {
-      display: none;
+    .progress-wrap { display: none; }
+    .progress-wrap.active { display: block; }
+
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin: 12px 0 16px;
     }
 
-    .progress-wrap.active {
-      display: block;
+    .step-item {
+      text-align: center;
+      padding: 7px 4px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-weight: 600;
+      transition: all 0.2s ease;
+    }
+
+    .step-item.active {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.18);
+      color: #e0e7ff;
+    }
+
+    .step-item.done {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: rgba(34, 197, 94, 0.12);
+      color: #86efac;
     }
 
     .meta-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       color: var(--muted);
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       gap: 8px;
-      flex-wrap: wrap;
     }
 
     .badge {
       padding: 3px 10px;
       border-radius: 999px;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-weight: 700;
+      border: 1px solid var(--border);
     }
-
-    .badge.queued,
-    .badge.running {
-      background: rgba(99, 102, 241, 0.18);
-      color: #c7d2fe;
-      border: 1px solid rgba(99, 102, 241, 0.4);
-    }
-
-    .badge.completed {
-      background: rgba(34, 197, 94, 0.16);
-      color: #86efac;
-      border: 1px solid rgba(34, 197, 94, 0.4);
-    }
-
-    .badge.failed {
-      background: rgba(239, 68, 68, 0.16);
-      color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.4);
-    }
+    .badge.queued { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; }
+    .badge.running { background: rgba(99, 102, 241, 0.2); color: #c7d2fe; border-color: rgba(99, 102, 241, 0.5); }
+    .badge.completed { background: rgba(34, 197, 94, 0.18); color: #86efac; border-color: rgba(34, 197, 94, 0.45); }
+    .badge.failed { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
 
     .bar-track {
       width: 100%;
-      height: 12px;
+      height: 10px;
+      border-radius: 999px;
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 999px;
       overflow: hidden;
       margin: 10px 0 8px;
     }
@@ -360,79 +566,100 @@
     .bar-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #4f46e5, #818cf8);
       border-radius: 999px;
+      background: linear-gradient(90deg, #6366f1, #38bdf8);
       transition: width 0.35s ease;
     }
-
-    .bar-fill.done {
-      background: linear-gradient(90deg, #16a34a, #4ade80);
-    }
-
-    .bar-fill.err {
-      background: linear-gradient(90deg, #dc2626, #f87171);
-    }
+    .bar-fill.done { background: linear-gradient(90deg, #22c55e, #4ade80); }
+    .bar-fill.err { background: linear-gradient(90deg, #ef4444, #f87171); }
 
     .progress-stats {
       display: flex;
       justify-content: space-between;
-      font-size: 0.88rem;
+      align-items: center;
+      font-size: 0.86rem;
       margin-bottom: 12px;
+      gap: 8px;
     }
 
     .log-box {
-      background: #0d131d;
+      background: #090d16;
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 11px 13px;
-      max-height: 240px;
+      padding: 10px 12px;
+      max-height: 210px;
       overflow-y: auto;
-      font-size: 0.8rem;
-      color: #b7c5dc;
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      direction: rtl;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
 
-    .log-line {
-      padding: 2px 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-    }
-
-    .log-line:last-child {
-      border-bottom: none;
-    }
+    .log-line { line-height: 1.45; }
 
     .result-box {
+      display: none;
       margin-top: 14px;
       padding: 14px;
-      border-radius: 10px;
-      background: rgba(34, 197, 94, 0.1);
+      border-radius: 12px;
+      background: rgba(34, 197, 94, 0.08);
       border: 1px solid rgba(34, 197, 94, 0.35);
-      display: none;
-      font-size: 0.9rem;
+      font-size: 0.87rem;
     }
-
     .result-box.show { display: block; }
 
-    .result-box a {
-      color: #86efac;
-      font-weight: 700;
-      text-decoration: underline;
-      word-break: break-all;
-    }
-
-    .clock {
-      font-variant-numeric: tabular-nums;
-      color: var(--muted);
-      font-size: 0.82rem;
-    }
-
-    /* Episode Picker */
-    .episodes-header-actions {
+    .download-actions {
       display: flex;
-      align-items: center;
-      gap: 10px;
       flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .dl-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: 9px;
+      font-size: 0.83rem;
+      font-weight: 700;
+      text-decoration: none;
+      color: #ffffff;
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      transition: filter 0.15s ease;
+    }
+    .dl-btn:hover { filter: brightness(1.08); }
+    .dl-btn.short { background: linear-gradient(135deg, #ec4899, #8b5cf6); }
+    .dl-btn.yt { background: linear-gradient(135deg, #ef4444, #dc2626); }
+
+    /* Episode Library & Category Filter Pills */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .filter-pill {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 13px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .filter-pill:hover { color: var(--text); border-color: var(--border-strong); }
+    .filter-pill.active {
+      background: rgba(99, 102, 241, 0.22);
+      border-color: var(--accent);
+      color: #e0e7ff;
     }
 
     .episodes-grid {
@@ -441,10 +668,8 @@
       gap: 12px;
     }
 
-    @media (max-width: 700px) {
-      .episodes-grid {
-        grid-template-columns: 1fr;
-      }
+    @media (max-width: 720px) {
+      .episodes-grid { grid-template-columns: 1fr; }
     }
 
     .episode-card {
@@ -452,17 +677,18 @@
       width: 100%;
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 13px 15px;
+      border-radius: 13px;
+      padding: 14px 16px;
       color: var(--text);
       font-family: inherit;
       cursor: pointer;
-      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+      transition: all 0.15s ease;
     }
 
     .episode-card:hover {
       background: var(--surface-hover);
-      border-color: rgba(99, 102, 241, 0.65);
+      border-color: rgba(129, 140, 248, 0.65);
+      transform: translateY(-1px);
     }
 
     .episode-card.selected {
@@ -479,274 +705,387 @@
       margin-bottom: 6px;
     }
 
-    .ep-num {
-      font-size: 0.76rem;
-      font-weight: 700;
-      color: #a5b4fc;
-    }
-
+    .ep-num { font-size: 0.75rem; font-weight: 700; color: #a5b4fc; }
     .ep-cat {
-      font-size: 0.74rem;
-      padding: 2px 8px;
+      font-size: 0.73rem;
+      padding: 2px 9px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid var(--border);
       color: #cbd5e1;
     }
+    .ep-title { font-size: 0.96rem; font-weight: 700; margin-bottom: 4px; }
+    .ep-meta { font-size: 0.78rem; color: var(--muted); }
 
-    .ep-title {
-      font-size: 0.95rem;
-      font-weight: 700;
-      margin-bottom: 4px;
+    .conn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
     }
-
-    .ep-meta {
-      font-size: 0.78rem;
-      color: var(--muted);
+    @media (max-width: 780px) {
+      .conn-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
   <div class="container">
-    <header>
-      <div class="brand">
-        <h1>Kids YouTube Studio — {{ series_name }}</h1>
-        <p>{{ series_tagline }} • הפקה אוטומטית ופרסום ליוטיוב</p>
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="brand-logo" aria-hidden="true">🎬</div>
+        <div class="brand">
+          <h1>{{ series_name }} — Studio</h1>
+          <p>{{ series_tagline }}</p>
+        </div>
       </div>
+
       <div class="status-pills">
         <span class="pill" title="מפתח Gemini API">
           <span class="dot {{ 'ok' if env.gemini_ready else 'warn' }}"></span>
-          Gemini {{ 'מפתח מוגדר' if env.gemini_ready else 'חסר מפתח' }}
+          Gemini {{ 'מוכן' if env.gemini_ready else 'חסר מפתח' }}
         </span>
         <span class="pill" title="הרשאות העלאה ליוטיוב">
           <span class="dot {{ 'ok' if env.youtube_ready else 'warn' }}"></span>
-          YouTube {{ 'פרטי OAuth מוגדרים' if env.youtube_ready else 'לא מוגדר' }}
+          YouTube {{ 'מוגדר' if env.youtube_ready else 'לא מוגדר' }}
         </span>
-        <button type="button" class="secondary" id="youtubeCheckBtn">בדוק חיבור YouTube</button>
-        <span class="pill" id="youtubeCheckResult" role="status" aria-live="polite">החיבור טרם אומת</span>
-        <span class="pill" title="מוזיקת רקע (תופעל רק לאחר אימות רישיון)">
+        <span class="pill" title="מוזיקת רקע חיצונית">
           <span class="dot {{ 'ok' if env.bg_music_ready else 'warn' }}"></span>
-          מוזיקת רקע {{ 'רישיון מוגדר' if env.bg_music_ready else 'מושבתת עד לאימות רישיון' }}
+          מוזיקה {{ 'מאומתת' if env.bg_music_ready else 'פסקול מובנה ($0)' }}
         </span>
         <span class="pill clock" id="liveClock">{{ server_time }}</span>
       </div>
     </header>
 
-    <div class="grid">
-      <section class="card" id="formCard">
-        <h2>יצירת פרק חדש</h2>
-        <form id="generateForm" novalidate>
-          <div class="field">
-            <label for="topic">נושא הפרק</label>
-            <input
-              type="text"
-              id="topic"
-              name="topic"
-              placeholder="בחר פרק מוכן למטה או כתוב נושא משלך..."
-              required
-              maxlength="260"
-            />
+    <nav class="nav-tabs" role="tablist" aria-label="ניווט בסטודיו">
+      <button type="button" class="nav-tab active" data-tab="studioTab" role="tab" aria-selected="true">
+        ✨ הפקת פרק
+      </button>
+      <button type="button" class="nav-tab" data-tab="episodesTab" role="tab" aria-selected="false">
+        📚 ספריית פרקים <span class="tab-badge" id="episodesCountBadge">{{ launch_episodes | length }}</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="kitsTab" role="tab" aria-selected="false">
+        🎞️ ערכת הנפשה (ZIP)
+      </button>
+      <button type="button" class="nav-tab" data-tab="automationTab" role="tab" aria-selected="false">
+        ⚙️ אוטומציה וחיבורים
+      </button>
+    </nav>
+
+    <!-- TAB 1: STUDIO WORKSPACE -->
+    <div class="tab-panel active" id="studioTab" role="tabpanel">
+      <div class="grid">
+        <section class="card" id="formCard">
+          <div class="card-header">
+            <h2>יצירת פרק חדש</h2>
+            <button type="button" class="secondary" id="openLibraryQuickBtn" style="padding:6px 11px;font-size:0.78rem;">בחר מספריית הפרקים</button>
           </div>
 
-          <div class="row-2">
+          <form id="generateForm" novalidate>
             <div class="field">
-              <label for="target_age">גיל יעד</label>
-              <select id="target_age" name="target_age">
-                <option value="3-5">גילאי 3–5 (פעוטות וגן)</option>
-                <option value="4-6" selected>גילאי 4–6 (גן חובה)</option>
-                <option value="5-8">גילאי 5–8 (ראשית קריאה)</option>
-                <option value="7-10">גילאי 7–10 (ילדים בוגרים)</option>
-              </select>
+              <label for="topic">נושא הפרק</label>
+              <input
+                type="text"
+                id="topic"
+                name="topic"
+                placeholder="בחר פרק מוכן מספריית הפרקים או כתוב רעיון משלך..."
+                required
+                maxlength="260"
+              />
             </div>
 
-            <div class="field">
-              <label for="duration_minutes">אורך משוער (דקות)</label>
-              <select id="duration_minutes" name="duration_minutes">
-                <option value="3">3 דקות (18 סצנות)</option>
-                <option value="4" selected>4 דקות (24 סצנות)</option>
-                <option value="5">5 דקות (30 סצנות)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="row-2">
-            <div class="field">
-              <label for="voice">קול קריינות בעברית (Gemini 3.8 TTS)</label>
-              <select id="voice" name="voice">
-                <option value="Sulafat" selected>סולפאט — Sulafat (חם ומספר סיפורים)</option>
-                <option value="Vindemiatrix">וינדמיאטריקס — Vindemiatrix (רך ומרגיע לפני שינה)</option>
-                <option value="Achird">אכירד — Achird (ידידותי ונעים)</option>
-                <option value="Leda">לדה — Leda (צעיר וקליל)</option>
-              </select>
+            <div class="section-label">סגנון הפקה ($0)</div>
+            <div class="mode-grid" id="modeCards">
+              <button type="button" class="mode-card selected" data-mode="cartoon_tv">
+                <span class="mode-tag">מומלץ</span>
+                <span class="mode-title">סדרה מצוירת 2D</span>
+                <span class="mode-desc">6 דמויות, דיאלוג חי, חיתוכי מצלמה, פתיח/סגיר ו-Short 9:16</span>
+              </button>
+              <button type="button" class="mode-card" data-mode="storybook">
+                <span class="mode-title">ספר איורים 3D</span>
+                <span class="mode-desc">איורי 16:9 עם תנועת מצלמה רגועה ומעברים רכים</span>
+              </button>
+              <button type="button" class="mode-card" data-mode="puppet_2d">
+                <span class="mode-title">דמות בודדת</span>
+                <span class="mode-desc">החבר הקטן בקריינות יחידה עם ליפ-סינק</span>
+              </button>
             </div>
 
-            <div class="field">
-              <label for="privacy_status">סטטוס פרסום ביוטיוב</label>
-              <select id="privacy_status" name="privacy_status">
-                <option value="private" selected>פרטי (private)</option>
-                <option value="unlisted">לא רשום (unlisted)</option>
-                <option value="public">ציבורי (public)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="field">
-            <label for="animation_mode">סגנון הפקה אוטומטי ($0)</label>
-            <select id="animation_mode" name="animation_mode">
-              <option value="cartoon_tv" selected>סדרה מצוירת 2D חיה (דיאלוג מרובה דמויות + ריג מפרקי + חיתוכי מצלמה + SFX, $0 — מומלץ)</option>
-              <option value="storybook">ספר איורים חי 3D (תנועת מצלמה מגוונת + מעברים רכים, $0)</option>
-              <option value="puppet_2d">דמות בודדת מונפשת בשכבות + ליפ-סינק + כתוביות ($0)</option>
+            <!-- Hidden synced select for API/form compatibility -->
+            <select id="animation_mode" name="animation_mode" style="display:none">
+              <option value="cartoon_tv" selected>cartoon_tv</option>
+              <option value="storybook">storybook</option>
+              <option value="puppet_2d">puppet_2d</option>
             </select>
+
+            <div class="row-2">
+              <div class="field">
+                <label for="target_age">גיל יעד</label>
+                <select id="target_age" name="target_age">
+                  <option value="3-5">גילאי 3–5 (פעוטות וגן)</option>
+                  <option value="4-6" selected>גילאי 4–6 (גן חובה)</option>
+                  <option value="5-8">גילאי 5–8 (ראשית קריאה)</option>
+                  <option value="7-10">גילאי 7–10 (ילדים בוגרים)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="duration_minutes">אורך משוער</label>
+                <select id="duration_minutes" name="duration_minutes">
+                  <option value="3">3 דקות (18 סצנות)</option>
+                  <option value="4" selected>4 דקות (24 סצנות)</option>
+                  <option value="5">5 דקות (30 סצנות)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row-2">
+              <div class="field">
+                <label for="voice">קול קריינות ראשי (Gemini 3.8 TTS)</label>
+                <select id="voice" name="voice">
+                  <option value="Sulafat" selected>סולפאט — Sulafat (חם ומספר)</option>
+                  <option value="Vindemiatrix">וינדמיאטריקס — Vindemiatrix (מרגיע)</option>
+                  <option value="Achird">אכירד — Achird (ידידותי)</option>
+                  <option value="Leda">לדה — Leda (צעיר וקליל)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="privacy_status">סטטוס ביוטיוב</label>
+                <select id="privacy_status" name="privacy_status">
+                  <option value="private" selected>פרטי (private)</option>
+                  <option value="unlisted">לא רשום (unlisted)</option>
+                  <option value="public">ציבורי (public)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="section-label">אפשרויות פרק</div>
+
+            <label class="toggle-row series-lock" for="series_character_lock">
+              <span class="toggle-text">
+                <span class="toggle-title">נעילת הדמויות המקוריות של {{ series_name }}</span>
+                <span class="toggle-sub">שומר על קאסט מקורי ואחיד בכל פרקי הערוץ.</span>
+              </span>
+              <span class="switch-wrap">
+                <input type="checkbox" id="series_character_lock" name="series_character_lock" checked />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row" for="show_subtitles">
+              <span class="toggle-text">
+                <span class="toggle-title">הצג כתוביות בעברית על הסרטון</span>
+                <span class="toggle-sub">כבוי = מראה טלוויזיוני נקי (מומלץ ל-3–5). דלוק = כתוביות צבעוניות לפי דובר.</span>
+              </span>
+              <span class="switch-wrap">
+                <input type="checkbox" id="show_subtitles" name="show_subtitles" />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row" for="auto_upload">
+              <span class="toggle-text">
+                <span class="toggle-title">העלאה אוטומטית ליוטיוב (Made for Kids)</span>
+                <span class="toggle-sub">קטגוריה 27, כולל Thumbnail אוטומטי ממותג ואימות זכויות.</span>
+              </span>
+              <span class="switch-wrap">
+                <input type="checkbox" id="auto_upload" name="auto_upload" />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+
+            <div class="btn-stack">
+              <button type="submit" class="primary" id="submitBtn">התחל הפקת פרק מצויר</button>
+              <button type="button" class="secondary" id="generateKitBtn">
+                צור ערכת הנפשה להורדה (ZIP)
+              </button>
+            </div>
+            <div class="hint">
+              כל קבצי העבודה נשמרים זמנית תחת <code>/tmp/{job_id}</code> ונמחקים אוטומטית בסיום.
+            </div>
+            <div class="inline-notice" id="formNotice"></div>
+          </form>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>מוניטור הפקה חי</h2>
+            <span class="clock" id="pollIndicator">רענון כל 3 שנ׳</span>
           </div>
 
-          <label class="toggle-row series-lock" for="series_character_lock">
-            <input type="checkbox" id="series_character_lock" name="series_character_lock" checked />
-            <span>
-              <span class="toggle-title">נעילת הדמות המקורית: {{ series_name }}</span>
-              <span class="toggle-sub">שומר על דמות מקורית אחידה, בעלת עיצוב ייחודי שאינו מחקה דמויות או מותגים קיימים.</span>
-            </span>
-          </label>
-
-          <label class="toggle-row" for="show_subtitles">
-            <input type="checkbox" id="show_subtitles" name="show_subtitles" />
-            <span>
-              <span class="toggle-title">הצג כתוביות בעברית על הסרטון</span>
-              <span class="toggle-sub">כבוי = מראה סדרת טלוויזיה נקי (מומלץ לגילאי 3–5). דלוק = כתוביות צבעוניות לפי דובר (לגילאי 5–8).</span>
-            </span>
-          </label>
-
-          <label class="toggle-row" for="auto_upload">
-            <input type="checkbox" id="auto_upload" name="auto_upload" checked />
-            <span>
-              <span class="toggle-title">העלאה אוטומטית ליוטיוב בסיום הרינדור (Made for Kids)</span>
-              <span class="toggle-sub">קטגוריה 27 (חינוך), מוגדר לילדים וכולל Thumbnail אוטומטי.</span>
-            </span>
-          </label>
-
-          <button type="submit" class="primary" id="submitBtn">התחל הפקת פרק מצויר</button>
-          <button type="button" class="secondary" id="generateKitBtn" style="width:100%;margin-top:8px;padding:11px 14px;">
-            צור ערכת הנפשה להורדה (תמונות + קריינות + פרומפטים ב-ZIP)
-          </button>
-          <div class="hint">
-            כל קבצי העבודה נשמרים זמנית תחת <code>/tmp/{job_id}</code> ונמחקים אוטומטית בסיום.
+          <div class="empty-state" id="emptyState">
+            <strong>הסטודיו מוכן להפקה.</strong><br />
+            בחר פרק מוכן מ<strong>ספריית הפרקים</strong> או כתוב נושא ולחץ על <strong>התחל הפקת פרק מצויר</strong>.
           </div>
 
-          <div class="inline-notice" id="formNotice"></div>
-        </form>
-      </section>
+          <div class="progress-wrap" id="progressWrap">
+            <div class="meta-row">
+              <span>מזהה ריצה: <strong id="jobIdLabel">—</strong></span>
+              <span class="badge queued" id="statusBadge">ממתין</span>
+            </div>
 
+            <div class="meta-row">
+              <span>התחלה: <span id="startedAt">—</span></span>
+              <span>עדכון אחרון: <span id="updatedAt">—</span></span>
+            </div>
+
+            <div class="stepper" id="pipelineStepper">
+              <div class="step-item" data-step="1">1. תסריט</div>
+              <div class="step-item" data-step="2">2. רקעים</div>
+              <div class="step-item" data-step="3">3. קולות</div>
+              <div class="step-item" data-step="4">4. אנימציה</div>
+              <div class="step-item" data-step="5">5. סיום</div>
+            </div>
+
+            <div class="bar-track">
+              <div class="bar-fill" id="progressBar"></div>
+            </div>
+
+            <div class="progress-stats">
+              <span id="statusMessage">מאתחל...</span>
+              <strong id="progressPct">0%</strong>
+            </div>
+
+            <div class="log-box" id="logBox"></div>
+            <div class="result-box" id="resultBox"></div>
+            <div class="inline-notice err" id="jobErrorBox"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- TAB 2: EPISODE LIBRARY -->
+    <div class="tab-panel" id="episodesTab" role="tabpanel">
       <section class="card">
-        <h2>
-          <span>סטטוס הפקה חי</span>
-          <span class="clock" id="pollIndicator">רענון כל 3 שנ׳</span>
-        </h2>
+        <div class="card-header">
+          <h2>ספריית פרקים — {{ series_name }}</h2>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="clock" id="suggestStatus">לחיצה על פרק טוענת אותו ישירות לסטודיו</span>
+            <button type="button" class="secondary" id="suggestBtn">✨ הצע 5 פרקים חדשים</button>
+          </div>
+        </div>
+        <div class="filter-bar" id="categoryFilterBar"></div>
+        <div class="episodes-grid" id="episodesGrid"></div>
+      </section>
+    </div>
 
-        <div class="empty-state" id="emptyState">
-          טרם הופעלה משימה. בחר פרק מוכן של <strong>{{ series_name }}</strong> למטה או כתוב נושא ולחץ על <strong>התחל הפקת סרטון</strong>.
+    <!-- TAB 3: ANIMATION KIT ASSEMBLER -->
+    <div class="tab-panel" id="kitsTab" role="tabpanel">
+      <section class="card" id="animationKitCard">
+        <div class="card-header">
+          <h2>הרכבת סרטון מונפש מקליפים (ערכת ZIP / Kaggle)</h2>
+          <button type="button" class="secondary" id="refreshKitsBtn">רענן ערכות</button>
+        </div>
+        <p class="hint" style="margin-top:0">
+          1) צור <strong>ערכת הנפשה (ZIP)</strong> בטאב הפקת פרק ← 2) הנפש את התמונות (Kaggle GPU או כלי חיצוני) ושמור כ-<code>scene_001.mp4</code>, <code>scene_002.mp4</code>... ← 3) העלה כאן והסטודיו יסנכרן לקריינות בעברית ויחבר לסרטון שלם.
+        </p>
+
+        <div id="noKitsNotice" class="empty-state" style="margin-top:14px">
+          עדיין אין ערכת הנפשה זמינה. לחץ על <strong>צור ערכת הנפשה להורדה (ZIP)</strong> בטאב הפקת פרק.
         </div>
 
-        <div class="progress-wrap" id="progressWrap">
-          <div class="meta-row">
-            <span>מזהה ריצה: <strong id="jobIdLabel">—</strong></span>
-            <span class="badge queued" id="statusBadge">ממתין</span>
+        <div id="kitAssemblerBody" style="display:none;margin-top:14px">
+          <div class="row-2" style="margin-bottom:12px">
+            <div class="field" style="margin-bottom:0">
+              <label for="kitSelect">ערכת הנפשה פעילה</label>
+              <select id="kitSelect"></select>
+            </div>
+            <div class="field" style="margin-bottom:0;display:flex;align-items:flex-end;">
+              <a id="kitDownloadLink" class="secondary" href="#" download style="text-align:center;width:100%;padding:11px 14px;">
+                הורד ZIP ערכת הנפשה
+              </a>
+            </div>
           </div>
 
-          <div class="meta-row">
-            <span>התחלה: <span id="startedAt">—</span></span>
-            <span>עדכון אחרון: <span id="updatedAt">—</span></span>
+          <details style="margin-bottom:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:11px;padding:11px 14px;">
+            <summary style="cursor:pointer;font-weight:600;font-size:0.88rem;">הצג פרומפטים להנפשה לפי סצנה (להעתקה מהירה)</summary>
+            <div id="kitPromptsList" style="margin-top:10px;max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+          </details>
+
+          <div class="field">
+            <label for="animatedClipsInput">העלאת קליפי וידאו מונפשים (<code>scene_001.mp4</code>...)</label>
+            <input type="file" id="animatedClipsInput" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" style="width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px;color:var(--text);" />
+            <div id="clipsSelectedSummary" class="hint">לא נבחרו קליפים עדיין.</div>
           </div>
 
-          <div class="bar-track">
-            <div class="bar-fill" id="progressBar"></div>
-          </div>
+          <label class="toggle-row" for="assembleAutoUpload">
+            <span class="toggle-text">
+              <span class="toggle-title">העלה אוטומטית ליוטיוב בסיום ההרכבה (פרטי)</span>
+              <span class="toggle-sub">דורש אישור זכויות ב-content_rights_manifest.json.</span>
+            </span>
+            <span class="switch-wrap">
+              <input type="checkbox" id="assembleAutoUpload" />
+              <span class="switch-slider"></span>
+            </span>
+          </label>
 
-          <div class="progress-stats">
-            <span id="statusMessage">מאתחל...</span>
-            <strong id="progressPct">0%</strong>
-          </div>
-
-          <div class="log-box" id="logBox"></div>
-
-          <div class="result-box" id="resultBox"></div>
-          <div class="inline-notice err" id="jobErrorBox"></div>
+          <button type="button" class="primary" id="assembleKitBtn">הרכב סרטון מונפש סופי</button>
+          <div class="inline-notice" id="kitNotice"></div>
         </div>
       </section>
     </div>
 
-
-    <section class="card" id="animationKitCard" style="margin-bottom:22px">
-      <h2>
-        <span>הרכבת סרטון מונפש מקליפים (מסלול הנפשה חינמי)</span>
-        <button type="button" class="secondary" id="refreshKitsBtn">רענן ערכות</button>
-      </h2>
-      <p class="hint" style="margin-top:0">
-        1) צור <strong>ערכת הנפשה (ZIP)</strong> למעלה ← 2) הנפש את התמונות (כולן או רק סצנות מפתח) לקליפים של 5 שנ׳ בכל כלי חינמי (Kling / Hailuo / Meta AI / Pika / Wan) ושמור בשמות <code>scene_001.mp4</code>, <code>scene_002.mp4</code>... ← 3) העלה כאן והסטודיו יסנכרן לקריינות בעברית ויחבר לסרטון מונפש שלם (סצנות ללא קליפ יקבלו אוטומטית תנועת מצלמה חיה ומעברים רכים).
-      </p>
-
-      <div id="noKitsNotice" class="hint" style="margin-top:10px">עדיין אין ערכת הנפשה זמינה. לחץ למעלה על <strong>צור ערכת הנפשה להורדה</strong>.</div>
-
-      <div id="kitAssemblerBody" style="display:none;margin-top:14px">
-        <div class="row-2" style="margin-bottom:12px">
-          <div class="field" style="margin-bottom:0">
-            <label for="kitSelect">ערכת הנפשה פעילה</label>
-            <select id="kitSelect"></select>
+    <!-- TAB 4: AUTOMATION & INTEGRATIONS -->
+    <div class="tab-panel" id="automationTab" role="tabpanel">
+      <div class="conn-grid">
+        <section class="card" id="automationCard">
+          <div class="card-header">
+            <h2>אוטומציה יומית (Neon Postgres)</h2>
+            <button type="button" class="secondary" id="refreshAutomationBtn">רענן סטטוס</button>
           </div>
-          <div class="field" style="margin-bottom:0;display:flex;align-items:flex-end;">
-            <a id="kitDownloadLink" class="secondary" href="#" download style="display:inline-block;text-align:center;width:100%;text-decoration:none;padding:11px 14px;">
-              הורד ZIP ערכת הנפשה (תמונות + אודיו + פרומפטים)
-            </a>
+          <div id="automationStatus" class="hint" style="margin-top:0;font-size:0.9rem;">בודק חיבור לאוטומציה...</div>
+          <div id="automationRuns" class="log-box" style="margin-top:12px;min-height:90px;"></div>
+          <p class="hint">המערכת מפיקה פרק חדש מדי יום בשעה 08:00 UTC (10:00 חורף / 11:00 קיץ). ברירת המחדל היא העלאה פרטית בלבד.</p>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>חיבור YouTube OAuth וזכויות</h2>
+            <button type="button" class="secondary" id="youtubeCheckBtn">בדוק חיבור YouTube</button>
           </div>
-        </div>
-
-        <details style="margin-bottom:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 13px;">
-          <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;">הצג פרומפטים להנפשה לפי סצנה (להעתקה מהירה)</summary>
-          <div id="kitPromptsList" style="margin-top:10px;max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
-        </details>
-
-        <div class="field">
-          <label for="animatedClipsInput">העלאת קליפי וידאו מונפשים (<code>scene_001.mp4</code>, <code>scene_002.mp4</code>... — אפשר להעלות גם רק חלק מהסצנות)</label>
-          <input type="file" id="animatedClipsInput" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" style="width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px;color:var(--text);" />
-          <div id="clipsSelectedSummary" class="hint">לא נבחרו קליפים עדיין (אם תלחץ הרכבה ללא קליפים, תופק גרסת ספר חי עם מעברים רכים).</div>
-        </div>
-
-        <label class="toggle-row" for="assembleAutoUpload">
-          <input type="checkbox" id="assembleAutoUpload" />
-          <span>
-            <span class="toggle-title">העלה אוטומטית ליוטיוב בסיום ההרכבה (פרטי)</span>
-            <span class="toggle-sub">דורש אישור זכויות ב-content_rights_manifest.json. מומלץ להשאיר כבוי לבדיקה ראשונה.</span>
-          </span>
-        </label>
-
-        <button type="button" class="primary" id="assembleKitBtn">הרכב סרטון מונפש סופי</button>
-        <div class="inline-notice" id="kitNotice"></div>
+          <div class="pill" id="youtubeCheckResult" role="status" aria-live="polite" style="display:inline-flex;margin-bottom:14px;">
+            החיבור טרם אומת
+          </div>
+          <div class="hint" style="line-height:1.7;">
+            • פרויקט העלאה ייעודי: חייב להתחיל ב-<code>mfk110-</code>.<br />
+            • העלאה חסומה אוטומטית עד לאישור <code>assets/content_rights_manifest.json</code>.<br />
+            • פרסום ציבורי מושבת כברירת מחדל (<code>AUTO_PUBLISH_ENABLED=false</code>).
+          </div>
+        </section>
       </div>
-    </section>
-
-    <section class="card" id="automationCard" style="margin-bottom:22px">
-      <h2>
-        <span>אוטומציה יומית של הערוץ</span>
-        <button type="button" class="secondary" id="refreshAutomationBtn">רענן סטטוס</button>
-      </h2>
-      <div id="automationStatus" class="hint">בודק חיבור לאוטומציה...</div>
-      <div id="automationRuns" class="hint" style="margin-top:10px"></div>
-      <p class="hint">המערכת מפיקה פרק חדש מדי יום בשעה 08:00 UTC (10:00 בחורף, 11:00 בקיץ בישראל). העלאה ליוטיוב תתאפשר רק לאחר אימות OAuth ייעודי ותיעוד רישיונות; ברירת המחדל היא פרטית. פרסום ציבורי חסום.</p>
-    </section>
-
-    <section class="card">
-      <h2>
-        <span>פרקים מומלצים להשקת הערוץ — {{ series_name }}</span>
-        <span class="episodes-header-actions">
-          <span class="clock" id="suggestStatus">לחיצה על פרק ממלאת את הטופס אוטומטית</span>
-          <button type="button" class="secondary" id="suggestBtn">הצע 5 פרקים חדשים</button>
-        </span>
-      </h2>
-      <div class="episodes-grid" id="episodesGrid"></div>
-    </section>
+    </div>
   </div>
 
   <script>
     const INITIAL_EPISODES = {{ launch_episodes | tojson }};
 
+    // Tab Navigation
+    const navTabs = Array.from(document.querySelectorAll(".nav-tab"));
+    const tabPanels = Array.from(document.querySelectorAll(".tab-panel"));
+    function switchTab(tabId) {
+      navTabs.forEach((btn) => {
+        const active = btn.dataset.tab === tabId;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      tabPanels.forEach((panel) => {
+        panel.classList.toggle("active", panel.id === tabId);
+      });
+    }
+    navTabs.forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+    document.getElementById("openLibraryQuickBtn").addEventListener("click", () => switchTab("episodesTab"));
+
+    // Mode Selector Cards synced to #animation_mode
+    const animationModeSelect = document.getElementById("animation_mode");
+    const modeCards = Array.from(document.querySelectorAll(".mode-card"));
+    modeCards.forEach((card) => {
+      card.addEventListener("click", () => {
+        const mode = card.dataset.mode;
+        animationModeSelect.value = mode;
+        modeCards.forEach((c) => c.classList.toggle("selected", c === card));
+      });
+    });
+
+    // Automation Status
     const automationStatus = document.getElementById("automationStatus");
     const automationRuns = document.getElementById("automationRuns");
     const refreshAutomationBtn = document.getElementById("refreshAutomationBtn");
@@ -767,7 +1106,7 @@
         if (!runs.length) {
           automationRuns.textContent = "עדיין אין ריצות מתוזמנות בהיסטוריה.";
         } else {
-          runs.slice(0, 5).forEach((run) => {
+          runs.slice(0, 6).forEach((run) => {
             const row = document.createElement("div");
             row.className = "log-line";
             row.textContent = `${run.run_date || ""} · ${run.title || "פרק"} · ${run.status || "—"}`;
@@ -781,11 +1120,10 @@
         refreshAutomationBtn.disabled = false;
       }
     }
-
     refreshAutomationBtn.addEventListener("click", loadAutomationStatus);
     loadAutomationStatus();
 
-
+    // Core DOM Elements
     const form = document.getElementById("generateForm");
     const submitBtn = document.getElementById("submitBtn");
     const generateKitBtn = document.getElementById("generateKitBtn");
@@ -802,6 +1140,7 @@
     const assembleKitBtn = document.getElementById("assembleKitBtn");
     const kitNotice = document.getElementById("kitNotice");
     let availableKits = [];
+
     const topicInput = document.getElementById("topic");
     const ageSelect = document.getElementById("target_age");
     const durationSelect = document.getElementById("duration_minutes");
@@ -821,25 +1160,23 @@
     const resultBox = document.getElementById("resultBox");
     const jobErrorBox = document.getElementById("jobErrorBox");
     const liveClock = document.getElementById("liveClock");
+    const stepperItems = Array.from(document.querySelectorAll("#pipelineStepper .step-item"));
 
     const episodesGrid = document.getElementById("episodesGrid");
+    const categoryFilterBar = document.getElementById("categoryFilterBar");
+    const episodesCountBadge = document.getElementById("episodesCountBadge");
     const suggestBtn = document.getElementById("suggestBtn");
     const suggestStatus = document.getElementById("suggestStatus");
     const youtubeCheckBtn = document.getElementById("youtubeCheckBtn");
     const youtubeCheckResult = document.getElementById("youtubeCheckResult");
 
     let displayedEpisodes = [...INITIAL_EPISODES];
+    let activeCategory = "הכל";
     let selectedTitle = null;
     let activeJobId = null;
     let pollTimer = null;
 
-    const STATUS_LABELS = {
-      queued: "בתור",
-      running: "בעיבוד",
-      completed: "הושלם",
-      failed: "נכשל"
-    };
-
+    const STATUS_LABELS = { queued: "בתור", running: "בעיבוד", completed: "הושלם", failed: "נכשל" };
     const VOICE_SHORT = {
       "Sulafat": "סולפאט (חם)",
       "Vindemiatrix": "וינדמיאטריקס (מרגיע)",
@@ -850,33 +1187,37 @@
     };
 
     function format24h(date) {
-      return date.toLocaleTimeString("he-IL", {
-        hour12: false,
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit"
-      });
+      return date.toLocaleTimeString("he-IL", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
     }
-
-    setInterval(() => {
-      liveClock.textContent = format24h(new Date());
-    }, 1000);
+    setInterval(() => { liveClock.textContent = format24h(new Date()); }, 1000);
 
     function showNotice(type, text) {
       formNotice.className = "inline-notice show " + type;
       formNotice.textContent = text;
     }
-
     function clearNotice() {
       formNotice.className = "inline-notice";
       formNotice.textContent = "";
     }
-
     function stopPolling() {
       if (pollTimer !== null) {
         clearInterval(pollTimer);
         pollTimer = null;
       }
+    }
+
+    function updateStepper(pct, status) {
+      const thresholds = [5, 22, 48, 70, 92];
+      stepperItems.forEach((el, idx) => {
+        el.classList.remove("active", "done");
+        if (status === "completed") {
+          el.classList.add("done");
+        } else if (pct >= (thresholds[idx + 1] || 100)) {
+          el.classList.add("done");
+        } else if (pct >= thresholds[idx]) {
+          el.classList.add("active");
+        }
+      });
     }
 
     function selectEpisode(ep) {
@@ -889,15 +1230,36 @@
         ep.voice === "he-IL-AvriNeural" ? "Achird" : ep.voice
       ) : "Sulafat";
       seriesLockCheckbox.checked = true;
-
       renderEpisodes();
-      showNotice("info", `נבחר "${ep.title}" — הטופס מוכן, לחץ על "התחל הפקת סרטון".`);
-      document.getElementById("formCard").scrollIntoView({ behavior: "smooth", block: "start" });
+      switchTab("studioTab");
+      showNotice("info", `נבחר "${ep.title}" — הטופס מוכן להפקה!`);
+    }
+
+    function renderCategoryFilters() {
+      const cats = ["הכל", ...Array.from(new Set(displayedEpisodes.map((e) => e.category || "סדרה")))];
+      categoryFilterBar.innerHTML = "";
+      cats.forEach((cat) => {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "filter-pill" + (activeCategory === cat ? " active" : "");
+        pill.textContent = cat;
+        pill.addEventListener("click", () => {
+          activeCategory = cat;
+          renderEpisodes();
+        });
+        categoryFilterBar.appendChild(pill);
+      });
     }
 
     function renderEpisodes() {
+      episodesCountBadge.textContent = String(displayedEpisodes.length);
+      renderCategoryFilters();
       episodesGrid.innerHTML = "";
-      displayedEpisodes.forEach((ep, idx) => {
+      const filtered = activeCategory === "הכל"
+        ? displayedEpisodes
+        : displayedEpisodes.filter((e) => (e.category || "סדרה") === activeCategory);
+
+      filtered.forEach((ep, idx) => {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "episode-card" + (selectedTitle === ep.title ? " selected" : "");
@@ -905,15 +1267,12 @@
 
         const top = document.createElement("div");
         top.className = "ep-top";
-
         const num = document.createElement("span");
         num.className = "ep-num";
         num.textContent = `פרק ${ep.episode_number || idx + 1}`;
-
         const cat = document.createElement("span");
         cat.className = "ep-cat";
         cat.textContent = ep.category || "סדרה";
-
         top.appendChild(num);
         top.appendChild(cat);
 
@@ -924,7 +1283,7 @@
         const meta = document.createElement("div");
         meta.className = "ep-meta";
         const voiceLabel = VOICE_SHORT[ep.voice] || "סולפאט (חם)";
-        meta.textContent = `גילאי ${ep.target_age} • ${ep.duration_minutes} דקות • קול: ${voiceLabel}`;
+        meta.textContent = `גילאי ${ep.target_age} • ${ep.duration_minutes} דקות • ${voiceLabel}`;
 
         btn.appendChild(top);
         btn.appendChild(title);
@@ -932,7 +1291,6 @@
         episodesGrid.appendChild(btn);
       });
     }
-
     renderEpisodes();
 
     youtubeCheckBtn.addEventListener("click", async () => {
@@ -959,18 +1317,14 @@
         const res = await fetch("/api/suggest-episodes", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            existing_titles: displayedEpisodes.map((e) => e.title),
-            count: 5
-          })
+          body: JSON.stringify({ existing_titles: displayedEpisodes.map((e) => e.title), count: 5 })
         });
         const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.detail || "לא ניתן להפיק רעיונות כרגע.");
-        }
+        if (!res.ok) throw new Error(data.detail || "לא ניתן להפיק רעיונות כרגע.");
         const incoming = data.episodes || [];
         if (incoming.length > 0) {
           displayedEpisodes = [...incoming, ...INITIAL_EPISODES];
+          activeCategory = "הכל";
           renderEpisodes();
           const sourceLabel = data.source === "gemini" ? "Gemini" : "מאגר הסדרה";
           suggestStatus.textContent = `נוספו ${incoming.length} פרקים חדשים (${sourceLabel}) בשעה ${data.generated_at}`;
@@ -979,16 +1333,12 @@
         suggestStatus.textContent = "שגיאה בטעינת רעיונות חדשים.";
       } finally {
         suggestBtn.disabled = false;
-        suggestBtn.textContent = "הצע 5 פרקים חדשים";
+        suggestBtn.textContent = "✨ הצע 5 פרקים חדשים";
       }
     });
 
     function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
     function renderJobState(data) {
@@ -1005,10 +1355,10 @@
 
       const pct = Math.max(0, Math.min(100, Number(data.progress || 0)));
       progressBar.style.width = pct + "%";
-      progressBar.className =
-        "bar-fill" + (st === "completed" ? " done" : st === "failed" ? " err" : "");
+      progressBar.className = "bar-fill" + (st === "completed" ? " done" : st === "failed" ? " err" : "");
       progressPct.textContent = pct + "%";
       statusMessage.textContent = data.message || "";
+      updateStepper(pct, st);
 
       logBox.innerHTML = "";
       (data.logs || []).forEach((line) => {
@@ -1034,61 +1384,55 @@
         resultBox.appendChild(titleEl);
 
         const metaEl = document.createElement("div");
-        const ttsLabel = r.tts_provider ? ` | קריינות: ${r.tts_provider}` : "";
+        metaEl.style.marginTop = "4px";
+        metaEl.style.color = "#cbd5e1";
+        metaEl.style.fontSize = "0.82rem";
+        const ttsLabel = r.tts_provider ? ` • קריינות: ${r.tts_provider}` : "";
         if (r.mode === "animation_kit") {
-          metaEl.textContent =
-            `ערכת הנפשה | סצנות: ${r.scene_count} | איורים: ${(r.image_providers || []).join(", ")}${ttsLabel}`;
+          metaEl.textContent = `ערכת הנפשה • ${r.scene_count} סצנות • איורים: ${(r.image_providers || []).join(", ")}${ttsLabel}`;
         } else {
-          const animLabel = typeof r.animated_scene_count === "number" ? ` | סצנות מונפשות: ${r.animated_scene_count}/${r.scene_count}` : "";
-          metaEl.textContent =
-            `סצנות: ${r.scene_count}${animLabel} | אורך: ${r.duration_seconds} שנ׳ | גודל: ${r.file_size_mb} MB | איורים: ${(r.image_providers || []).join(", ")}${ttsLabel}`;
+          const animLabel = typeof r.animated_scene_count === "number" ? ` • מונפשות: ${r.animated_scene_count}/${r.scene_count}` : "";
+          metaEl.textContent = `${r.scene_count} סצנות${animLabel} • ${r.duration_seconds} שנ׳ • ${r.file_size_mb} MB${ttsLabel}`;
         }
         resultBox.appendChild(metaEl);
 
+        const actions = document.createElement("div");
+        actions.className = "download-actions";
+
+        if (r.download_url) {
+          const a = document.createElement("a");
+          a.href = r.download_url;
+          a.className = "dl-btn";
+          a.textContent = "⬇ הורד פרק מלא (16:9)";
+          a.setAttribute("download", "");
+          actions.appendChild(a);
+        }
+        if (r.short_download_url) {
+          const a = document.createElement("a");
+          a.href = r.short_download_url;
+          a.className = "dl-btn short";
+          a.textContent = "📱 הורד Short אנכי (9:16)";
+          a.setAttribute("download", "");
+          actions.appendChild(a);
+        }
         if (r.kit_download_url) {
-          const linkWrap = document.createElement("div");
-          linkWrap.style.marginTop = "8px";
           const a = document.createElement("a");
           a.href = r.kit_download_url;
-          a.textContent = "הורדת ערכת ההנפשה (ZIP: תמונות + קריינות + פרומפטים)";
+          a.className = "dl-btn";
+          a.textContent = "📦 הורד ערכת הנפשה (ZIP)";
           a.setAttribute("download", "");
-          linkWrap.appendChild(a);
-          resultBox.appendChild(linkWrap);
+          actions.appendChild(a);
         }
-
         if (r.youtube_url) {
-          const linkWrap = document.createElement("div");
-          linkWrap.style.marginTop = "8px";
           const a = document.createElement("a");
           a.href = r.youtube_url;
           a.target = "_blank";
           a.rel = "noopener noreferrer";
-          a.textContent = "צפייה בסרטון ביוטיוב: " + r.youtube_url;
-          linkWrap.appendChild(a);
-          resultBox.appendChild(linkWrap);
+          a.className = "dl-btn yt";
+          a.textContent = "▶ צפייה ביוטיוב";
+          actions.appendChild(a);
         }
-
-        if (r.download_url) {
-          const linkWrap = document.createElement("div");
-          linkWrap.style.marginTop = "8px";
-          const a = document.createElement("a");
-          a.href = r.download_url;
-          a.textContent = "הורדת הסרטון המלא (16:9 MP4) — זמין עד 12 שעות";
-          a.setAttribute("download", "");
-          linkWrap.appendChild(a);
-          resultBox.appendChild(linkWrap);
-        }
-
-        if (r.short_download_url) {
-          const shortWrap = document.createElement("div");
-          shortWrap.style.marginTop = "8px";
-          const a = document.createElement("a");
-          a.href = r.short_download_url;
-          a.textContent = "הורדת YouTube Short אנכי (9:16 MP4) — מוכן ל-Shorts / Reels";
-          a.setAttribute("download", "");
-          shortWrap.appendChild(a);
-          resultBox.appendChild(shortWrap);
-        }
+        if (actions.children.length) resultBox.appendChild(actions);
 
         if (r.upload_blocked_reason) {
           const blockEl = document.createElement("div");
@@ -1097,7 +1441,6 @@
           blockEl.textContent = r.upload_blocked_reason;
           resultBox.appendChild(blockEl);
         }
-
         if (r.thumbnail_warning) {
           const warnEl = document.createElement("div");
           warnEl.style.marginTop = "6px";
@@ -1105,7 +1448,6 @@
           warnEl.textContent = r.thumbnail_warning;
           resultBox.appendChild(warnEl);
         }
-
         resultBox.classList.add("show");
       } else {
         resultBox.classList.remove("show");
@@ -1116,7 +1458,7 @@
         submitBtn.disabled = false;
         submitBtn.textContent = "התחל הפקת פרק מצויר";
         generateKitBtn.disabled = false;
-        generateKitBtn.textContent = "צור ערכת הנפשה להורדה (תמונות + קריינות + פרומפטים ב-ZIP)";
+        generateKitBtn.textContent = "צור ערכת הנפשה להורדה (ZIP)";
         assembleKitBtn.disabled = false;
         assembleKitBtn.textContent = "הרכב סרטון מונפש סופי";
         if (st === "completed" && data.result && data.result.mode === "animation_kit") {
@@ -1127,15 +1469,13 @@
 
     async function pollStatus(jobId) {
       try {
-        const res = await fetch(`/api/status/${encodeURIComponent(jobId)}`, {
-          cache: "no-store"
-        });
+        const res = await fetch(`/api/status/${encodeURIComponent(jobId)}`, { cache: "no-store" });
         if (res.status === 404) {
           stopPolling();
           statusBadge.className = "badge failed";
           statusBadge.textContent = "הופסק";
           statusMessage.textContent = "המשימה לא נמצאה בזיכרון השרת (ייתכן שהשרת הופעל מחדש).";
-          jobErrorBox.textContent = "השרת הופעל מחדש במהלך ההפקה והמשימה בזיכרון התאפסה. ניתן להפעיל הפקה חדשה.";
+          jobErrorBox.textContent = "השרת הופעל מחדש במהלך ההפקה והמשימה התאפסה. ניתן להפעיל הפקה חדשה.";
           jobErrorBox.classList.add("show");
           submitBtn.disabled = false;
           submitBtn.textContent = "התחל הפקת פרק מצויר";
@@ -1143,11 +1483,8 @@
           assembleKitBtn.disabled = false;
           return;
         }
-        if (!res.ok) {
-          throw new Error("לא ניתן לקרוא סטטוס משימה (" + res.status + ")");
-        }
-        const data = await res.json();
-        renderJobState(data);
+        if (!res.ok) throw new Error("לא ניתן לקרוא סטטוס משימה (" + res.status + ")");
+        renderJobState(await res.json());
       } catch (err) {
         statusMessage.textContent = "מנסה להתחבר מחדש לבדיקת סטטוס...";
       }
@@ -1156,13 +1493,11 @@
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       clearNotice();
-
       const topic = topicInput.value.trim();
       if (topic.length < 2) {
-        showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מוכן למטה.");
+        showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מספריית הפרקים.");
         return;
       }
-
       const payload = {
         topic,
         target_age: ageSelect.value,
@@ -1171,7 +1506,7 @@
         privacy_status: document.getElementById("privacy_status").value,
         auto_upload: document.getElementById("auto_upload").checked,
         series_character_lock: seriesLockCheckbox.checked,
-        animation_mode: document.getElementById("animation_mode").value,
+        animation_mode: animationModeSelect.value,
         show_subtitles: document.getElementById("show_subtitles").checked
       };
 
@@ -1187,16 +1522,11 @@
           body: JSON.stringify(payload)
         });
         const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.detail || "שגיאה בפתיחת משימת הייצור.");
-        }
-
+        if (!res.ok) throw new Error(data.detail || "שגיאה בפתיחת משימת הייצור.");
         activeJobId = data.job_id;
         showNotice("ok", `המשימה #${activeJobId} התחילה בהצלחה.`);
-
         stopPolling();
         await pollStatus(activeJobId);
-        // Poll every 3 seconds (also keeps Render Free Tier awake during rendering)
         pollTimer = setInterval(() => pollStatus(activeJobId), 3000);
       } catch (err) {
         showNotice("err", err.message || "אירעה שגיאה לא צפויה.");
@@ -1206,6 +1536,7 @@
       }
     });
 
+    // Animation Kits
     function showKitNotice(type, text) {
       kitNotice.className = "inline-notice show " + type;
       kitNotice.textContent = text;
@@ -1282,25 +1613,22 @@
         refreshKitsBtn.disabled = false;
       }
     }
-
     kitSelect.addEventListener("change", renderSelectedKit);
     refreshKitsBtn.addEventListener("click", () => loadAvailableKits());
     loadAvailableKits();
 
     animatedClipsInput.addEventListener("change", () => {
       const files = Array.from(animatedClipsInput.files || []);
-      if (!files.length) {
-        clipsSelectedSummary.textContent = "לא נבחרו קליפים עדיין.";
-      } else {
-        clipsSelectedSummary.textContent = `נבחרו ${files.length} קליפים מונפשים: ${files.map((f) => f.name).slice(0, 6).join(", ")}${files.length > 6 ? "..." : ""}`;
-      }
+      clipsSelectedSummary.textContent = !files.length
+        ? "לא נבחרו קליפים עדיין."
+        : `נבחרו ${files.length} קליפים מונפשים: ${files.map((f) => f.name).slice(0, 6).join(", ")}${files.length > 6 ? "..." : ""}`;
     });
 
     generateKitBtn.addEventListener("click", async () => {
       clearNotice();
       const topic = topicInput.value.trim();
       if (topic.length < 2) {
-        showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מוכן למטה.");
+        showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מספריית הפרקים.");
         return;
       }
       const payload = {
@@ -1334,7 +1662,7 @@
         showNotice("err", err.message || "אירעה שגיאה לא צפויה.");
         submitBtn.disabled = false;
         generateKitBtn.disabled = false;
-        generateKitBtn.textContent = "צור ערכת הנפשה להורדה (תמונות + קריינות + פרומפטים ב-ZIP)";
+        generateKitBtn.textContent = "צור ערכת הנפשה להורדה (ZIP)";
       }
     });
 
@@ -1346,8 +1674,7 @@
       }
       kitNotice.className = "inline-notice";
       const formData = new FormData();
-      const files = Array.from(animatedClipsInput.files || []);
-      files.forEach((file) => formData.append("clips", file, file.name));
+      Array.from(animatedClipsInput.files || []).forEach((file) => formData.append("clips", file, file.name));
       formData.append("auto_upload", assembleAutoUpload.checked ? "true" : "false");
       formData.append("privacy_status", document.getElementById("privacy_status").value || "private");
 
@@ -1358,14 +1685,12 @@
       resultBox.classList.remove("show");
       jobErrorBox.classList.remove("show");
       try {
-        const res = await fetch(`/api/assemble-kit/${encodeURIComponent(kitId)}`, {
-          method: "POST",
-          body: formData
-        });
+        const res = await fetch(`/api/assemble-kit/${encodeURIComponent(kitId)}`, { method: "POST", body: formData });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "שגיאה בהרכבת הסרטון המונפש.");
         activeJobId = data.job_id;
-        showKitNotice("ok", `הרכבת הסרטון המונפש #${activeJobId} התחילה (${data.animated_clips_received} קליפים מונפשים).`);
+        switchTab("studioTab");
+        showNotice("ok", `הרכבת הסרטון המונפש #${activeJobId} התחילה (${data.animated_clips_received} קליפים).`);
         stopPolling();
         await pollStatus(activeJobId);
         pollTimer = setInterval(() => pollStatus(activeJobId), 3000);
