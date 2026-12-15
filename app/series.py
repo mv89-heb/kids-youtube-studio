@@ -9,6 +9,66 @@ SERIES_NAME_HE = "עולם הקטנטנים"
 SERIES_TAGLINE_HE = "סיפורים מקוריים, רגשות והרגלים טובים לילדים בגילאי 3–6"
 CHARACTER_LABEL_HE = "החבר הקטן"
 CHARACTER_ANCHOR_EN = ("An original small friendly sky-blue rounded woodland creature with two short leaf-shaped ears, warm amber eyes, three tiny freckles on each cheek, a soft cream belly, and a coral-orange scarf with exactly three small ivory dots. Distinct silhouette and original proportions, gentle curious expression, soft tactile 3D storybook illustration, warm natural light, calm low-stimulation palette. Do not resemble or reference any existing copyrighted character, franchise, studio style, mascot, artist, or trademark.")
+CHARACTER_ANCHOR_2D_TV_EN = (
+    "Clean modern 2D animated children's television series background style: warm painterly gouache textures, "
+    "soft sunlight, crisp rounded shapes, harmonious pastel-bright colors, cozy living-world depth with open "
+    "foreground floor space for 2D rigged characters. Original art direction only; do not resemble or reference "
+    "any existing copyrighted character, franchise, show, studio, or trademark."
+)
+
+# Original multi-character cast for living dialogue episodes (mapped to Gemini 3.8 TTS voices)
+CAST_MEMBERS: dict[str, dict[str, str]] = {
+    "hero": {
+        "name_he": "החבר הקטן",
+        "voice": "Leda",
+        "base_style": "cheerful, curious, expressive young Hebrew child character, natural playful rhythm",
+    },
+    "mom": {
+        "name_he": "אמא",
+        "voice": "Sulafat",
+        "base_style": "warm, loving, patient Hebrew mother character, gentle and reassuring tone",
+    },
+    "dad": {
+        "name_he": "אבא",
+        "voice": "Achird",
+        "base_style": "playful, warm, encouraging Hebrew father character, friendly humorous energy",
+    },
+    "friend": {
+        "name_he": "נועה",
+        "voice": "Vindemiatrix",
+        "base_style": "sweet, imaginative, friendly young Hebrew kid character, bright and gentle tone",
+    },
+    "narrator": {
+        "name_he": "מספר",
+        "voice": "Sulafat",
+        "base_style": "warm, engaging Hebrew children's TV storyteller, crisp clear pacing",
+    },
+}
+
+
+def get_cast_voice(speaker: str, fallback_voice: str = "Sulafat") -> str:
+    """Return the dedicated Gemini 3.8 TTS voice for a cast member."""
+    member = CAST_MEMBERS.get((speaker or "").strip().lower())
+    if member:
+        return member["voice"]
+    return fallback_voice
+
+
+def get_cast_speech_style(speaker: str, emotion: str = "happy") -> str:
+    """Build a dynamic Gemini 3.8 TTS speech_metadata style string for a speaker + emotion."""
+    member = CAST_MEMBERS.get((speaker or "").strip().lower(), CAST_MEMBERS["narrator"])
+    emotion_hints = {
+        "happy": "smiling, warm, upbeat delivery",
+        "curious": "inquisitive, wonder-filled, slightly lifted intonation",
+        "excited": "bright, enthusiastic, joyful energy without shouting",
+        "surprised": "gentle playful gasp and delighted surprise",
+        "sad": "soft, tender, empathetic, slightly slower pace",
+        "calm": "steady, soothing, reassuring warmth",
+        "sleepy": "whisper-soft, dreamy, unhurried lullaby rhythm",
+        "laughing": "lighthearted, giggly, warm amused delivery",
+    }
+    hint = emotion_hints.get((emotion or "happy").strip().lower(), emotion_hints["happy"])
+    return f"{member['base_style']}; {hint}"
 class EpisodeIdea(BaseModel):
     episode_number: int = Field(default=1, ge=1)
     title: str = Field(description="Short original Hebrew episode title for עולם הקטנטנים.")

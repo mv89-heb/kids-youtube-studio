@@ -1,0 +1,992 @@
+"""Articulated 2D TV Cartoon Animation Engine for עולם הקטנטנים ($0 CPU-only).
+
+Renders broadcast-style 720p/24fps 2D cel-shaded episodes inspired by modern
+preschool television animation (using 100% original characters and art):
+- 4 articulated original 2D cel-shaded cast members (hero, mom, dad, friend)
+  with crisp colored outlines, 2-tone cel shading, and distinct silhouettes.
+- Per-frame articulated limbs (arms, feet, head tilt, ear follow-through,
+  squash-and-stretch) driven by beat actions (walk_in, wave, jump, nod, point,
+  hug_lean, look_around).
+- Active speaker / reactive listener staging with automatic eye-gaze tracking
+  so characters look at each other during dialogue.
+- 5-viseme Hebrew lip-sync extracted from WAV RMS loudness + spectral energy.
+- TV-style camera cuts per dialogue beat (wide, two_shot, closeup, reaction)
+  with subtle background parallax and time-of-day living atmosphere.
+- Crisp Hebrew RTL timed subtitles via FFmpeg libass (.ass).
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import struct
+import subprocess
+import tempfile
+import wave
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, Optional, Sequence
+
+from PIL import Image, ImageDraw, ImageFilter
+
+from app.puppet_animator import (
+    VIDEO_FPS,
+    VIDEO_HEIGHT,
+    VIDEO_WIDTH,
+    _escape_ffmpeg_filter_path,
+    _format_ass_time,
+    _split_hebrew_subtitle_chunks,
+)
+
+logger = logging.getLogger(__name__)
+
+SpeakerId = Literal["hero", "mom", "dad", "friend", "narrator"]
+EmotionType = Literal["happy", "curious", "excited", "surprised", "sad", "calm", "sleepy", "laughing"]
+ActionType = Literal["idle", "walk_in", "wave", "jump", "nod", "point", "hug_lean", "look_around"]
+CameraShotType = Literal["wide", "two_shot", "closeup", "reaction"]
+SettingTimeType = Literal["morning", "day", "sunset", "night"]
+
+
+@dataclass(frozen=True)
+class CharacterPalette:
+    key: str
+    name_he: str
+    body: tuple[int, int, int]
+    body_shadow: tuple[int, int, int]
+    body_highlight: tuple[int, int, int]
+    outline: tuple[int, int, int]
+    belly: tuple[int, int, int]
+    belly_shadow: tuple[int, int, int]
+    iris: tuple[int, int, int]
+    accessory: tuple[int, int, int]
+    accessory_shadow: tuple[int, int, int]
+    accessory_detail: tuple[int, int, int]
+    cheek: tuple[int, int, int]
+    height_scale: float
+    accessory_kind: Literal["scarf", "collar", "vest", "bandana"]
+    has_freckles: bool = False
+    has_lashes: bool = False
+    thick_brows: bool = False
+    subtitle_color_ass: str = "&H00F8FAFC"
+
+
+CHARACTER_PALETTES: dict[str, CharacterPalette] = {
+    "hero": CharacterPalette(
+        key="hero",
+        name_he="החבר הקטן",
+        body=(132, 198, 240),
+        body_shadow=(98, 162, 208),
+        body_highlight=(186, 228, 252),
+        outline=(54, 96, 130),
+        belly=(252, 245, 224),
+        belly_shadow=(230, 218, 190),
+        iris=(196, 122, 44),
+        accessory=(238, 114, 82),
+        accessory_shadow=(186, 76, 50),
+        accessory_detail=(255, 248, 234),
+        cheek=(244, 148, 138),
+        height_scale=0.86,
+        accessory_kind="scarf",
+        has_freckles=True,
+        subtitle_color_ass="&H00FFF8E7",
+    ),
+    "mom": CharacterPalette(
+        key="mom",
+        name_he="אמא",
+        body=(184, 158, 228),
+        body_shadow=(148, 120, 196),
+        body_highlight=(218, 200, 248),
+        outline=(86, 62, 128),
+        belly=(255, 242, 228),
+        belly_shadow=(234, 214, 194),
+        iris=(112, 148, 92),
+        accessory=(120, 186, 142),
+        accessory_shadow=(82, 140, 102),
+        accessory_detail=(255, 232, 128),
+        cheek=(242, 154, 162),
+        height_scale=1.08,
+        accessory_kind="collar",
+        has_lashes=True,
+        subtitle_color_ass="&H00FDE7FF",
+    ),
+    "dad": CharacterPalette(
+        key="dad",
+        name_he="אבא",
+        body=(238, 178, 110),
+        body_shadow=(204, 142, 76),
+        body_highlight=(252, 210, 156),
+        outline=(128, 78, 36),
+        belly=(254, 246, 228),
+        belly_shadow=(230, 216, 188),
+        iris=(118, 78, 42),
+        accessory=(62, 126, 146),
+        accessory_shadow=(40, 92, 108),
+        accessory_detail=(246, 206, 98),
+        cheek=(236, 138, 112),
+        height_scale=1.14,
+        accessory_kind="vest",
+        thick_brows=True,
+        subtitle_color_ass="&H00E0F7FF",
+    ),
+    "friend": CharacterPalette(
+        key="friend",
+        name_he="נועה",
+        body=(132, 214, 184),
+        body_shadow=(94, 178, 148),
+        body_highlight=(182, 238, 216),
+        outline=(50, 114, 92),
+        belly=(252, 249, 232),
+        belly_shadow=(226, 220, 196),
+        iris=(148, 102, 58),
+        accessory=(246, 206, 86),
+        accessory_shadow=(204, 160, 48),
+        accessory_detail=(255, 255, 255),
+        cheek=(246, 152, 148),
+        height_scale=0.84,
+        accessory_kind="bandana",
+        has_lashes=True,
+        subtitle_color_ass="&H00E4FFEC",
+    ),
+}
+
+
+@dataclass
+class TimedBeat:
+    speaker: SpeakerId
+    text_he: str
+    emotion: EmotionType
+    action: ActionType
+    camera_shot: CameraShotType
+    start_sec: float
+    end_sec: float
+
+
+def extract_viseme_envelope(
+    wav_path: Path,
+    fps: int = VIDEO_FPS,
+    total_frames: Optional[int] = None,
+) -> list[int]:
+    """Extract 5-level lip-sync viseme envelope (0=closed..4=wide open) from a WAV file.
+
+    Uses per-frame RMS energy combined with zero-crossing brightness so vowels and
+    open syllables feel natural and expressive in Hebrew speech.
+    """
+    rms_values: list[float] = []
+    zcr_values: list[float] = []
+    try:
+        with wave.open(str(wav_path), "rb") as wf:
+            channels = wf.getnchannels()
+            sampwidth = wf.getsampwidth()
+            framerate = wf.getframerate()
+            nframes = wf.getnframes()
+            raw = wf.readframes(nframes)
+    except Exception as exc:
+        logger.warning("Could not read WAV %s (%s); using gentle synthetic visemes", wav_path.name, exc)
+        count = total_frames or (fps * 4)
+        return [2 if (i % 6) in (1, 2, 3) else 0 for i in range(count)]
+
+    if sampwidth != 2 or not raw:
+        count = total_frames or max(1, int((nframes / max(1, framerate)) * fps))
+        return [1 if (i % 6) in (1, 2, 3) else 0 for i in range(count)]
+
+    sample_count = len(raw) // 2
+    samples = struct.unpack(f"<{sample_count}h", raw)
+    if channels > 1:
+        samples = samples[::channels]
+
+    samples_per_frame = max(1, int(round(framerate / fps)))
+    frame_count = total_frames if total_frames is not None else max(1, int(math.ceil(len(samples) / samples_per_frame)))
+
+    for f_idx in range(frame_count):
+        start = f_idx * samples_per_frame
+        end = min(len(samples), start + samples_per_frame)
+        if start >= len(samples) or end <= start:
+            rms_values.append(0.0)
+            zcr_values.append(0.0)
+            continue
+        chunk = samples[start:end]
+        step = max(1, len(chunk) // 140)
+        sub = chunk[::step]
+        mean_sq = sum(s * s for s in sub) / max(1, len(sub))
+        rms_values.append(math.sqrt(mean_sq))
+        crossings = sum(1 for a, b in zip(sub, sub[1:]) if (a >= 0) != (b >= 0))
+        zcr_values.append(crossings / max(1, len(sub) - 1))
+
+    peak = max(rms_values) if rms_values else 0.0
+    if peak < 1e-3:
+        return [0] * frame_count
+
+    visemes: list[int] = []
+    for i in range(frame_count):
+        lo = max(0, i - 1)
+        hi = min(frame_count, i + 2)
+        smoothed = sum(rms_values[lo:hi]) / (hi - lo)
+        norm = smoothed / peak
+        if norm < 0.07:
+            visemes.append(0)
+        elif norm < 0.24:
+            # Distinguish narrow 'O/U' (1) vs gentle 'E/I' (2) via zero-crossing brightness
+            visemes.append(1 if zcr_values[i] < 0.16 else 2)
+        elif norm < 0.52:
+            visemes.append(2)
+        elif norm < 0.78:
+            visemes.append(3)
+        else:
+            visemes.append(4)
+    return visemes
+
+
+def _cel_ellipse(
+    canvas: Image.Image,
+    bbox: tuple[int, int, int, int],
+    base_rgb: tuple[int, int, int],
+    shadow_rgb: tuple[int, int, int],
+    highlight_rgb: tuple[int, int, int],
+    outline_rgb: Optional[tuple[int, int, int]],
+    outline_width: int = 6,
+) -> None:
+    """Draw a crisp 2D TV cel-shaded ellipse with clean crescent shadow & colored outline."""
+    x0, y0, x1, y1 = bbox
+    w, h = max(1, x1 - x0), max(1, y1 - y0)
+
+    mask = Image.new("L", canvas.size, 0)
+    ImageDraw.Draw(mask).ellipse(bbox, fill=255)
+
+    layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    draw.ellipse(bbox, fill=(*base_rgb, 255))
+
+    # Crisp 2-tone cel crescent shadow on bottom-right
+    sh_layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    sh_draw = ImageDraw.Draw(sh_layer)
+    sh_draw.ellipse(bbox, fill=(*shadow_rgb, 145))
+    # Carve out lit upper-left area
+    sh_draw.ellipse(
+        (x0 - int(w * 0.10), y0 - int(h * 0.14), x1 - int(w * 0.10), y1 - int(h * 0.12)),
+        fill=(0, 0, 0, 0),
+    )
+    with_sh = Image.alpha_composite(layer, sh_layer)
+    layer = Image.composite(with_sh, layer, mask)
+
+    # Clean cel top-left rim highlight
+    hi_layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    ImageDraw.Draw(hi_layer).ellipse(
+        (x0 + int(w * 0.14), y0 + int(h * 0.08), x0 + int(w * 0.54), y0 + int(h * 0.30)),
+        fill=(*highlight_rgb, 140),
+    )
+    with_hi = Image.alpha_composite(layer, hi_layer)
+    layer = Image.composite(with_hi, layer, mask)
+
+    if outline_rgb and outline_width > 0:
+        ImageDraw.Draw(layer).ellipse(bbox, outline=(*outline_rgb, 255), width=outline_width)
+
+    canvas.alpha_composite(layer)
+
+
+class ArticulatedCharacterRig:
+    """Pre-rendered modular 2D cel-shaded rig for a single cast member."""
+
+    def __init__(self, palette: CharacterPalette, base_height: int = 380) -> None:
+        self.palette = palette
+        self.target_h = int(round(base_height * palette.height_scale))
+        self.scale = self.target_h / 760.0
+        # Pre-render static modular limbs & torso at 2x supersampling then downsample
+        self.torso_img = self._build_torso()
+        self.arm_left_img = self._build_arm(is_left=True)
+        self.arm_right_img = self._build_arm(is_left=False)
+        self.foot_img = self._build_foot()
+        self.ear_left_img = self._build_ear(is_left=True)
+        self.ear_right_img = self._build_ear(is_left=False)
+        self._head_cache: dict[tuple[str, int, int, int], Image.Image] = {}
+
+    def _down(self, img: Image.Image) -> Image.Image:
+        tw = max(1, int(round(img.width * self.scale)))
+        th = max(1, int(round(img.height * self.scale)))
+        return img.resize((tw, th), Image.Resampling.LANCZOS)
+
+    def _build_ear(self, is_left: bool) -> Image.Image:
+        p = self.palette
+        img = Image.new("RGBA", (150, 210), (0, 0, 0, 0))
+        _cel_ellipse(img, (22, 16, 128, 196), p.body, p.body_shadow, p.body_highlight, p.outline, 6)
+        ImageDraw.Draw(img).ellipse((48, 52, 102, 158), fill=(*p.body_shadow, 130))
+        angle = 20 if is_left else -20
+        img = img.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
+        return self._down(img)
+
+    def _build_arm(self, is_left: bool) -> Image.Image:
+        p = self.palette
+        # Arm canvas centered near top shoulder so rotation pivots cleanly
+        img = Image.new("RGBA", (150, 220), (0, 0, 0, 0))
+        _cel_ellipse(img, (34, 24, 116, 186), p.body, p.body_shadow, p.body_highlight, p.outline, 6)
+        # Soft paw highlight
+        ImageDraw.Draw(img).ellipse((54, 144, 96, 174), fill=(*p.belly, 165))
+        return self._down(img)
+
+    def _build_foot(self) -> Image.Image:
+        p = self.palette
+        img = Image.new("RGBA", (120, 88), (0, 0, 0, 0))
+        _cel_ellipse(img, (12, 12, 108, 76), p.body, p.body_shadow, p.body_highlight, p.outline, 6)
+        return self._down(img)
+
+    def _build_torso(self) -> Image.Image:
+        p = self.palette
+        W, H = 360, 340
+        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        _cel_ellipse(img, (32, 20, 328, 312), p.body, p.body_shadow, p.body_highlight, p.outline, 7)
+        _cel_ellipse(img, (86, 76, 274, 282), p.belly, p.belly_shadow, (255, 255, 255), None, 0)
+
+        acc = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ad = ImageDraw.Draw(acc)
+        if p.accessory_kind == "scarf":
+            ad.rounded_rectangle((46, 20, 314, 86), radius=30, fill=(*p.accessory, 255), outline=(*p.accessory_shadow, 255), width=6)
+            ad.rounded_rectangle((208, 52, 278, 220), radius=18, fill=(*p.accessory, 255), outline=(*p.accessory_shadow, 255), width=6)
+            for fx in range(218, 272, 12):
+                ad.line([(fx, 220), (fx, 244)], fill=(*p.accessory_shadow, 255), width=5)
+            for dx, dy in ((242, 92), (232, 138), (254, 182)):
+                ad.ellipse((dx - 11, dy - 11, dx + 11, dy + 11), fill=(*p.accessory_detail, 255))
+        elif p.accessory_kind == "collar":
+            # Soft knitted sage collar + daisy pin
+            ad.chord((56, -8, 304, 110), 10, 170, fill=(*p.accessory, 255), outline=(*p.accessory_shadow, 255), width=6)
+            # Tiny daisy pin on collar
+            cx, cy = 228, 72
+            for ang in range(0, 360, 60):
+                px = cx + int(round(math.cos(math.radians(ang)) * 12))
+                py = cy + int(round(math.sin(math.radians(ang)) * 12))
+                ad.ellipse((px - 7, py - 7, px + 7, py + 7), fill=(255, 255, 255, 255))
+            ad.ellipse((cx - 8, cy - 8, cx + 8, cy + 8), fill=(*p.accessory_detail, 255))
+        elif p.accessory_kind == "vest":
+            # Cozy vest lapels + cheerful bowtie
+            ad.polygon([(64, 52), (128, 52), (108, 260), (48, 228)], fill=(*p.accessory, 255), outline=(*p.accessory_shadow, 255))
+            ad.polygon([(296, 52), (232, 52), (252, 260), (312, 228)], fill=(*p.accessory, 255), outline=(*p.accessory_shadow, 255))
+            # Bowtie
+            ad.polygon([(140, 42), (176, 60), (140, 78)], fill=(*p.accessory_detail, 255), outline=(*p.accessory_shadow, 255))
+            ad.polygon([(220, 42), (184, 60), (220, 78)], fill=(*p.accessory_detail, 255), outline=(*p.accessory_shadow, 255))
+            ad.ellipse((168, 48, 192, 72), fill=(*p.accessory, 255), outline=(*p.accessory_shadow, 255), width=4)
+        elif p.accessory_kind == "bandana":
+            # Sunny bandana triangle + 3 white stars/dots
+            ad.polygon([(62, 34), (298, 34), (180, 146)], fill=(*p.accessory, 255), outline=(*p.accessory_shadow, 255))
+            ad.line([(62, 34), (298, 34), (180, 146), (62, 34)], fill=(*p.accessory_shadow, 255), width=6)
+            for dx, dy in ((144, 64), (216, 64), (180, 102)):
+                ad.ellipse((dx - 8, dy - 8, dx + 8, dy + 8), fill=(*p.accessory_detail, 255))
+
+        img.alpha_composite(acc)
+        return self._down(img)
+
+    def get_head(self, emotion: EmotionType, viseme: int, blink: int, gaze_dx: int) -> Image.Image:
+        """Return cached supersampled 2D cel-shaded head with expression, gaze, blink, and lip-sync."""
+        key = (emotion, viseme, blink, gaze_dx)
+        cached = self._head_cache.get(key)
+        if cached is not None:
+            return cached
+
+        p = self.palette
+        W, H = 380, 350
+        canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        _cel_ellipse(canvas, (30, 46, 350, 328), p.body, p.body_shadow, p.body_highlight, p.outline, 7)
+
+        # Cute top hair tuft
+        td = ImageDraw.Draw(canvas)
+        td.polygon([(174, 52), (188, 16), (206, 50)], fill=(*p.body, 255), outline=(*p.outline, 255))
+        td.polygon([(196, 52), (214, 24), (222, 54)], fill=(*p.body_highlight, 255), outline=(*p.outline, 255))
+
+        # Soft rosy cheeks
+        blush = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        bd = ImageDraw.Draw(blush)
+        bd.ellipse((62, 206, 126, 246), fill=(*p.cheek, 115))
+        bd.ellipse((254, 206, 318, 246), fill=(*p.cheek, 115))
+        blush = blush.filter(ImageFilter.GaussianBlur(radius=7))
+        canvas.alpha_composite(blush)
+
+        fd = ImageDraw.Draw(canvas)
+        if p.has_freckles:
+            fcol = (158, 102, 76, 220)
+            for fx, fy in ((78, 214), (92, 224), (106, 216), (274, 216), (288, 224), (302, 214)):
+                fd.ellipse((fx - 4, fy - 4, fx + 4, fy + 4), fill=fcol)
+
+        # Cute button nose
+        fd.ellipse((174, 202, 206, 222), fill=(*p.outline, 255))
+        fd.ellipse((181, 206, 193, 213), fill=(255, 255, 255, 190))
+
+        # Expressive eyebrows
+        brow_w = 10 if p.thick_brows else 7
+        brow_col = (*p.outline, 255)
+        if emotion == "curious":
+            fd.arc((94, 114, 150, 146), 195, 345, fill=brow_col, width=brow_w)
+            fd.arc((230, 100, 286, 134), 195, 345, fill=brow_col, width=brow_w)
+        elif emotion in ("surprised", "excited"):
+            fd.arc((94, 96, 150, 130), 195, 345, fill=brow_col, width=brow_w)
+            fd.arc((230, 96, 286, 130), 195, 345, fill=brow_col, width=brow_w)
+        elif emotion == "sad":
+            fd.line([(96, 136), (146, 118)], fill=brow_col, width=brow_w)
+            fd.line([(234, 118), (284, 136)], fill=brow_col, width=brow_w)
+        elif emotion == "sleepy":
+            fd.line([(98, 134), (146, 128)], fill=brow_col, width=brow_w)
+            fd.line([(234, 128), (282, 134)], fill=brow_col, width=brow_w)
+        else:
+            fd.arc((96, 116, 148, 148), 200, 340, fill=brow_col, width=brow_w)
+            fd.arc((232, 116, 284, 148), 200, 340, fill=brow_col, width=brow_w)
+
+        # Expressive 2D TV eyes (with sclera, gaze tracking, blinks, and happy arcs)
+        effective_blink = 2 if blink == 2 else (1 if (blink == 1 or emotion == "sleepy") else 0)
+        for idx_eye, cx in enumerate((124, 256)):
+            cy = 178
+            if emotion == "laughing":
+                # Joyful '^ ^' laughing eyes
+                fd.arc((cx - 28, cy - 16, cx + 28, cy + 20), 195, 345, fill=brow_col, width=8)
+                continue
+            if effective_blink == 2:
+                fd.arc((cx - 28, cy - 6, cx + 28, cy + 22), 12, 168, fill=brow_col, width=8)
+                continue
+
+            # Crisp white sclera with colored outline (classic 2D TV cartoon clarity!)
+            fd.ellipse((cx - 30, cy - 32, cx + 30, cy + 30), fill=(255, 255, 255, 255), outline=brow_col, width=5)
+            # Iris + pupil shifted by gaze_dx (-7..+7)
+            ix = cx + gaze_dx
+            iy = cy + (2 if emotion == "sad" else 0)
+            fd.ellipse((ix - 19, iy - 20, ix + 19, iy + 20), fill=(*p.iris, 255))
+            fd.ellipse((ix - 12, iy - 13, ix + 12, iy + 13), fill=(30, 24, 20, 255))
+            # Big lively cartoon catchlight
+            fd.ellipse((ix - 11, iy - 15, ix - 1, iy - 5), fill=(255, 255, 255, 255))
+            fd.ellipse((ix + 5, iy + 4, ix + 11, iy + 10), fill=(255, 255, 255, 210))
+
+            if p.has_lashes:
+                lash_dir = -1 if idx_eye == 0 else 1
+                lx = cx + lash_dir * 26
+                fd.line([(lx, cy - 16), (lx + lash_dir * 12, cy - 24)], fill=brow_col, width=5)
+                fd.line([(lx + lash_dir * 2, cy - 4), (lx + lash_dir * 13, cy - 8)], fill=brow_col, width=5)
+
+            if effective_blink == 1:
+                fd.pieslice((cx - 32, cy - 34, cx + 32, cy + 20), 180, 360, fill=(*p.body, 255))
+                fd.line([(cx - 30, cy - 6), (cx + 30, cy - 6)], fill=brow_col, width=6)
+
+        # 5-Viseme Lip-Synced Cartoon Mouth
+        m_out = (*p.outline, 255)
+        m_in = (176, 68, 76, 255)
+        m_tongue = (242, 134, 140, 255)
+        if viseme <= 0:
+            if emotion == "sad":
+                fd.arc((158, 238, 222, 270), 195, 345, fill=m_out, width=7)
+            elif emotion == "surprised":
+                fd.ellipse((174, 234, 206, 266), fill=m_in, outline=m_out, width=6)
+            elif emotion in ("happy", "excited", "laughing"):
+                fd.arc((150, 216, 230, 264), 16, 164, fill=m_out, width=7)
+            else:
+                fd.arc((158, 222, 222, 258), 22, 158, fill=m_out, width=6)
+        elif viseme == 1:
+            # Narrow 'O/U'
+            fd.ellipse((170, 230, 210, 262), fill=m_in, outline=m_out, width=6)
+        elif viseme == 2:
+            # Medium cheerful 'E/I'
+            fd.chord((154, 220, 226, 268), 0, 180, fill=m_in, outline=m_out, width=6)
+            fd.ellipse((172, 248, 208, 264), fill=m_tongue)
+            fd.line([(154, 244), (226, 244)], fill=m_out, width=5)
+        elif viseme == 3:
+            # Wide 'A'
+            fd.chord((148, 218, 232, 278), 0, 180, fill=m_in, outline=m_out, width=6)
+            fd.ellipse((166, 254, 214, 274), fill=m_tongue)
+            fd.line([(148, 248), (232, 248)], fill=m_out, width=5)
+        else:
+            # Expressive big open / laugh
+            fd.ellipse((150, 224, 230, 282), fill=m_in, outline=m_out, width=6)
+            fd.ellipse((166, 258, 214, 278), fill=m_tongue)
+            # Hint of upper teeth for joyful cartoon clarity
+            fd.chord((158, 222, 222, 244), 0, 180, fill=(255, 255, 255, 255))
+
+        out = self._down(canvas)
+        self._head_cache[key] = out
+        return out
+
+
+def compose_character_pose(
+    rig: ArticulatedCharacterRig,
+    *,
+    t: float,
+    beat_elapsed: float,
+    is_speaking: bool,
+    emotion: EmotionType,
+    action: ActionType,
+    viseme: int,
+    blink: int,
+    gaze_dx: int,
+    facing_left: bool = False,
+) -> tuple[Image.Image, int, int]:
+    """Compose an articulated per-frame RGBA character pose with squash/stretch & limb motion.
+
+    Returns (rgba_image, foot_offset_y, shadow_scale_pct).
+    """
+    s = rig.scale
+    # Local canvas comfortably holds full limbs + jumps + ear sway
+    cw = int(round(560 * s))
+    ch = int(round(780 * s))
+    pose = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    cx = cw // 2
+
+    # Compute physics-inspired cartoon motion parameters
+    jump_arc = 0.0
+    walk_phase = 0.0
+    squash_x = 1.0
+    squash_y = 1.0
+    head_tilt_deg = 0.0
+    left_arm_deg = 12.0
+    right_arm_deg = -12.0
+
+    # Gentle living breathing + speech emphasis bounce
+    breath = math.sin(t * 3.1)
+    talk_pulse = (0.035 if viseme >= 3 else (0.018 if viseme >= 1 else 0.0)) if is_speaking else 0.0
+    squash_y += breath * 0.016 + talk_pulse
+    squash_x -= breath * 0.012 + talk_pulse * 0.7
+
+    if action == "jump":
+        cycle = (beat_elapsed * 2.2) % 1.0
+        jump_arc = math.sin(cycle * math.pi) * 46.0 * s
+        if cycle < 0.15 or cycle > 0.85:
+            squash_y *= 0.92
+            squash_x *= 1.08
+        else:
+            squash_y *= 1.06
+            squash_x *= 0.95
+        left_arm_deg = 58.0 + math.sin(t * 10.0) * 14.0
+        right_arm_deg = -58.0 - math.sin(t * 10.0) * 14.0
+        head_tilt_deg = math.sin(t * 5.0) * 5.0
+    elif action == "wave":
+        left_arm_deg = 16.0
+        right_arm_deg = -118.0 + math.sin(t * 11.0) * 24.0
+        head_tilt_deg = 6.0 + math.sin(t * 4.5) * 3.0
+    elif action == "point":
+        left_arm_deg = 14.0
+        right_arm_deg = -78.0 + math.sin(t * 5.5) * 6.0
+        head_tilt_deg = -4.0
+    elif action == "walk_in":
+        walk_phase = min(1.0, beat_elapsed / 0.75)
+        if walk_phase < 1.0:
+            step = math.sin(beat_elapsed * 15.0)
+            jump_arc = abs(step) * 14.0 * s
+            left_arm_deg = step * 30.0
+            right_arm_deg = -step * 30.0
+            head_tilt_deg = step * 4.0
+    elif action == "nod":
+        head_tilt_deg = math.sin(t * 7.5) * 7.5
+    elif action == "look_around":
+        head_tilt_deg = math.sin(t * 2.4) * 8.0
+    elif action == "hug_lean":
+        head_tilt_deg = 7.0
+        left_arm_deg = 42.0
+        right_arm_deg = -42.0
+
+    if is_speaking and action in ("idle", "nod", "look_around"):
+        # Expressive talking hand gestures synced with speech energy
+        gesture = math.sin(t * 6.5) * (18.0 if viseme >= 2 else 7.0)
+        left_arm_deg += abs(gesture) * 0.9
+        right_arm_deg -= abs(gesture) * 0.9
+        head_tilt_deg += math.sin(t * 3.8) * 3.5
+
+    # 1. Feet
+    foot = rig.foot_img
+    foot_y = int(round(654 * s)) - int(round(jump_arc * 0.65))
+    stride_dx = int(round(math.sin(beat_elapsed * 15.0) * 18 * s)) if (action == "walk_in" and walk_phase < 1.0) else 0
+    pose.alpha_composite(foot, (cx - int(round(98 * s)) + stride_dx, foot_y))
+    pose.alpha_composite(foot, (cx + int(round(12 * s)) - stride_dx, foot_y))
+
+    # 2. Arms (behind torso, rotated smoothly)
+    arm_y = int(round(418 * s)) - int(round(jump_arc))
+    la = rig.arm_left_img.rotate(left_arm_deg, resample=Image.Resampling.BICUBIC, expand=True)
+    ra = rig.arm_right_img.rotate(right_arm_deg, resample=Image.Resampling.BICUBIC, expand=True)
+    pose.alpha_composite(la, (cx - int(round(176 * s)) - (la.width - rig.arm_left_img.width) // 2, arm_y - (la.height - rig.arm_left_img.height) // 2))
+    pose.alpha_composite(ra, (cx + int(round(76 * s)) - (ra.width - rig.arm_right_img.width) // 2, arm_y - (ra.height - rig.arm_right_img.height) // 2))
+
+    # 3. Torso with squash & stretch
+    tw = max(1, int(round(rig.torso_img.width * squash_x)))
+    th = max(1, int(round(rig.torso_img.height * squash_y)))
+    torso = rig.torso_img.resize((tw, th), Image.Resampling.BILINEAR)
+    torso_y = int(round(388 * s)) + (rig.torso_img.height - th) - int(round(jump_arc))
+    pose.alpha_composite(torso, (cx - tw // 2, torso_y))
+
+    # 4. Articulated Head + Delayed Ear Follow-Through
+    ear_lag = math.sin((t - 0.12) * 4.2) * 6.0 + head_tilt_deg * 0.55
+    head_base = rig.get_head(emotion=emotion, viseme=viseme if is_speaking else 0, blink=blink, gaze_dx=gaze_dx)
+
+    # Assemble head + ears into a local sub-canvas so head_tilt rotates them together cleanly
+    hcw = int(round(480 * s))
+    hch = int(round(440 * s))
+    head_grp = Image.new("RGBA", (hcw, hch), (0, 0, 0, 0))
+    el = rig.ear_left_img.rotate(-ear_lag, resample=Image.Resampling.BICUBIC, expand=True)
+    er = rig.ear_right_img.rotate(-ear_lag, resample=Image.Resampling.BICUBIC, expand=True)
+    head_grp.alpha_composite(el, (int(round(62 * s)), int(round(18 * s))))
+    head_grp.alpha_composite(er, (hcw - int(round(62 * s)) - er.width, int(round(18 * s))))
+    head_grp.alpha_composite(head_base, ((hcw - head_base.width) // 2, int(round(82 * s))))
+
+    if abs(head_tilt_deg) > 0.4:
+        head_grp = head_grp.rotate(head_tilt_deg, resample=Image.Resampling.BICUBIC, expand=True)
+
+    head_bob_y = int(round((rig.torso_img.height - th) * 0.8)) - int(round(jump_arc))
+    head_x = cx - head_grp.width // 2
+    head_y = int(round(78 * s)) + head_bob_y - (head_grp.height - hch) // 2
+    pose.alpha_composite(head_grp, (head_x, head_y))
+
+    if facing_left:
+        pose = pose.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+
+    shadow_scale = max(62, int(round(100 - (jump_arc / max(1.0, 50.0 * s)) * 32)))
+    return pose, int(round(jump_arc)), shadow_scale
+
+
+def write_dialogue_ass_subtitles(
+    timed_beats: Sequence[TimedBeat],
+    ass_path: Path,
+) -> Path:
+    """Write styled Hebrew RTL .ass subtitles synced to each dialogue beat with speaker colors."""
+    style_lines = [
+        "Style: StoryHe,Noto Sans Hebrew,38,&H00F8FAFC,&H000000FF,&H90101828,&HA8101828,"
+        "1,0,0,0,100,100,0,0,3,11,0,2,64,64,30,177"
+    ]
+    for key, pal in CHARACTER_PALETTES.items():
+        style_lines.append(
+            f"Style: Cast_{key},Noto Sans Hebrew,38,{pal.subtitle_color_ass},&H000000FF,&H90101828,&HA8101828,"
+            "1,0,0,0,100,100,0,0,3,11,0,2,64,64,30,177"
+        )
+
+    header = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        f"PlayResX: {VIDEO_WIDTH}\n"
+        f"PlayResY: {VIDEO_HEIGHT}\n"
+        "WrapStyle: 0\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        + "\n".join(style_lines)
+        + "\n\n[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+
+    events: list[str] = []
+    for beat in timed_beats:
+        chunks = _split_hebrew_subtitle_chunks(beat.text_he, max_words_per_chunk=8)
+        dur = max(0.3, beat.end_sec - beat.start_sec)
+        if not chunks:
+            continue
+        style_name = f"Cast_{beat.speaker}" if beat.speaker in CHARACTER_PALETTES else "StoryHe"
+        total_chars = max(1, sum(len(c) for c in chunks))
+        cursor = beat.start_sec + 0.03
+        usable = max(0.25, dur - 0.06)
+        for idx, chunk in enumerate(chunks):
+            share = usable * (len(chunk) / total_chars)
+            end = min(beat.end_sec, cursor + share) if idx < len(chunks) - 1 else beat.end_sec
+            safe_text = chunk.replace("\n", " ").replace("{", "").replace("}", "")
+            rtl_text = f"\u200f{safe_text}\u200f"
+            events.append(
+                f"Dialogue: 0,{_format_ass_time(cursor)},{_format_ass_time(end)},{style_name},,0,0,0,,{{\\fad(120,120)}}{rtl_text}"
+            )
+            cursor = end
+
+    ass_path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+    return ass_path
+
+
+def _apply_atmosphere_overlay(
+    frame: Image.Image,
+    t: float,
+    setting_time: SettingTimeType,
+    particles: list[tuple[int, int, int, float, float]],
+) -> None:
+    """Draw subtle alpha-composited living-world atmosphere (sunbeams, petals, or night fireflies)."""
+    overlay = Image.new("RGBA", frame.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    if setting_time == "night":
+        for sx, sy, rad, spd, phase in particles:
+            px = int((sx + math.sin(t * spd + phase) * 26) % VIDEO_WIDTH)
+            py = int((sy - t * (10 * spd) + math.cos(t * spd + phase) * 12) % (VIDEO_HEIGHT - 140))
+            alpha = int(85 + 125 * (0.5 + 0.5 * math.sin(t * 2.8 * spd + phase)))
+            draw.ellipse((px - rad - 4, py - rad - 4, px + rad + 4, py + rad + 4), fill=(255, 234, 150, alpha // 3))
+            draw.ellipse((px - rad, py - rad, px + rad, py + rad), fill=(255, 248, 206, alpha))
+    elif setting_time in ("morning", "sunset"):
+        # Soft translucent diagonal sunbeam glow + drifting light motes
+        beam_alpha = int(26 + 8 * math.sin(t * 0.9))
+        beam_rgb = (255, 240, 185) if setting_time == "morning" else (255, 204, 154)
+        draw.polygon([(80, 0), (340, 0), (620, VIDEO_HEIGHT), (220, VIDEO_HEIGHT)], fill=(*beam_rgb, beam_alpha))
+        draw.polygon([(460, 0), (610, 0), (880, VIDEO_HEIGHT), (660, VIDEO_HEIGHT)], fill=(*beam_rgb, beam_alpha // 2))
+        for sx, sy, rad, spd, phase in particles[:7]:
+            px = int((sx + t * (14 * spd) + math.sin(t * spd + phase) * 18) % VIDEO_WIDTH)
+            py = int((sy + math.cos(t * spd + phase) * 14) % (VIDEO_HEIGHT - 180))
+            alpha = int(65 + 75 * (0.5 + 0.5 * math.sin(t * 2.0 + phase)))
+            draw.ellipse((px - rad, py - rad, px + rad, py + rad), fill=(255, 250, 220, alpha))
+    else:
+        # Daytime: delicate drifting pollen/sparkles
+        for sx, sy, rad, spd, phase in particles[:6]:
+            px = int((sx + t * (12 * spd) + math.sin(t * spd + phase) * 20) % VIDEO_WIDTH)
+            py = int((sy + math.sin(t * 1.1 + phase) * 16) % (VIDEO_HEIGHT - 180))
+            alpha = int(55 + 65 * (0.5 + 0.5 * math.sin(t * 2.2 + phase)))
+            draw.ellipse((px - rad, py - rad, px + rad, py + rad), fill=(255, 252, 232, alpha))
+    frame.alpha_composite(overlay)
+
+
+def create_cartoon_tv_scene_clip(
+    background_image_path: Path,
+    audio_path: Path,
+    total_duration: float,
+    timed_beats: Sequence[TimedBeat],
+    output_path: Path,
+    scene_number: int,
+    ffmpeg_bin: str,
+    setting_time: SettingTimeType = "day",
+) -> Path:
+    """Render a living 720p/24fps multi-character 2D TV cartoon scene clip with camera cuts & lip-sync."""
+    total_frames = max(1, int(round(total_duration * VIDEO_FPS)))
+    visemes = extract_viseme_envelope(audio_path, fps=VIDEO_FPS, total_frames=total_frames)
+
+    # Determine on-stage cast (always keep hero + co-star if present)
+    non_narrator_speakers: list[str] = []
+    for b in timed_beats:
+        if b.speaker in CHARACTER_PALETTES and b.speaker not in non_narrator_speakers:
+            non_narrator_speakers.append(b.speaker)
+    if not non_narrator_speakers:
+        non_narrator_speakers = ["hero"]
+    elif "hero" not in non_narrator_speakers and len(non_narrator_speakers) == 1:
+        non_narrator_speakers.insert(0, "hero")
+
+    stage_cast = non_narrator_speakers[:2]
+    rigs: dict[str, ArticulatedCharacterRig] = {
+        sp: ArticulatedCharacterRig(CHARACTER_PALETTES[sp], base_height=370) for sp in stage_cast
+    }
+
+    # Stage positions in virtual 1280x720 stage coordinates (before camera zoom/crop)
+    if len(stage_cast) == 2:
+        # Co-star on left facing right, hero on right facing left (conversational staging)
+        left_char = stage_cast[1] if stage_cast[0] == "hero" else stage_cast[0]
+        right_char = "hero" if stage_cast[0] == "hero" else stage_cast[1]
+        stage_slots = [
+            (left_char, int(VIDEO_WIDTH * 0.30), False),
+            (right_char, int(VIDEO_WIDTH * 0.70), True),
+        ]
+    else:
+        solo_char = stage_cast[0]
+        solo_x = int(VIDEO_WIDTH * (0.36 if scene_number % 2 == 1 else 0.64))
+        stage_slots = [(solo_char, solo_x, scene_number % 2 == 0)]
+
+    # Oversized painted 2D background canvas for crisp TV zoom/pan + parallax
+    bg_w, bg_h = 1600, 900
+    with Image.open(background_image_path) as raw_bg:
+        bg_base = raw_bg.convert("RGB").resize((bg_w, bg_h), Image.Resampling.LANCZOS)
+
+    # Soft ground contact shadow template
+    shadow_base = Image.new("RGBA", (220, 56), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow_base).ellipse((24, 12, 196, 44), fill=(22, 34, 52, 95))
+    shadow_base = shadow_base.filter(ImageFilter.GaussianBlur(radius=9))
+
+    particles = [
+        (
+            ((scene_number * 101 + k * 149) % (VIDEO_WIDTH - 80)) + 40,
+            ((scene_number * 67 + k * 89) % (VIDEO_HEIGHT - 200)) + 40,
+            3 + (k % 3),
+            0.7 + (k % 5) * 0.22,
+            k * 0.85,
+        )
+        for k in range(12)
+    ]
+
+    ass_path = output_path.with_suffix(".ass")
+    write_dialogue_ass_subtitles(timed_beats, ass_path)
+
+    fade_dur = min(0.22, total_duration / 5.0)
+    fade_out_start = max(0.0, total_duration - fade_dur)
+    escaped_ass = _escape_ffmpeg_filter_path(ass_path)
+    vf = (
+        f"ass='{escaped_ass}',"
+        f"fade=t=in:st=0:d={fade_dur:.3f},"
+        f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
+        "format=yuv420p"
+    )
+
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-loglevel",
+        "error",
+        "-threads",
+        "2",
+        "-f",
+        "rawvideo",
+        "-vcodec",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-s",
+        f"{VIDEO_WIDTH}x{VIDEO_HEIGHT}",
+        "-r",
+        str(VIDEO_FPS),
+        "-i",
+        "pipe:0",
+        "-i",
+        str(audio_path),
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
+        "-vf",
+        vf,
+        "-t",
+        f"{total_duration:.3f}",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "superfast",
+        "-crf",
+        "22",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-b:a",
+        "160k",
+        "-movflags",
+        "+faststart",
+        str(output_path),
+    ]
+
+    def _active_beat_at(sec: float) -> TimedBeat:
+        for b in timed_beats:
+            if b.start_sec <= sec <= b.end_sec + 0.22:
+                return b
+        return timed_beats[-1]
+
+    with tempfile.TemporaryFile(mode="w+b") as stderr_file:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=stderr_file)
+        assert proc.stdin is not None
+        try:
+            for f_idx in range(total_frames):
+                t = f_idx / VIDEO_FPS
+                beat = _active_beat_at(t)
+                beat_elapsed = max(0.0, t - beat.start_sec)
+                beat_dur = max(0.3, beat.end_sec - beat.start_sec)
+                beat_prog = min(1.0, beat_elapsed / beat_dur)
+                in_speech_window = beat.start_sec <= t <= beat.end_sec
+                cur_viseme = visemes[f_idx] if (in_speech_window and f_idx < len(visemes)) else 0
+
+                # Determine TV camera framing (zoom + focus point in 1280x720 stage coords)
+                cam_zoom = 1.04 + 0.03 * beat_prog
+                cam_cx = VIDEO_WIDTH * 0.5
+                cam_cy = VIDEO_HEIGHT * 0.48
+
+                slot_x_map = {sp: sx for sp, sx, _ in stage_slots}
+                active_speaker_x = slot_x_map.get(beat.speaker, VIDEO_WIDTH * 0.5)
+                other_chars = [sp for sp, _, _ in stage_slots if sp != beat.speaker]
+                listener_x = slot_x_map.get(other_chars[0], VIDEO_WIDTH * 0.5) if other_chars else active_speaker_x
+
+                if beat.camera_shot == "closeup" and beat.speaker in slot_x_map:
+                    cam_zoom = 1.42 + 0.04 * beat_prog
+                    cam_cx = active_speaker_x
+                    cam_cy = VIDEO_HEIGHT * 0.62
+                elif beat.camera_shot == "reaction" and other_chars:
+                    cam_zoom = 1.36 + 0.03 * beat_prog
+                    cam_cx = listener_x
+                    cam_cy = VIDEO_HEIGHT * 0.60
+                elif beat.camera_shot == "two_shot":
+                    cam_zoom = 1.16 + 0.03 * beat_prog
+                    cam_cx = VIDEO_WIDTH * 0.5 + math.sin(beat_prog * math.pi) * 14.0
+                    cam_cy = VIDEO_HEIGHT * 0.55
+
+                # 1. Compose virtual 1280x720 stage with subtle parallax background
+                bg_shift_x = int((cam_cx - VIDEO_WIDTH * 0.5) * 0.25)
+                bg_crop_w = int(round(bg_w / (1.0 + (cam_zoom - 1.0) * 0.65)))
+                bg_crop_h = int(round(bg_h / (1.0 + (cam_zoom - 1.0) * 0.65)))
+                bx0 = max(0, min(bg_w - bg_crop_w, (bg_w - bg_crop_w) // 2 + bg_shift_x))
+                by0 = max(0, min(bg_h - bg_crop_h, (bg_h - bg_crop_h) // 2))
+                stage = bg_base.crop((bx0, by0, bx0 + bg_crop_w, by0 + bg_crop_h)).resize(
+                    (VIDEO_WIDTH, VIDEO_HEIGHT), Image.Resampling.BILINEAR
+                ).convert("RGBA")
+
+                # 2. Composite articulated characters onto stage
+                ground_y = VIDEO_HEIGHT - 84
+                for slot_idx, (char_id, base_x, facing_left) in enumerate(stage_slots):
+                    rig = rigs[char_id]
+                    is_speaker = (char_id == beat.speaker) and in_speech_window
+                    # Natural staggered blinking per character
+                    b_cycle = (f_idx + slot_idx * 37) % 86
+                    blink = 2 if b_cycle in (78, 79) else (1 if b_cycle in (77, 80) else 0)
+
+                    # Eye-gaze: look toward partner when conversing
+                    if beat.action == "look_around" and is_speaker:
+                        gaze_dx = int(round(math.sin(t * 2.8) * 6))
+                    elif len(stage_slots) == 2:
+                        # Before horizontal flip, +6 looks right (toward center)
+                        gaze_dx = 6
+                    else:
+                        gaze_dx = 0
+
+                    # Reactive listener expression & subtle nods
+                    char_emotion: EmotionType = beat.emotion if is_speaker else (
+                        "happy" if beat.emotion in ("happy", "excited", "laughing") else
+                        "curious" if beat.emotion in ("curious", "surprised") else
+                        "calm"
+                    )
+                    char_action: ActionType = beat.action if is_speaker else (
+                        "nod" if (in_speech_window and (f_idx // 36) % 2 == 1) else "idle"
+                    )
+
+                    # Walk-in entrance slide
+                    slide_dx = 0
+                    if char_action == "walk_in" and beat_elapsed < 0.75:
+                        rem = 1.0 - (beat_elapsed / 0.75)
+                        slide_dx = int(round((-1 if not facing_left else 1) * rem * 180))
+
+                    pose_img, _jump_h, sh_pct = compose_character_pose(
+                        rig,
+                        t=t + slot_idx * 0.4,
+                        beat_elapsed=beat_elapsed,
+                        is_speaking=is_speaker,
+                        emotion=char_emotion,
+                        action=char_action,
+                        viseme=cur_viseme if is_speaker else 0,
+                        blink=blink,
+                        gaze_dx=gaze_dx,
+                        facing_left=facing_left,
+                    )
+
+                    # Scale character to match camera zoom around cam_cx/cam_cy
+                    scaled_w = max(1, int(round(pose_img.width * cam_zoom)))
+                    scaled_h = max(1, int(round(pose_img.height * cam_zoom)))
+                    if abs(cam_zoom - 1.0) > 0.02:
+                        pose_draw = pose_img.resize((scaled_w, scaled_h), Image.Resampling.BILINEAR)
+                    else:
+                        pose_draw = pose_img
+
+                    # Project stage coords through camera
+                    proj_x = int(round(VIDEO_WIDTH * 0.5 + (base_x + slide_dx - cam_cx) * cam_zoom))
+                    proj_ground_y = int(round(VIDEO_HEIGHT * 0.5 + (ground_y - cam_cy) * cam_zoom))
+
+                    # Contact shadow
+                    sw = max(1, int(round(shadow_base.width * rig.scale * 1.15 * cam_zoom * (sh_pct / 100.0))))
+                    sh = max(1, int(round(shadow_base.height * rig.scale * 1.15 * cam_zoom * (sh_pct / 100.0))))
+                    sh_img = shadow_base.resize((sw, sh), Image.Resampling.BILINEAR)
+                    stage.alpha_composite(sh_img, (proj_x - sw // 2, proj_ground_y - sh // 2))
+
+                    # Character body anchored cleanly to ground shadow
+                    draw_x = proj_x - pose_draw.width // 2
+                    draw_y = proj_ground_y - int(round(pose_draw.height * 0.92))
+                    stage.alpha_composite(pose_draw, (draw_x, draw_y))
+
+                # 3. Living world atmosphere overlay
+                _apply_atmosphere_overlay(stage, t=t, setting_time=setting_time, particles=particles)
+
+                proc.stdin.write(stage.convert("RGB").tobytes())
+
+            proc.stdin.close()
+            ret = proc.wait()
+            stderr_file.seek(0)
+            stderr_out = stderr_file.read().decode("utf-8", errors="replace")
+            if ret != 0:
+                raise RuntimeError(f"שגיאת FFmpeg ברינדור אנימציית TV לסצנה {scene_number}: {stderr_out[-600:]}")
+        finally:
+            if proc.stdin and not proc.stdin.closed:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            ass_path.unlink(missing_ok=True)
+
+    return output_path

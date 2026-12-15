@@ -544,5 +544,153 @@ def test_puppet_animator_extracts_lip_sync_and_writes_rtl_ass(tmp_path):
 def test_generate_request_supports_puppet_and_storybook_modes():
     req_default = GenerateRequest(topic="בדיקה")
     req_puppet = GenerateRequest(topic="בדיקה", animation_mode="puppet_2d")
+    req_cartoon = GenerateRequest(topic="בדיקה", animation_mode="cartoon_tv")
     assert req_default.animation_mode == "storybook"
     assert req_puppet.animation_mode == "puppet_2d"
+    assert req_cartoon.animation_mode == "cartoon_tv"
+
+
+def test_cartoon_engine_renders_all_cast_and_dialogue_subtitles(tmp_path):
+    import math
+    import struct
+    import wave
+    from app import cartoon_engine, sound_design
+
+    wav_path = tmp_path / "speech.wav"
+    sr = 24000
+    with wave.open(str(wav_path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        for i in range(sr):
+            amp = 16000 if i < sr // 2 else 0
+            val = int(amp * math.sin(2 * math.pi * 340 * (i / sr)))
+            frames += struct.pack("<h", val)
+        wf.writeframes(bytes(frames))
+
+    visemes = cartoon_engine.extract_viseme_envelope(wav_path, fps=24, total_frames=24)
+    assert len(visemes) == 24
+    assert max(visemes[:10]) >= 3
+    assert visemes[-1] == 0
+
+    for key, palette in cartoon_engine.CHARACTER_PALETTES.items():
+        rig = cartoon_engine.ArticulatedCharacterRig(palette, base_height=260)
+        pose, _jump, sh_pct = cartoon_engine.compose_character_pose(
+            rig,
+            t=0.5,
+            beat_elapsed=0.3,
+            is_speaking=True,
+            emotion="excited",
+            action="wave",
+            viseme=3,
+            blink=0,
+            gaze_dx=6,
+            facing_left=(key == "hero"),
+        )
+        assert pose.mode == "RGBA"
+        assert pose.width > 50 and pose.height > 80
+        assert 50 <= sh_pct <= 100
+
+    ass_path = tmp_path / "dialogue.ass"
+    beats = [
+        cartoon_engine.TimedBeat("hero", "אמא, בואי נשחק ביחד בגינה!", "excited", "jump", "two_shot", 0.0, 2.0),
+        cartoon_engine.TimedBeat("mom", "איזה רעיון נהדר, חבר קטן!", "happy", "wave", "closeup", 2.2, 4.2),
+    ]
+    cartoon_engine.write_dialogue_ass_subtitles(beats, ass_path)
+    ass_text = ass_path.read_text(encoding="utf-8")
+    assert "Cast_hero" in ass_text and "Cast_mom" in ass_text
+    assert "\u200f" in ass_text
+
+    for sfx_kind in ("pop", "boing", "chime", "giggle_chime", "whoosh", "footsteps", "sparkle"):
+        sfx_file = sound_design.synthesize_sfx(sfx_kind, tmp_path / f"{sfx_kind}.wav")
+        assert sfx_file is not None and sfx_file.stat().st_size > 1000
+
+
+def test_run_video_pipeline_cartoon_tv_uses_multi_character_voices_and_sfx(monkeypatch, tmp_path):
+    monkeypatch.setenv("WORK_TMP_DIR", str(tmp_path / "work"))
+
+    storyboard = pipeline.Storyboard(
+        youtube_title="החבר הקטן ואבא משחקים בגינה",
+        youtube_description="פרק דיאלוג חי",
+        tags=["ילדים"],
+        character_visual_anchor_en="Original 2D TV style",
+        scenes=[
+            pipeline.Scene(
+                scene_number=1,
+                narration_he="אבא, תראה איזה פרפר! וואו, איזה יופי!",
+                image_prompt_en="Sunny pastel backyard garden with green grass and wooden fence",
+                setting_time="morning",
+                dialogue_beats=[
+                    pipeline.DialogueBeat(
+                        speaker="hero",
+                        text_he="אבא, תראה איזה פרפר צבעוני!",
+                        emotion="excited",
+                        action="point",
+                        camera_shot="wide",
+                        sfx="sparkle",
+                    ),
+                    pipeline.DialogueBeat(
+                        speaker="dad",
+                        text_he="וואו, הוא באמת מיוחד מאוד!",
+                        emotion="happy",
+                        action="nod",
+                        camera_shot="closeup",
+                        sfx="chime",
+                    ),
+                ],
+            )
+        ],
+    )
+
+    tts_calls = []
+    rendered_beats = []
+
+    def fake_image_gen(*, output_path, **kwargs):
+        Image.new("RGB", (1280, 720), (210, 235, 215)).save(output_path, format="JPEG")
+        return "gemini"
+
+    def fake_tts(*, text_he, voice, output_path, style_override=None, **kwargs):
+        tts_calls.append((voice, text_he, style_override))
+        output_path.write_bytes(b"wav-bytes")
+        return 2.4
+
+    def fake_mix(*, beat_audio_paths, beat_durations, beat_sfx, output_wav_path, **kwargs):
+        output_wav_path.write_bytes(b"mixed-wav")
+        return output_wav_path, [(0.0, 2.4), (2.6, 5.0)], 5.38
+
+    def fake_cartoon_clip(*, output_path, timed_beats, setting_time, **kwargs):
+        rendered_beats.extend(timed_beats)
+        assert setting_time == "morning"
+        output_path.write_bytes(b"mp4-bytes")
+        return output_path
+
+    def fake_concat(*, output_path, **kwargs):
+        output_path.write_bytes(b"final-mp4")
+        return output_path
+
+    monkeypatch.setattr(pipeline, "generate_image_with_fallback", fake_image_gen)
+    monkeypatch.setattr(pipeline, "generate_scene_narration", fake_tts)
+    monkeypatch.setattr(pipeline, "build_scene_dialogue_audio", fake_mix)
+    monkeypatch.setattr(pipeline, "create_cartoon_tv_scene_clip", fake_cartoon_clip)
+    monkeypatch.setattr(pipeline, "concat_and_mix_video", fake_concat)
+    monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 5.38)
+    monkeypatch.setattr(pipeline, "resolve_binary", lambda name: name)
+
+    result = pipeline.run_video_pipeline(
+        job_id="cartoon01",
+        topic="בדיקה",
+        target_age="4-6",
+        duration_minutes=3,
+        voice="Sulafat",
+        auto_upload=False,
+        animation_mode="cartoon_tv",
+        storyboard_override=storyboard,
+    )
+
+    assert result["animation_mode"] == "cartoon_tv"
+    assert [c[0] for c in tts_calls] == ["Leda", "Achird"]
+    assert all(c[2] is not None for c in tts_calls)
+    assert len(rendered_beats) == 2
+    assert rendered_beats[0].speaker == "hero" and rendered_beats[1].speaker == "dad"
+

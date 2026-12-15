@@ -83,15 +83,28 @@ def main() -> None:
     if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_slicing"):
         pipe.vae.enable_slicing()
 
-    # 768x448 (16:9 divisible by 32) @ 24fps, 121 frames (~5.0s, 120%8==0) — full living animated shot on 16GB T4
+    # 768x448 (16:9 divisible by 32) @ 24fps; per-scene frame count matches narration length to avoid ping-pong loops
     width = int(os.getenv("KAGGLE_I2V_WIDTH", "768"))
     height = int(os.getenv("KAGGLE_I2V_HEIGHT", "448"))
-    num_frames = int(os.getenv("KAGGLE_I2V_FRAMES", "121"))
+    default_frames = int(os.getenv("KAGGLE_I2V_FRAMES", "121"))
     num_steps = int(os.getenv("KAGGLE_I2V_STEPS", "32"))
     guidance_scale = float(os.getenv("KAGGLE_I2V_GUIDANCE", "3.5"))
+    i2v_style = os.getenv("KAGGLE_I2V_STYLE", "2d_tv").strip().lower()
     negative_prompt = (
         "static image, frozen background, still frame, slideshow, worst quality, blurry, jittery, "
-        "distorted face, extra limbs, morphing, text, watermark, logo, scary, dark horror, abrupt cut"
+        "distorted face, extra limbs, morphing, photorealistic, text, watermark, logo, scary, dark horror, abrupt cut"
+    )
+
+    style_suffix = (
+        "Clean modern 2D cel-shaded children's television animation style: crisp colored outlines, "
+        "warm painterly background, lively expressive character acting, natural head turns, blinking, "
+        "happy body bounce, gentle camera drift, swaying leaves and soft sunlight."
+        if i2v_style == "2d_tv"
+        else (
+            "Rich lively animation throughout the entire scene: smooth continuous camera movement, "
+            "swaying foliage and grass in the breeze, drifting clouds and floating glowing particles, "
+            "expressive full-body character motion, vibrant original theatrical-grade children's 3D animated film feel."
+        )
     )
 
     for idx, entry in enumerate(scenes, start=1):
@@ -103,17 +116,21 @@ def main() -> None:
             print(f"[Kaggle I2V] Skipping scene {scene_num}: missing {entry['image_file']}")
             continue
 
+        # Match LTX frame count (must satisfy (N-1)%8 == 0) to scene narration + 0.45s padding so zero looping is needed
+        audio_dur = float(entry.get("audio_duration") or 0.0)
+        if audio_dur > 0:
+            desired_frames = int(round((audio_dur + 0.45) * 24))
+            k = max(10, min(18, int(round((desired_frames - 1) / 8.0))))  # 81..145 frames (3.4s..6.0s)
+            num_frames = k * 8 + 1
+        else:
+            num_frames = default_frames
+
         raw_motion = (entry.get("motion_prompt_en") or "").strip() or (
-            "Smooth cinematic tracking camera moving gently forward through a living 3D children's storybook world. "
-            "The cute sky-blue creature walks happily and looks around while trees, grass, clouds, and glowing fireflies sway and drift continuously."
+            "Smooth lively children's TV animation shot. "
+            "The cute sky-blue creature moves happily, waves, blinks warmly, and looks around while the background gently comes alive."
         )
-        motion_prompt = (
-            f"{raw_motion} "
-            "Rich lively animation throughout the entire scene: smooth continuous camera movement, "
-            "swaying foliage and grass in the breeze, drifting clouds and floating glowing particles, "
-            "expressive full-body character motion, vibrant original theatrical-grade children's 3D animated film feel."
-        )
-        print(f"[Kaggle I2V] Animating scene {idx}/{len(scenes)} (scene_{scene_num:03d}, {num_frames}f @ {width}x{height})...", flush=True)
+        motion_prompt = f"{raw_motion} {style_suffix}"
+        print(f"[Kaggle I2V] Animating scene {idx}/{len(scenes)} (scene_{scene_num:03d}, {num_frames}f @ {width}x{height}, style={i2v_style})...", flush=True)
         image = load_image(str(img_file)).resize((width, height))
         generator = torch.Generator(device="cuda" if has_cuda else "cpu").manual_seed(1000 + scene_num)
 

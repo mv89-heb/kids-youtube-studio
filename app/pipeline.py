@@ -33,9 +33,26 @@ from google import genai
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.cartoon_engine import (
+    ActionType,
+    CameraShotType,
+    EmotionType,
+    SettingTimeType,
+    SpeakerId,
+    TimedBeat,
+    create_cartoon_tv_scene_clip,
+)
 from app.puppet_animator import create_puppet_scene_clip
 from app.rights import is_provider_approved_for_upload
-from app.series import CHARACTER_ANCHOR_EN, CHARACTER_LABEL_HE, SERIES_NAME_HE
+from app.series import (
+    CHARACTER_ANCHOR_2D_TV_EN,
+    CHARACTER_ANCHOR_EN,
+    CHARACTER_LABEL_HE,
+    SERIES_NAME_HE,
+    get_cast_speech_style,
+    get_cast_voice,
+)
+from app.sound_design import SfxKind, build_scene_dialogue_audio
 from app.youtube_uploader import upload_video_to_youtube
 
 logger = logging.getLogger(__name__)
@@ -91,12 +108,40 @@ def normalize_voice(voice: str) -> str:
 ProgressCallback = Callable[[int, str, Optional[dict]], None]
 
 
+class DialogueBeat(BaseModel):
+    """Single short conversational beat for living multi-character 2D TV episodes."""
+
+    speaker: SpeakerId = Field(
+        default="hero",
+        description="Cast member speaking this line: hero (החבר הקטן), mom (אמא), dad (אבא), friend (נועה), or narrator.",
+    )
+    text_he: str = Field(
+        description="Short lively spoken Hebrew line (5 to 14 words, ~2 to 4.5 seconds)."
+    )
+    emotion: EmotionType = Field(
+        default="happy",
+        description="Character facial expression & vocal mood for this beat.",
+    )
+    action: ActionType = Field(
+        default="idle",
+        description="Physical 2D cartoon action performed during this beat.",
+    )
+    camera_shot: CameraShotType = Field(
+        default="two_shot",
+        description="TV camera framing cut for this beat (wide, two_shot, closeup, reaction).",
+    )
+    sfx: SfxKind = Field(
+        default="none",
+        description="Optional gentle cartoon SFX accent at beat start.",
+    )
+
+
 class Scene(BaseModel):
-    """Single storyboard scene with Hebrew narration and English illustration prompt."""
+    """Single storyboard scene with Hebrew narration, optional dialogue beats, and illustration prompt."""
 
     scene_number: int = Field(ge=1, description="1-based scene index.")
     narration_he: str = Field(
-        description="Warm, child-friendly Hebrew narration text, 18 to 28 words."
+        description="Warm, child-friendly Hebrew narration text, 18 to 28 words (or combined scene dialogue)."
     )
     image_prompt_en: str = Field(
         description=(
@@ -110,6 +155,14 @@ class Scene(BaseModel):
             "Short 1-sentence English Image-to-Video animation prompt describing gentle "
             "character expressions, small movements, and calm ambient motion for a 5-second clip."
         ),
+    )
+    setting_time: SettingTimeType = Field(
+        default="day",
+        description="Time-of-day lighting atmosphere for this scene (morning, day, sunset, night).",
+    )
+    dialogue_beats: list[DialogueBeat] = Field(
+        default_factory=list,
+        description="Optional list of 2-3 short lively dialogue beats between cast members for cartoon_tv mode.",
     )
 
 
@@ -286,6 +339,7 @@ def generate_storyboard(
     character_anchor_override: Optional[str] = None,
     background_only_images: bool = False,
     concise_animated_shots: bool = False,
+    cartoon_dialogue_mode: bool = False,
 ) -> Storyboard:
     """Generate a structured Hebrew kids storyboard via google-genai Interactions API."""
     genai_client = client or _create_genai_client()
@@ -315,25 +369,41 @@ def generate_storyboard(
             "(Low-Stimulation, מתאים גם לצפייה לפני השינה), ושהכותרת תכלול את השם 'החבר הקטן'.\n\n"
         )
 
-    image_rule_line = (
-        "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר אך ורק את **הרקע והסביבה** "
-        "(חדר, יער, גינה, שמיים, צעצועים) בסגנון איור ספר ילדים מקורי 16:9 עם מרווח נקי מלפנים לדמות מונפשת — "
-        "**בלי לצייר את הדמות הראשית או דמויות נוספות ברקע**, ללא טקסט או אותיות.\n"
-        if background_only_images
-        else (
+    if cartoon_dialogue_mode:
+        image_rule_line = (
+            "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר אך ורק **רקע 2D מצויר ונקי בסגנון סדרת טלוויזיה לילדים** "
+            "(צבעי גואש חמימים, תאורה טבעית רכה, קווים נקיים, חדר/גינה/פארק/יער עם רצפה או שביל פתוח מקדימה לדמויות מונפשות) — "
+            "**חובה בלי לצייר אף דמות, חיה או אדם ברקע**, ללא טקסט או אותיות. הגדר גם `setting_time` (`morning`/`day`/`sunset`/`night`).\n"
+        )
+    elif background_only_images:
+        image_rule_line = (
+            "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר אך ורק את **הרקע והסביבה** "
+            "(חדר, יער, גינה, שמיים, צעצועים) בסגנון איור ספר ילדים מקורי 16:9 עם מרווח נקי מלפנים לדמות מונפשת — "
+            "**בלי לצייר את הדמות הראשית או דמויות נוספות ברקע**, ללא טקסט או אותיות.\n"
+        )
+    else:
+        image_rule_line = (
             "4. לכל סצנה כתוב `image_prompt_en` באנגלית המתאר את ההתרחשות, התאורה, הרקע והרגש בסצנה "
             "בסגנון איור ספר ילדים מקורי בפורמט רחב 16:9, ללא טקסט או אותיות. אין לחקות דמויות, מותגים, זיכיונות, אמנים או סגנון מזוהה של אולפן.\n"
         )
-    )
 
-    narration_rule_line = (
-        "2. כל סצנה (`narration_he`) תהיה **קצרה, חיה ודינמית באורך 10 עד 14 מילים בדיוק בעברית** "
-        "(~4.5 עד 5.5 שניות קריינות), כדי שכל 5 שניות יעבור הסרטון לשוט מונפש וזווית מצלמה חדשה כמו בסדרה מצוירת אמיתית!\n"
-        if concise_animated_shots
-        else (
+    if cartoon_dialogue_mode:
+        narration_rule_line = (
+            "2. **מצב סדרת טלוויזיה מצוירת חיה (דיאלוג מרובה דמויות):** לכל סצנה מלא את `dialogue_beats` ב-2 עד 3 משפטים קצרים וחיים בעברית "
+            "(5 עד 14 מילים למשפט, ~2.5 עד 4.5 שניות) בשיחה טבעית, מצחיקה ומרגשת בין `hero` (החבר הקטן) לבין `mom` (אמא), `dad` (אבא) או `friend` (נועה) "
+            "(מותר גם `narrator` בקצרה בפתיחה/סיום). לכל beat בחר `emotion` מתאים, `action` פיזי חי (`walk_in`, `wave`, `jump`, `nod`, `point`, `hug_lean`, `look_around`, `idle`), "
+            "`camera_shot` מגוון (`wide` -> `two_shot` -> `closeup` -> `reaction`), ו-`sfx` עדין כשמתאים (`pop`, `boing`, `chime`, `giggle_chime`, `whoosh`, `footsteps`, `sparkle`, `none`). "
+            "בנוסף, מלא את `narration_he` כצירוף קצר של שורות הסצנה.\n"
+        )
+    elif concise_animated_shots:
+        narration_rule_line = (
+            "2. כל סצנה (`narration_he`) תהיה **קצרה, חיה ודינמית באורך 10 עד 14 מילים בדיוק בעברית** "
+            "(~4.5 עד 5.5 שניות קריינות), כדי שכל 5 שניות יעבור הסרטון לשוט מונפש וזווית מצלמה חדשה כמו בסדרה מצוירת אמיתית!\n"
+        )
+    else:
+        narration_rule_line = (
             "2. כל סצנה (`narration_he`) תהיה באורך של 18 עד 28 מילים בדיוק בעברית, בקצב נוח ומרגיע לקריינות.\n"
         )
-    )
     motion_rule_line = (
         "5. לכל סצנה כתוב `motion_prompt_en` עשיר באנגלית (2 משפטים קצרים ל-Image-to-Video של 5 שניות) "
         "שמנפיש את **כל העולם בסצנה ולא רק את הדמות**: חובה לכלול (א) תנועת מצלמה קולנועית (כגון slow dolly-in, gentle tracking shot, smooth panning), "
@@ -580,6 +650,7 @@ def generate_scene_narration(
     voice: str,
     output_path: Path,
     client: Optional[genai.Client] = None,
+    style_override: Optional[str] = None,
 ) -> float:
     """Generate Hebrew WAV narration via Gemini 3.8 TTS and return its duration in seconds."""
     tts_client = client if client is not None else _create_genai_tts_client()
@@ -589,9 +660,13 @@ def generate_scene_narration(
         )
 
     selected_voice = normalize_voice(voice)
-    style = VOICE_STYLES.get(
-        selected_voice,
-        "warm, gentle, calm Hebrew children's storybook narrator, unhurried pace",
+    style = (
+        style_override.strip()
+        if style_override and style_override.strip()
+        else VOICE_STYLES.get(
+            selected_voice,
+            "warm, gentle, calm Hebrew children's storybook narrator, unhurried pace",
+        )
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1092,7 +1167,7 @@ def run_video_pipeline(
     privacy_status: str = "private",
     auto_upload: bool = True,
     series_character_lock: bool = True,
-    animation_mode: Literal["puppet_2d", "storybook"] = "storybook",
+    animation_mode: Literal["cartoon_tv", "puppet_2d", "storybook"] = "storybook",
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
     on_complete_before_cleanup: Optional[Callable[[Path, Storyboard], Optional[dict]]] = None,
@@ -1105,7 +1180,9 @@ def run_video_pipeline(
 
     work_dir = get_work_dir(job_id)
     selected_voice = normalize_voice(voice)
+    use_cartoon_tv = animation_mode == "cartoon_tv"
     use_puppet = animation_mode == "puppet_2d"
+    use_bg_only = use_cartoon_tv or use_puppet
     logger.info("Starting job %s in work_dir=%s (voice=%s, mode=%s)", job_id, work_dir, selected_voice, animation_mode)
 
     try:
@@ -1124,7 +1201,8 @@ def run_video_pipeline(
                 duration_minutes=duration_minutes,
                 client=genai_client,
                 series_character_lock=series_character_lock,
-                background_only_images=use_puppet,
+                background_only_images=use_bg_only,
+                cartoon_dialogue_mode=use_cartoon_tv,
             )
             report(
                 15,
@@ -1135,9 +1213,12 @@ def run_video_pipeline(
                 },
             )
 
-        # 2. Main character reference image (used in storybook mode; puppet_2d animates the foreground puppet directly)
+        # 2. Main character reference image (used in storybook mode; cartoon_tv & puppet_2d animate 2D rigs directly)
         char_ref_path = work_dir / "character_ref.jpg"
-        if use_puppet:
+        if use_cartoon_tv:
+            report(18, "מכין מנוע סדרה מצוירת 2D (דיאלוג מרובה דמויות + ריג מפרקי + חיתוכי מצלמה + SFX)...", None)
+            char_provider = "cartoon_tv"
+        elif use_puppet:
             report(18, "מכין מנוע אנימציה דו-ממדית (דמות מונפשת + ליפ-סינק בעברית + כתוביות)...", None)
             char_provider = "puppet_2d"
         elif series_character_lock and CHARACTER_MASTER_REF_PATH.exists() and CHARACTER_MASTER_REF_PATH.stat().st_size > 0:
@@ -1174,67 +1255,154 @@ def run_video_pipeline(
             base_pct = 20 + int(((idx - 1) / max(1, total_scenes)) * 62)
             report(
                 base_pct,
-                f"סצנה {idx}/{total_scenes}: מייצר {'רקע סצנה' if use_puppet else 'איור'} 16:9...",
+                f"סצנה {idx}/{total_scenes}: מייצר {'רקע 2D מצויר' if use_cartoon_tv else ('רקע סצנה' if use_puppet else 'איור')} 16:9...",
                 {"current_scene": idx, "total_scenes": total_scenes},
             )
 
             scene_img_path = work_dir / f"scene_{idx:03d}.jpg"
-            scene_prompt = (
-                f"{scene.image_prompt_en}. Empty scenic storybook background with open space in the foreground, "
-                "no people, no characters, no animals, calm pastel lighting"
-                if use_puppet
-                else scene.image_prompt_en
-            )
+            if use_cartoon_tv:
+                scene_prompt = (
+                    f"{scene.image_prompt_en}. {CHARACTER_ANCHOR_2D_TV_EN} "
+                    "Empty clean 2D animated TV background stage with open foreground floor space, "
+                    "no people, no characters, no animals, no text."
+                )
+            elif use_puppet:
+                scene_prompt = (
+                    f"{scene.image_prompt_en}. Empty scenic storybook background with open space in the foreground, "
+                    "no people, no characters, no animals, calm pastel lighting"
+                )
+            else:
+                scene_prompt = scene.image_prompt_en
+
             provider = generate_image_with_fallback(
                 prompt=scene_prompt,
                 output_path=scene_img_path,
-                reference_image_path=None if use_puppet else char_ref_path,
-                character_anchor="" if use_puppet else storyboard.character_visual_anchor_en,
+                reference_image_path=None if use_bg_only else char_ref_path,
+                character_anchor="" if use_bg_only else storyboard.character_visual_anchor_en,
                 client=genai_client,
                 seed=2000 + idx,
             )
             image_providers_used.add(provider)
             if idx == 1:
-                first_scene_image = CHARACTER_MASTER_REF_PATH if (use_puppet and CHARACTER_MASTER_REF_PATH.is_file()) else scene_img_path
+                first_scene_image = (
+                    CHARACTER_MASTER_REF_PATH
+                    if (use_bg_only and CHARACTER_MASTER_REF_PATH.is_file())
+                    else scene_img_path
+                )
 
-            report(
-                min(84, base_pct + 1),
-                f"סצנה {idx}/{total_scenes}: מפיק קריינות בעברית ב-Gemini TTS ({selected_voice})...",
-                {"current_scene": idx, "total_scenes": total_scenes},
-            )
-            scene_audio_path = work_dir / f"scene_{idx:03d}.wav"
-            audio_duration = generate_scene_narration(
-                text_he=scene.narration_he,
-                voice=selected_voice,
-                output_path=scene_audio_path,
-                client=tts_client,
-            )
-
-            report(
-                min(85, base_pct + 2),
-                f"סצנה {idx}/{total_scenes}: מרנדר {'אנימציית דמות + ליפ-סינק' if use_puppet else 'קליפ וידאו'} ({audio_duration:.1f} שנ' + 0.45 שנ')...",
-                {"current_scene": idx, "total_scenes": total_scenes},
-            )
             scene_clip_path = work_dir / f"scene_{idx:03d}.mp4"
-            if use_puppet:
-                create_puppet_scene_clip(
+            if use_cartoon_tv:
+                beats = list(scene.dialogue_beats or [])
+                if not beats:
+                    beats = [
+                        DialogueBeat(
+                            speaker="hero",
+                            text_he=scene.narration_he,
+                            emotion="happy",
+                            action="wave" if idx == 1 else "idle",
+                            camera_shot="wide" if idx == 1 else "two_shot",
+                            sfx="chime" if idx == 1 else "none",
+                        )
+                    ]
+
+                report(
+                    min(84, base_pct + 1),
+                    f"סצנה {idx}/{total_scenes}: מפיק דיאלוג עברי מרובה-קולות ({len(beats)} שורות) + SFX...",
+                    {"current_scene": idx, "total_scenes": total_scenes},
+                )
+                beat_audio_paths: list[Path] = []
+                beat_durations: list[float] = []
+                beat_sfx_list: list[SfxKind] = []
+                for b_idx, beat in enumerate(beats, start=1):
+                    b_voice = get_cast_voice(beat.speaker, fallback_voice=selected_voice)
+                    b_style = get_cast_speech_style(beat.speaker, beat.emotion)
+                    b_wav = work_dir / f"scene_{idx:03d}_beat_{b_idx:02d}.wav"
+                    b_dur = generate_scene_narration(
+                        text_he=beat.text_he,
+                        voice=b_voice,
+                        output_path=b_wav,
+                        client=tts_client,
+                        style_override=b_style,
+                    )
+                    beat_audio_paths.append(b_wav)
+                    beat_durations.append(b_dur)
+                    beat_sfx_list.append(beat.sfx)
+
+                scene_audio_path = work_dir / f"scene_{idx:03d}_mixed.wav"
+                ffmpeg_bin = resolve_binary("ffmpeg")
+                _, beat_intervals, total_scene_dur = build_scene_dialogue_audio(
+                    beat_audio_paths=beat_audio_paths,
+                    beat_durations=beat_durations,
+                    beat_sfx=beat_sfx_list,
+                    output_wav_path=scene_audio_path,
+                    work_dir=work_dir,
+                    ffmpeg_bin=ffmpeg_bin,
+                )
+                timed_beats = [
+                    TimedBeat(
+                        speaker=beat.speaker,
+                        text_he=beat.text_he,
+                        emotion=beat.emotion,
+                        action=beat.action,
+                        camera_shot=beat.camera_shot,
+                        start_sec=start_s,
+                        end_sec=end_s,
+                    )
+                    for beat, (start_s, end_s) in zip(beats, beat_intervals)
+                ]
+                report(
+                    min(85, base_pct + 2),
+                    f"סצנה {idx}/{total_scenes}: מרנדר אנימציית סדרה 2D ({total_scene_dur:.1f} שנ', {len(timed_beats)} שוטים)...",
+                    {"current_scene": idx, "total_scenes": total_scenes},
+                )
+                create_cartoon_tv_scene_clip(
                     background_image_path=scene_img_path,
                     audio_path=scene_audio_path,
-                    audio_duration=audio_duration,
-                    narration_he=scene.narration_he,
-                    image_prompt_en=scene.image_prompt_en,
+                    total_duration=total_scene_dur,
+                    timed_beats=timed_beats,
                     output_path=scene_clip_path,
                     scene_number=idx,
-                    ffmpeg_bin=resolve_binary("ffmpeg"),
+                    ffmpeg_bin=ffmpeg_bin,
+                    setting_time=scene.setting_time,
                 )
             else:
-                create_scene_clip(
-                    image_path=scene_img_path,
-                    audio_path=scene_audio_path,
-                    audio_duration=audio_duration,
-                    output_path=scene_clip_path,
-                    scene_number=idx,
+                report(
+                    min(84, base_pct + 1),
+                    f"סצנה {idx}/{total_scenes}: מפיק קריינות בעברית ב-Gemini TTS ({selected_voice})...",
+                    {"current_scene": idx, "total_scenes": total_scenes},
                 )
+                scene_audio_path = work_dir / f"scene_{idx:03d}.wav"
+                audio_duration = generate_scene_narration(
+                    text_he=scene.narration_he,
+                    voice=selected_voice,
+                    output_path=scene_audio_path,
+                    client=tts_client,
+                )
+
+                report(
+                    min(85, base_pct + 2),
+                    f"סצנה {idx}/{total_scenes}: מרנדר {'אנימציית דמות + ליפ-סינק' if use_puppet else 'קליפ וידאו'} ({audio_duration:.1f} שנ' + 0.45 שנ')...",
+                    {"current_scene": idx, "total_scenes": total_scenes},
+                )
+                if use_puppet:
+                    create_puppet_scene_clip(
+                        background_image_path=scene_img_path,
+                        audio_path=scene_audio_path,
+                        audio_duration=audio_duration,
+                        narration_he=scene.narration_he,
+                        image_prompt_en=scene.image_prompt_en,
+                        output_path=scene_clip_path,
+                        scene_number=idx,
+                        ffmpeg_bin=resolve_binary("ffmpeg"),
+                    )
+                else:
+                    create_scene_clip(
+                        image_path=scene_img_path,
+                        audio_path=scene_audio_path,
+                        audio_duration=audio_duration,
+                        output_path=scene_clip_path,
+                        scene_number=idx,
+                    )
             clip_paths.append(scene_clip_path)
 
         # 4. Concat & background music mix

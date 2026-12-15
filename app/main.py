@@ -265,9 +265,9 @@ class GenerateRequest(BaseModel):
         default=True,
         description="נעילת הדמות המקורית הקבועה של עולם הקטנטנים",
     )
-    animation_mode: Literal["puppet_2d", "storybook"] = Field(
+    animation_mode: Literal["cartoon_tv", "puppet_2d", "storybook"] = Field(
         default="storybook",
-        description="סגנון אנימציה ($0): ספר איורים חי או דמות מונפשת בשכבות",
+        description="סגנון אנימציה ($0): סדרה מצוירת 2D חיה עם דיאלוגים, דמות מונפשת בשכבות, או ספר איורים חי",
     )
 
 
