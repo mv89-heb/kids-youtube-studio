@@ -108,7 +108,7 @@ def main() -> None:
         )
         print(f"[Kaggle I2V] Animating scene {idx}/{len(scenes)} (scene_{scene_num:03d})...")
         image = load_image(str(img_file)).resize((width, height))
-        generator = torch.Generator(device="cpu").manual_seed(1000 + scene_num)
+        generator = torch.Generator(device="cuda" if has_cuda else "cpu").manual_seed(1000 + scene_num)
 
         result = pipe(
             image=image,
