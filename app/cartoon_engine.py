@@ -37,6 +37,7 @@ from app.puppet_animator import (
     _format_ass_time,
     _split_hebrew_subtitle_chunks,
 )
+from app.sound_design import synthesize_theme_jingle
 
 logger = logging.getLogger(__name__)
 
@@ -684,6 +685,77 @@ def write_dialogue_ass_subtitles(
     return ass_path
 
 
+def _tint_character_for_time(pose_img: Image.Image, setting_time: SettingTimeType) -> Image.Image:
+    """Apply subtle ambient time-of-day lighting tint strictly inside the character's alpha mask."""
+    tint_map = {
+        "morning": (255, 240, 195, 22),
+        "sunset": (255, 194, 146, 30),
+        "night": (110, 140, 210, 42),
+    }
+    rgba = tint_map.get(setting_time)
+    if not rgba:
+        return pose_img
+    alpha_mask = pose_img.getchannel("A")
+    tint_layer = Image.new("RGBA", pose_img.size, rgba)
+    blended = Image.alpha_composite(pose_img, tint_layer)
+    blended.putalpha(alpha_mask)
+    return blended
+
+
+def _draw_emotion_badge(
+    stage: Image.Image,
+    anchor_x: int,
+    anchor_y: int,
+    t: float,
+    emotion: EmotionType,
+) -> None:
+    """Draw cute floating 2D cartoon emotion accents (sparkles, hearts, stars) near the speaker."""
+    if emotion not in ("excited", "laughing", "surprised", "curious", "sleepy"):
+        return
+    overlay = Image.new("RGBA", stage.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+    bob = int(round(math.sin(t * 5.2) * 7.0))
+    cx = anchor_x
+    cy = anchor_y + bob
+
+    if emotion in ("excited", "laughing"):
+        # Two warm golden 4-point cartoon sparkles + cute tiny coral heart
+        for dx, dy, sz in ((-36, -18, 12), (40, -28, 10)):
+            sx, sy = cx + dx, cy + dy
+            pts = [
+                (sx, sy - sz), (sx + sz // 3, sy - sz // 3),
+                (sx + sz, sy), (sx + sz // 3, sy + sz // 3),
+                (sx, sy + sz), (sx - sz // 3, sy + sz // 3),
+                (sx - sz, sy), (sx - sz // 3, sy - sz // 3),
+            ]
+            d.polygon(pts, fill=(255, 224, 92, 235), outline=(214, 152, 34, 245))
+        # Cute little floating heart
+        hx, hy = cx + 10, cy - 34
+        d.ellipse((hx - 9, hy - 8, hx + 1, hy + 2), fill=(246, 122, 126, 235))
+        d.ellipse((hx - 1, hy - 8, hx + 9, hy + 2), fill=(246, 122, 126, 235))
+        d.polygon([(hx - 9, hy - 1), (hx + 9, hy - 1), (hx, hy + 11)], fill=(246, 122, 126, 235))
+    elif emotion == "surprised":
+        # Playful comic pop rays
+        for ang_deg in (-55, -25, 5):
+            rad = math.radians(ang_deg)
+            x0 = cx + int(math.cos(rad) * 24)
+            y0 = cy + int(math.sin(rad) * 24) - 20
+            x1 = cx + int(math.cos(rad) * 44)
+            y1 = cy + int(math.sin(rad) * 44) - 20
+            d.line([(x0, y0), (x1, y1)], fill=(255, 214, 78, 240), width=5)
+    elif emotion == "curious":
+        # Soft floating pastel question sparkle
+        sx, sy = cx + 32, cy - 22
+        d.ellipse((sx - 10, sy - 10, sx + 10, sy + 10), fill=(255, 244, 186, 220), outline=(218, 174, 72, 240), width=3)
+    elif emotion == "sleepy":
+        # Gentle floating golden sleep star + crescent
+        sx, sy = cx + 28, cy - 24 - int((t * 14) % 18)
+        d.ellipse((sx - 9, sy - 9, sx + 9, sy + 9), fill=(255, 238, 158, 210))
+        d.ellipse((sx - 4, sy - 11, sx + 12, sy + 7), fill=(0, 0, 0, 0))
+
+    stage.alpha_composite(overlay)
+
+
 def _apply_atmosphere_overlay(
     frame: Image.Image,
     t: float,
@@ -867,7 +939,8 @@ def create_cartoon_tv_scene_clip(
                 in_speech_window = beat.start_sec <= t <= beat.end_sec
                 cur_viseme = visemes[f_idx] if (in_speech_window and f_idx < len(visemes)) else 0
 
-                # Determine TV camera framing (zoom + focus point in 1280x720 stage coords)
+                # Determine TV camera framing with smooth ease-out settle on beat entry
+                settle = 1.0 - (1.0 - min(1.0, beat_elapsed / 0.35)) ** 2
                 cam_zoom = 1.04 + 0.03 * beat_prog
                 cam_cx = VIDEO_WIDTH * 0.5
                 cam_cy = VIDEO_HEIGHT * 0.48
@@ -878,15 +951,15 @@ def create_cartoon_tv_scene_clip(
                 listener_x = slot_x_map.get(other_chars[0], VIDEO_WIDTH * 0.5) if other_chars else active_speaker_x
 
                 if beat.camera_shot == "closeup" and beat.speaker in slot_x_map:
-                    cam_zoom = 1.42 + 0.04 * beat_prog
+                    cam_zoom = 1.36 + 0.06 * settle + 0.03 * beat_prog
                     cam_cx = active_speaker_x
                     cam_cy = VIDEO_HEIGHT * 0.62
                 elif beat.camera_shot == "reaction" and other_chars:
-                    cam_zoom = 1.36 + 0.03 * beat_prog
+                    cam_zoom = 1.30 + 0.06 * settle + 0.03 * beat_prog
                     cam_cx = listener_x
                     cam_cy = VIDEO_HEIGHT * 0.60
                 elif beat.camera_shot == "two_shot":
-                    cam_zoom = 1.16 + 0.03 * beat_prog
+                    cam_zoom = 1.14 + 0.03 * settle + 0.03 * beat_prog
                     cam_cx = VIDEO_WIDTH * 0.5 + math.sin(beat_prog * math.pi) * 14.0
                     cam_cy = VIDEO_HEIGHT * 0.55
 
@@ -965,10 +1038,20 @@ def create_cartoon_tv_scene_clip(
                     sh_img = shadow_base.resize((sw, sh), Image.Resampling.BILINEAR)
                     stage.alpha_composite(sh_img, (proj_x - sw // 2, proj_ground_y - sh // 2))
 
-                    # Character body anchored cleanly to ground shadow
+                    # Character body anchored cleanly to ground shadow with ambient time-of-day tint
+                    pose_draw = _tint_character_for_time(pose_draw, setting_time)
                     draw_x = proj_x - pose_draw.width // 2
                     draw_y = proj_ground_y - int(round(pose_draw.height * 0.92))
                     stage.alpha_composite(pose_draw, (draw_x, draw_y))
+
+                    if is_speaker:
+                        _draw_emotion_badge(
+                            stage,
+                            anchor_x=proj_x,
+                            anchor_y=draw_y + int(round(pose_draw.height * 0.14)),
+                            t=t,
+                            emotion=char_emotion,
+                        )
 
                 # 3. Living world atmosphere overlay
                 _apply_atmosphere_overlay(stage, t=t, setting_time=setting_time, particles=particles)
@@ -990,3 +1073,244 @@ def create_cartoon_tv_scene_clip(
             ass_path.unlink(missing_ok=True)
 
     return output_path
+
+
+def _paint_bumper_backdrop(kind: Literal["intro", "outro"]) -> Image.Image:
+    """Paint a warm, clean 2D TV cartoon sky & rolling meadow backdrop for intro/outro bumpers."""
+    bg = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (0, 0, 0, 0))
+    d = ImageDraw.Draw(bg)
+
+    if kind == "intro":
+        # Cheerful sunlit pastel sky gradient
+        top_rgb = (132, 206, 248)
+        bot_rgb = (224, 244, 255)
+        hill_far = (158, 218, 146)
+        hill_near = (126, 198, 118)
+    else:
+        # Cozy golden-lavender twilight sky gradient
+        top_rgb = (138, 134, 206)
+        bot_rgb = (252, 204, 168)
+        hill_far = (114, 152, 134)
+        hill_near = (92, 134, 116)
+
+    for y in range(VIDEO_HEIGHT):
+        frac = y / max(1, VIDEO_HEIGHT - 1)
+        r = int(top_rgb[0] + (bot_rgb[0] - top_rgb[0]) * frac)
+        g = int(top_rgb[1] + (bot_rgb[1] - top_rgb[1]) * frac)
+        b = int(top_rgb[2] + (bot_rgb[2] - top_rgb[2]) * frac)
+        d.line([(0, y), (VIDEO_WIDTH, y)], fill=(r, g, b, 255))
+
+    # Soft sun / warm glow disc
+    sun_layer = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(sun_layer)
+    if kind == "intro":
+        sd.ellipse((980, 38, 1160, 218), fill=(255, 244, 178, 220))
+        sd.ellipse((950, 8, 1190, 248), fill=(255, 246, 196, 85))
+    else:
+        sd.ellipse((540, 290, 740, 490), fill=(255, 226, 168, 190))
+    bg.alpha_composite(sun_layer)
+
+    # Rolling hills
+    d.ellipse((-220, 430, 860, 860), fill=(*hill_far, 255))
+    d.ellipse((440, 410, 1520, 860), fill=(*hill_near, 255))
+    d.rectangle((0, 580, VIDEO_WIDTH, VIDEO_HEIGHT), fill=(*hill_near, 255))
+    return bg
+
+
+def _write_bumper_ass(
+    headline_he: str,
+    subline_he: str,
+    duration: float,
+    ass_path: Path,
+) -> Path:
+    """Write an animated Hebrew RTL TV title card .ass file."""
+    safe_head = (headline_he or "").replace("\n", " ").replace("{", "").replace("}", "").strip()
+    safe_sub = (subline_he or "").replace("\n", " ").replace("{", "").replace("}", "").strip()
+    header = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        f"PlayResX: {VIDEO_WIDTH}\n"
+        f"PlayResY: {VIDEO_HEIGHT}\n"
+        "WrapStyle: 0\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: TvTitle,Noto Sans Hebrew,68,&H00FFFFFF,&H000000FF,&H0054341E,&H801A2438,"
+        "1,0,0,0,100,100,0,0,1,5,3,8,60,60,64,177\n"
+        "Style: TvSub,Noto Sans Hebrew,40,&H00FFF8DC,&H000000FF,&H90182438,&HA0182438,"
+        "1,0,0,0,100,100,0,0,3,12,0,8,80,80,154,177\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+    events = [
+        f"Dialogue: 0,0:00:00.20,{_format_ass_time(duration - 0.15)},TvTitle,,0,0,0,,{{\\fad(260,260)}}\u200f{safe_head}\u200f"
+    ]
+    if safe_sub:
+        events.append(
+            f"Dialogue: 0,0:00:00.55,{_format_ass_time(duration - 0.15)},TvSub,,0,0,0,,{{\\fad(260,260)}}\u200f{safe_sub}\u200f"
+        )
+    ass_path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+    return ass_path
+
+
+def create_series_bumper_clip(
+    *,
+    kind: Literal["intro", "outro"],
+    episode_title: str,
+    output_path: Path,
+    work_dir: Path,
+    ffmpeg_bin: str,
+) -> Path:
+    """Render an animated 3.6s 2D TV series intro or outro bumper with original jingle ($0)."""
+    duration = 3.6
+    total_frames = int(round(duration * VIDEO_FPS))
+
+    jingle_path = work_dir / f"bumper_{kind}_jingle.wav"
+    synthesize_theme_jingle(jingle_path, kind=kind)
+
+    backdrop = _paint_bumper_backdrop(kind)
+    ass_path = output_path.with_suffix(".ass")
+    if kind == "intro":
+        _write_bumper_ass("עולם הקטנטנים", episode_title, duration, ass_path)
+        cast_slots = [
+            ("mom", int(VIDEO_WIDTH * 0.25), False, "wave"),
+            ("hero", int(VIDEO_WIDTH * 0.50), False, "jump"),
+            ("dad", int(VIDEO_WIDTH * 0.75), True, "wave"),
+        ]
+    else:
+        _write_bumper_ass("להתראות בפרק הבא!", "עולם הקטנטנים", duration, ass_path)
+        cast_slots = [
+            ("hero", int(VIDEO_WIDTH * 0.50), False, "wave"),
+        ]
+
+    rigs = {
+        sp: ArticulatedCharacterRig(CHARACTER_PALETTES[sp], base_height=310 if kind == "intro" else 340)
+        for sp, _, _, _ in cast_slots
+    }
+    shadow_base = Image.new("RGBA", (200, 48), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow_base).ellipse((20, 10, 180, 38), fill=(22, 34, 52, 85))
+    shadow_base = shadow_base.filter(ImageFilter.GaussianBlur(radius=8))
+
+    particles = [
+        (((k * 167 + 90) % (VIDEO_WIDTH - 80)) + 40, ((k * 97 + 50) % 420) + 40, 3 + (k % 3), 0.8 + (k % 4) * 0.2, k * 0.7)
+        for k in range(10)
+    ]
+
+    escaped_ass = _escape_ffmpeg_filter_path(ass_path)
+    vf = (
+        f"ass='{escaped_ass}',"
+        "fade=t=in:st=0:d=0.28,"
+        f"fade=t=out:st={duration - 0.30:.2f}:d=0.30,"
+        "format=yuv420p"
+    )
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-loglevel",
+        "error",
+        "-threads",
+        "2",
+        "-f",
+        "rawvideo",
+        "-vcodec",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-s",
+        f"{VIDEO_WIDTH}x{VIDEO_HEIGHT}",
+        "-r",
+        str(VIDEO_FPS),
+        "-i",
+        "pipe:0",
+        "-i",
+        str(jingle_path),
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
+        "-vf",
+        vf,
+        "-t",
+        f"{duration:.3f}",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "superfast",
+        "-crf",
+        "22",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-b:a",
+        "160k",
+        "-movflags",
+        "+faststart",
+        str(output_path),
+    ]
+
+    with tempfile.TemporaryFile(mode="w+b") as stderr_file:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=stderr_file)
+        assert proc.stdin is not None
+        try:
+            for f_idx in range(total_frames):
+                t = f_idx / VIDEO_FPS
+                frame = backdrop.copy()
+
+                # Drifting fluffy pastel clouds
+                cloud_layer = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (0, 0, 0, 0))
+                cd = ImageDraw.Draw(cloud_layer)
+                c_alpha = 225 if kind == "intro" else 135
+                for cx0, cy0, spd in ((140, 110, 16), (620, 80, 11), (1020, 140, 14)):
+                    cx = int((cx0 + t * spd) % (VIDEO_WIDTH + 220)) - 110
+                    cd.ellipse((cx - 80, cy0 - 28, cx + 80, cy0 + 28), fill=(255, 252, 246, c_alpha))
+                    cd.ellipse((cx - 45, cy0 - 48, cx + 45, cy0 + 20), fill=(255, 252, 246, c_alpha))
+                frame.alpha_composite(cloud_layer)
+
+                ground_y = VIDEO_HEIGHT - 74
+                for idx_c, (sp, pos_x, flip_l, act) in enumerate(cast_slots):
+                    rig = rigs[sp]
+                    pop_in = min(1.0, max(0.0, (t - idx_c * 0.14) / 0.35))
+                    slide_y = int(round((1.0 - pop_in) ** 2 * 140))
+                    blink = 2 if (f_idx + idx_c * 21) % 68 in (60, 61) else 0
+                    pose_img, _jh, sh_pct = compose_character_pose(
+                        rig,
+                        t=t + idx_c * 0.3,
+                        beat_elapsed=t,
+                        is_speaking=False,
+                        emotion="excited" if kind == "intro" else "happy",
+                        action=act,  # type: ignore[arg-type]
+                        viseme=0,
+                        blink=blink,
+                        gaze_dx=0,
+                        facing_left=flip_l,
+                    )
+                    sw = max(1, int(round(shadow_base.width * rig.scale * (sh_pct / 100.0))))
+                    sh = max(1, int(round(shadow_base.height * rig.scale * (sh_pct / 100.0))))
+                    frame.alpha_composite(shadow_base.resize((sw, sh), Image.Resampling.BILINEAR), (pos_x - sw // 2, ground_y - sh // 2))
+                    frame.alpha_composite(pose_img, (pos_x - pose_img.width // 2, ground_y - int(round(pose_img.height * 0.92)) + slide_y))
+
+                _apply_atmosphere_overlay(frame, t=t, setting_time="morning" if kind == "intro" else "sunset", particles=particles)
+                proc.stdin.write(frame.convert("RGB").tobytes())
+
+            proc.stdin.close()
+            ret = proc.wait()
+            stderr_file.seek(0)
+            stderr_out = stderr_file.read().decode("utf-8", errors="replace")
+            if ret != 0:
+                raise RuntimeError(f"שגיאת FFmpeg ברינדור פתיח/סגיר ({kind}): {stderr_out[-500:]}")
+        finally:
+            if proc.stdin and not proc.stdin.closed:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            ass_path.unlink(missing_ok=True)
+
+    return output_path
+

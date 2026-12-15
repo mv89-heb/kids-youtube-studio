@@ -263,3 +263,112 @@ def build_scene_dialogue_audio(
         raise RuntimeError(f"שגיאת FFmpeg במיקס דיאלוג ואפקטים: {res.stderr[-500:]}")
 
     return output_wav_path, beat_intervals, total_duration
+
+
+def synthesize_theme_jingle(
+    output_path: Path,
+    *,
+    kind: Literal["intro", "outro"] = "intro",
+    sr: int = SFX_SAMPLE_RATE,
+) -> Path:
+    """Synthesize a cheerful, warm 3.6s original marimba + celesta TV theme jingle (copyright-free)."""
+    duration = 3.6
+    total = int(sr * duration)
+    samples = [0.0] * total
+
+    if kind == "intro":
+        # Playful bouncy C-major pentatonic TV opener (C5-E5-G5-A5-G5-C6)
+        melody = [
+            (0.10, 523.25, 0.34, 0.28),
+            (0.42, 659.25, 0.32, 0.28),
+            (0.74, 783.99, 0.36, 0.30),
+            (1.12, 880.00, 0.32, 0.28),
+            (1.46, 783.99, 0.30, 0.26),
+            (1.80, 1046.50, 0.72, 0.32),
+            (2.45, 783.99, 0.35, 0.22),
+            (2.78, 1046.50, 0.75, 0.28),
+        ]
+        bass = [
+            (0.10, 261.63, 0.90, 0.16),
+            (1.10, 220.00, 0.85, 0.15),
+            (1.80, 261.63, 1.50, 0.17),
+        ]
+    else:
+        # Warm gentle resolving TV outro (G5-E5-D5-C5 with soft sparkle)
+        melody = [
+            (0.15, 783.99, 0.45, 0.26),
+            (0.62, 659.25, 0.45, 0.26),
+            (1.10, 587.33, 0.50, 0.25),
+            (1.65, 523.25, 1.25, 0.30),
+            (2.20, 783.99, 0.65, 0.18),
+            (2.55, 1046.50, 0.90, 0.20),
+        ]
+        bass = [
+            (0.15, 196.00, 1.35, 0.14),
+            (1.65, 261.63, 1.75, 0.16),
+        ]
+
+    for start_s, freq, dur_s, amp in melody + bass:
+        tone = _soft_tone(freq, dur_s, amp=amp, sr=sr)
+        offset = int(start_s * sr)
+        for i, v in enumerate(tone):
+            if offset + i < total:
+                samples[offset + i] += v
+
+    # Smooth fade-out on final 0.35s
+    fade_n = int(0.35 * sr)
+    for i in range(fade_n):
+        idx = total - fade_n + i
+        if 0 <= idx < total:
+            samples[idx] *= 1.0 - (i / max(1, fade_n))
+
+    return _write_mono_wav(samples, output_path, sample_rate=sr)
+
+
+def synthesize_cartoon_music_bed(
+    output_path: Path,
+    *,
+    loop_seconds: float = 16.0,
+    sr: int = SFX_SAMPLE_RATE,
+) -> Path:
+    """Synthesize a warm, gentle, loopable 16s acoustic-marimba kids TV underscore (100% original).
+
+    Designed to sit softly beneath Hebrew dialogue and duck smoothly via FFmpeg sidechaincompress.
+    """
+    total = int(sr * loop_seconds)
+    samples = [0.0] * total
+
+    # 4 warm bars (4s each, 120 BPM quarter=0.5s): C -> Am -> F -> G
+    chords = [
+        (0.0, 261.63, (523.25, 659.25, 783.99, 659.25, 523.25, 783.99, 659.25, 587.33)),
+        (4.0, 220.00, (440.00, 523.25, 659.25, 523.25, 440.00, 659.25, 523.25, 493.88)),
+        (8.0, 174.61, (349.23, 440.00, 523.25, 440.00, 523.25, 659.25, 523.25, 440.00)),
+        (12.0, 196.00, (392.00, 493.88, 587.33, 493.88, 587.33, 659.25, 587.33, 523.25)),
+    ]
+
+    for bar_start, bass_freq, arp_notes in chords:
+        # Soft warm plucked bass on beats 1 and 3
+        for beat_off in (0.0, 2.0):
+            bt = _soft_tone(bass_freq, 1.4, amp=0.14, sr=sr)
+            start = int((bar_start + beat_off) * sr)
+            for i, v in enumerate(bt):
+                if start + i < total:
+                    samples[start + i] += v
+
+        # Gentle marimba eighth-note pulse
+        for step_idx, note_freq in enumerate(arp_notes):
+            nt = _soft_tone(note_freq, 0.42, amp=0.13 if step_idx % 2 == 0 else 0.09, sr=sr)
+            start = int((bar_start + step_idx * 0.5) * sr)
+            for i, v in enumerate(nt):
+                if start + i < total:
+                    samples[start + i] += v
+
+    # Subtle seamless loop boundary cross-taper (20ms)
+    edge = int(0.02 * sr)
+    for i in range(edge):
+        g = i / max(1, edge)
+        samples[i] *= g
+        samples[total - 1 - i] *= g
+
+    return _write_mono_wav(samples, output_path, sample_rate=sr)
+

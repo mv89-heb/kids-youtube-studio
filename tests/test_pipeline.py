@@ -665,7 +665,17 @@ def test_run_video_pipeline_cartoon_tv_uses_multi_character_voices_and_sfx(monke
         output_path.write_bytes(b"mp4-bytes")
         return output_path
 
+    bumper_kinds = []
+
+    def fake_bumper(*, kind, output_path, **kwargs):
+        bumper_kinds.append(kind)
+        output_path.write_bytes(b"bumper-mp4")
+        return output_path
+
+    concat_kwargs = {}
+
     def fake_concat(*, output_path, **kwargs):
+        concat_kwargs.update(kwargs)
         output_path.write_bytes(b"final-mp4")
         return output_path
 
@@ -673,8 +683,9 @@ def test_run_video_pipeline_cartoon_tv_uses_multi_character_voices_and_sfx(monke
     monkeypatch.setattr(pipeline, "generate_scene_narration", fake_tts)
     monkeypatch.setattr(pipeline, "build_scene_dialogue_audio", fake_mix)
     monkeypatch.setattr(pipeline, "create_cartoon_tv_scene_clip", fake_cartoon_clip)
+    monkeypatch.setattr(pipeline, "create_series_bumper_clip", fake_bumper)
     monkeypatch.setattr(pipeline, "concat_and_mix_video", fake_concat)
-    monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 5.38)
+    monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 12.58)
     monkeypatch.setattr(pipeline, "resolve_binary", lambda name: name)
 
     result = pipeline.run_video_pipeline(
@@ -693,4 +704,20 @@ def test_run_video_pipeline_cartoon_tv_uses_multi_character_voices_and_sfx(monke
     assert all(c[2] is not None for c in tts_calls)
     assert len(rendered_beats) == 2
     assert rendered_beats[0].speaker == "hero" and rendered_beats[1].speaker == "dad"
+    assert bumper_kinds == ["intro", "outro"]
+    assert concat_kwargs.get("use_procedural_bed") is True
+    assert concat_kwargs.get("auto_duck") is True
+
+
+def test_sound_design_jingles_and_music_bed_generate_valid_wavs(tmp_path):
+    from app import sound_design
+
+    intro_wav = sound_design.synthesize_theme_jingle(tmp_path / "intro.wav", kind="intro")
+    outro_wav = sound_design.synthesize_theme_jingle(tmp_path / "outro.wav", kind="outro")
+    bed_wav = sound_design.synthesize_cartoon_music_bed(tmp_path / "bed.wav", loop_seconds=8.0)
+
+    assert intro_wav.stat().st_size > 100_000
+    assert outro_wav.stat().st_size > 100_000
+    assert bed_wav.stat().st_size > 300_000
+
 

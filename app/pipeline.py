@@ -41,6 +41,7 @@ from app.cartoon_engine import (
     SpeakerId,
     TimedBeat,
     create_cartoon_tv_scene_clip,
+    create_series_bumper_clip,
 )
 from app.puppet_animator import create_puppet_scene_clip
 from app.rights import is_provider_approved_for_upload
@@ -52,7 +53,7 @@ from app.series import (
     get_cast_speech_style,
     get_cast_voice,
 )
-from app.sound_design import SfxKind, build_scene_dialogue_audio
+from app.sound_design import SfxKind, build_scene_dialogue_audio, synthesize_cartoon_music_bed
 from app.youtube_uploader import upload_video_to_youtube
 
 logger = logging.getLogger(__name__)
@@ -1073,20 +1074,34 @@ def concat_and_mix_video(
     work_dir: Path,
     output_path: Path,
     bg_music_path: Optional[Path] = None,
+    use_procedural_bed: bool = False,
+    auto_duck: bool = False,
+    intro_clip_override: Optional[Path] = None,
+    outro_clip_override: Optional[Path] = None,
 ) -> Path:
-    """Concatenate all scene clips and optionally mix license-verified background music at volume=0.10."""
+    """Concatenate all scene clips and optionally mix background music (with voice ducking for TV mode)."""
     ffmpeg_bin = resolve_binary("ffmpeg")
     if not clip_paths:
         raise RuntimeError("אין קליפים לאיחוד.")
 
     resolved_bg_music = bg_music_path if bg_music_path is not None else get_bg_music_path()
+    is_procedural = False
+    if resolved_bg_music is None and use_procedural_bed:
+        resolved_bg_music = synthesize_cartoon_music_bed(work_dir / "procedural_bed.wav")
+        is_procedural = True
 
     ordered_clips: list[Path] = []
     if SERIES_INTRO_PATH.exists() and SERIES_INTRO_PATH.stat().st_size > 0:
         ordered_clips.append(_normalize_bumper_clip(SERIES_INTRO_PATH, work_dir / "bumper_intro.mp4"))
+    elif intro_clip_override is not None and intro_clip_override.is_file():
+        ordered_clips.append(intro_clip_override)
+
     ordered_clips.extend(clip_paths)
+
     if SERIES_OUTRO_PATH.exists() and SERIES_OUTRO_PATH.stat().st_size > 0:
         ordered_clips.append(_normalize_bumper_clip(SERIES_OUTRO_PATH, work_dir / "bumper_outro.mp4"))
+    elif outro_clip_override is not None and outro_clip_override.is_file():
+        ordered_clips.append(outro_clip_override)
 
     concat_list_path = work_dir / "concat_list.txt"
     lines = []
@@ -1116,6 +1131,20 @@ def concat_and_mix_video(
     if resolved_bg_music is not None and resolved_bg_music.exists() and resolved_bg_music.stat().st_size > 0:
         total_duration = probe_media_duration(merged_path)
         fade_start = max(0.0, total_duration - 2.0)
+        bg_vol = "0.24" if is_procedural else "0.10"
+        if auto_duck:
+            audio_filter = (
+                "[0:a]asplit=2[v_main][v_sc];"
+                f"[1:a]aresample=44100,aformat=channel_layouts=stereo,volume={bg_vol},"
+                f"afade=t=in:st=0:d=1.2,afade=t=out:st={fade_start:.2f}:d=2.0[bg_raw];"
+                "[bg_raw][v_sc]sidechaincompress=threshold=0.03:ratio=5:attack=40:release=420[bg_ducked];"
+                "[v_main][bg_ducked]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
+            )
+        else:
+            audio_filter = (
+                f"[1:a]volume={bg_vol},afade=t=out:st={fade_start:.2f}:d=2.0[bg];"
+                "[0:a][bg]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
+            )
         mix_cmd = [
             ffmpeg_bin,
             "-y",
@@ -1126,10 +1155,7 @@ def concat_and_mix_video(
             "-i",
             str(resolved_bg_music),
             "-filter_complex",
-            (
-                f"[1:a]volume=0.10,afade=t=out:st={fade_start:.2f}:d=2.0[bg];"
-                "[0:a][bg]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
-            ),
+            audio_filter,
             "-map",
             "0:v:0",
             "-map",
@@ -1405,13 +1431,40 @@ def run_video_pipeline(
                     )
             clip_paths.append(scene_clip_path)
 
-        # 4. Concat & background music mix
-        report(86, "מאחד את כל הסצנות ומוסיף מוזיקת רקע...", None)
+        # 4. Optional animated TV intro/outro bumpers + concat & ducked background music mix
+        intro_override: Optional[Path] = None
+        outro_override: Optional[Path] = None
+        if use_cartoon_tv:
+            ffmpeg_bin = resolve_binary("ffmpeg")
+            if not (SERIES_INTRO_PATH.exists() and SERIES_INTRO_PATH.stat().st_size > 0):
+                report(84, "מרנדר פתיח סדרה מונפש עם ג'ינגל מקורי...", None)
+                intro_override = create_series_bumper_clip(
+                    kind="intro",
+                    episode_title=storyboard.youtube_title,
+                    output_path=work_dir / "tv_intro.mp4",
+                    work_dir=work_dir,
+                    ffmpeg_bin=ffmpeg_bin,
+                )
+            if not (SERIES_OUTRO_PATH.exists() and SERIES_OUTRO_PATH.stat().st_size > 0):
+                report(85, "מרנדר סגיר סדרה מונפש...", None)
+                outro_override = create_series_bumper_clip(
+                    kind="outro",
+                    episode_title=storyboard.youtube_title,
+                    output_path=work_dir / "tv_outro.mp4",
+                    work_dir=work_dir,
+                    ffmpeg_bin=ffmpeg_bin,
+                )
+
+        report(86, "מאחד את כל הסצנות ומוסיף מוזיקת רקע עם הנמכה אוטומטית בדיבור...", None)
         final_video_path = work_dir / "final_video.mp4"
         concat_and_mix_video(
             clip_paths=clip_paths,
             work_dir=work_dir,
             output_path=final_video_path,
+            use_procedural_bed=use_cartoon_tv,
+            auto_duck=use_cartoon_tv,
+            intro_clip_override=intro_override,
+            outro_clip_override=outro_override,
         )
         final_duration = probe_media_duration(final_video_path)
         final_size_mb = round(final_video_path.stat().st_size / (1024 * 1024), 2)
