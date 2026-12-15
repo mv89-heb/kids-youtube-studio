@@ -102,7 +102,7 @@ def _push_and_wait_kaggle_kernel(
 
     kernel_meta = {
         "id": f"{username}/{kernel_slug}",
-        "title": "Kids YouTube Studio I2V Animator",
+        "title": "Kids YouTube Studio I2V",
         "code_file": "animate_episode.py",
         "language": "python",
         "kernel_type": "script",
@@ -115,11 +115,15 @@ def _push_and_wait_kaggle_kernel(
     }
     (kernel_dir / "kernel-metadata.json").write_text(json.dumps(kernel_meta, indent=2), encoding="utf-8")
 
-    _run_kaggle(["kernels", "push", "-p", str(kernel_dir)])
+    push_res = _run_kaggle(["kernels", "push", "-p", str(kernel_dir)])
+    push_combined = f"{push_res.stdout} {push_res.stderr}".strip()
+    if "kernel push error" in push_combined.lower() or "error:" in push_combined.lower():
+        raise RuntimeError(f"Kaggle kernel push failed immediately: {push_combined}")
 
     kernel_ref = f"{username}/{kernel_slug}"
     deadline = time.time() + timeout_minutes * 60
     time.sleep(20)
+    consecutive_access_errors = 0
     while time.time() < deadline:
         status_res = _run_kaggle(["kernels", "status", kernel_ref], check=False)
         combined = f"{status_res.stdout} {status_res.stderr}".lower()
@@ -128,6 +132,12 @@ def _push_and_wait_kaggle_kernel(
             break
         if "error" in combined or "cancel" in combined:
             raise RuntimeError(f"Kaggle GPU kernel failed: {combined.strip()}")
+        if "cannot access kernel" in combined or "denied" in combined:
+            consecutive_access_errors += 1
+            if consecutive_access_errors >= 3:
+                raise RuntimeError(f"Kaggle kernel is inaccessible after push: {combined.strip()}")
+        else:
+            consecutive_access_errors = 0
         time.sleep(30)
     else:
         raise TimeoutError(f"Kaggle GPU kernel timed out after {timeout_minutes} minutes.")
