@@ -108,6 +108,7 @@ MAX_UPLOAD_CLIPS = 30
 MAX_CLIP_BYTES = 45 * 1024 * 1024
 _EXPORTS: dict[str, Path] = {}
 _SHORT_EXPORTS: dict[str, Path] = {}
+_THUMB_EXPORTS: dict[str, Path] = {}
 _KITS: dict[str, dict] = {}
 _JOB_ID_RE = re.compile(r"^[a-f0-9]{8,32}$")
 
@@ -147,6 +148,13 @@ def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
         shutil.copy2(short_src, short_dest)
         _SHORT_EXPORTS[job_id] = short_dest
         meta["short_download_url"] = f"/api/download-short/{job_id}"
+
+    thumb_src = source_path.parent / "episode_thumbnail.jpg"
+    if thumb_src.is_file() and thumb_src.stat().st_size > 0:
+        thumb_dest = EXPORT_DIR / f"{job_id}_thumb.jpg"
+        shutil.copy2(thumb_src, thumb_dest)
+        _THUMB_EXPORTS[job_id] = thumb_dest
+        meta["thumbnail_download_url"] = f"/api/download-thumbnail/{job_id}"
 
     return meta
 
@@ -993,6 +1001,20 @@ async def download_short_video(job_id: str):
         path=short_path,
         media_type="video/mp4",
         filename=f"kids-youtube-studio-{job_id}-short-9x16.mp4",
+    )
+
+
+@app.get("/api/download-thumbnail/{job_id}", dependencies=[Depends(require_studio_auth)])
+async def download_thumbnail(job_id: str):
+    if not _JOB_ID_RE.match(job_id or ""):
+        raise HTTPException(status_code=404, detail="מזהה ריצה לא תקין.")
+    thumb_path = _THUMB_EXPORTS.get(job_id)
+    if thumb_path is None or not thumb_path.is_file():
+        raise HTTPException(status_code=404, detail="תמונת ה-Thumbnail אינה זמינה או שפג תוקפה.")
+    return FileResponse(
+        path=thumb_path,
+        media_type="image/jpeg",
+        filename=f"kids-youtube-studio-{job_id}-thumbnail.jpg",
     )
 
 

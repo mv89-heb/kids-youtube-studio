@@ -632,6 +632,7 @@
     }
     .dl-btn:hover { filter: brightness(1.08); }
     .dl-btn.short { background: linear-gradient(135deg, #ec4899, #8b5cf6); }
+    .dl-btn.thumb { background: linear-gradient(135deg, #0ea5e9, #2563eb); }
     .dl-btn.yt { background: linear-gradient(135deg, #ef4444, #dc2626); }
 
     /* Episode Library & Category Filter Pills */
@@ -1448,6 +1449,14 @@
           a.setAttribute("download", "");
           actions.appendChild(a);
         }
+        if (r.thumbnail_download_url) {
+          const a = document.createElement("a");
+          a.href = r.thumbnail_download_url;
+          a.className = "dl-btn thumb";
+          a.textContent = "🖼 הורד Thumbnail (1280×720)";
+          a.setAttribute("download", "");
+          actions.appendChild(a);
+        }
         if (r.kit_download_url) {
           const a = document.createElement("a");
           a.href = r.kit_download_url;
@@ -1479,6 +1488,9 @@
           if (r.short_download_url) {
             downloadsToRun.push([r.short_download_url, `kids-youtube-studio-${data.job_id}-short-9x16.mp4`]);
           }
+          if (r.thumbnail_download_url) {
+            downloadsToRun.push([r.thumbnail_download_url, `kids-youtube-studio-${data.job_id}-thumbnail.jpg`]);
+          }
           downloadsToRun.forEach(([url, fname], idx) => {
             setTimeout(() => triggerBrowserDownload(url, fname), idx * 1200);
           });
@@ -1487,9 +1499,11 @@
             dlNote.style.marginTop = "9px";
             dlNote.style.color = "#86efac";
             dlNote.style.fontSize = "0.82rem";
-            dlNote.textContent = downloadsToRun.length > 1
-              ? "✓ ההורדה האוטומטית למחשב הופעלה (הפרק המלא + Short 9:16)."
-              : "✓ ההורדה האוטומטית למחשב הופעלה.";
+            dlNote.textContent = downloadsToRun.length >= 3
+              ? "✓ ההורדה האוטומטית למחשב הופעלה (פרק מלא + Short 9:16 + Thumbnail)."
+              : downloadsToRun.length === 2
+                ? "✓ ההורדה האוטומטית למחשב הופעלה (הפרק המלא + Short 9:16)."
+                : "✓ ההורדה האוטומטית למחשב הופעלה.";
             resultBox.appendChild(dlNote);
           }
         }
