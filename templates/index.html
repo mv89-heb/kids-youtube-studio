@@ -882,6 +882,17 @@
               </span>
             </label>
 
+            <label class="toggle-row" for="auto_download">
+              <span class="toggle-text">
+                <span class="toggle-title">הורדה אוטומטית למחשב בסיום ההפקה</span>
+                <span class="toggle-sub">שומר אוטומטית את הפרק המלא (16:9) ואת ה-Short (9:16) לתיקיית ההורדות מיד בסיום.</span>
+              </span>
+              <span class="switch-wrap">
+                <input type="checkbox" id="auto_download" name="auto_download" checked />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+
             <label class="toggle-row" for="auto_upload">
               <span class="toggle-text">
                 <span class="toggle-title">העלאה אוטומטית ליוטיוב (Made for Kids)</span>
@@ -1146,6 +1157,28 @@
     const durationSelect = document.getElementById("duration_minutes");
     const voiceSelect = document.getElementById("voice");
     const seriesLockCheckbox = document.getElementById("series_character_lock");
+    const autoDownloadCheckbox = document.getElementById("auto_download");
+
+    // Persist auto-download preference across sessions (default ON)
+    try {
+      const savedAutoDl = localStorage.getItem("studio_auto_download");
+      if (savedAutoDl !== null) autoDownloadCheckbox.checked = savedAutoDl === "true";
+      autoDownloadCheckbox.addEventListener("change", () => {
+        try { localStorage.setItem("studio_auto_download", String(autoDownloadCheckbox.checked)); } catch (_) {}
+      });
+    } catch (_) {}
+
+    const autoDownloadedJobs = new Set();
+
+    function triggerBrowserDownload(url, filename) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename || "";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 500);
+    }
 
     const emptyState = document.getElementById("emptyState");
     const progressWrap = document.getElementById("progressWrap");
@@ -1434,6 +1467,33 @@
         }
         if (actions.children.length) resultBox.appendChild(actions);
 
+        // Automatic download to user's computer once per completed job
+        if (autoDownloadCheckbox.checked && data.job_id && !autoDownloadedJobs.has(data.job_id)) {
+          autoDownloadedJobs.add(data.job_id);
+          const downloadsToRun = [];
+          if (r.download_url) {
+            downloadsToRun.push([r.download_url, `kids-youtube-studio-${data.job_id}.mp4`]);
+          } else if (r.kit_download_url) {
+            downloadsToRun.push([r.kit_download_url, `animation_kit_${data.job_id}.zip`]);
+          }
+          if (r.short_download_url) {
+            downloadsToRun.push([r.short_download_url, `kids-youtube-studio-${data.job_id}-short-9x16.mp4`]);
+          }
+          downloadsToRun.forEach(([url, fname], idx) => {
+            setTimeout(() => triggerBrowserDownload(url, fname), idx * 1200);
+          });
+          if (downloadsToRun.length) {
+            const dlNote = document.createElement("div");
+            dlNote.style.marginTop = "9px";
+            dlNote.style.color = "#86efac";
+            dlNote.style.fontSize = "0.82rem";
+            dlNote.textContent = downloadsToRun.length > 1
+              ? "✓ ההורדה האוטומטית למחשב הופעלה (הפרק המלא + Short 9:16)."
+              : "✓ ההורדה האוטומטית למחשב הופעלה.";
+            resultBox.appendChild(dlNote);
+          }
+        }
+
         if (r.upload_blocked_reason) {
           const blockEl = document.createElement("div");
           blockEl.style.marginTop = "8px";
@@ -1455,6 +1515,7 @@
 
       if (st === "completed" || st === "failed") {
         stopPolling();
+        try { localStorage.removeItem("studio_active_job_id"); } catch (_) {}
         submitBtn.disabled = false;
         submitBtn.textContent = "התחל הפקת פרק מצויר";
         generateKitBtn.disabled = false;
@@ -1524,6 +1585,7 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "שגיאה בפתיחת משימת הייצור.");
         activeJobId = data.job_id;
+        try { localStorage.setItem("studio_active_job_id", activeJobId); } catch (_) {}
         showNotice("ok", `המשימה #${activeJobId} התחילה בהצלחה.`);
         stopPolling();
         await pollStatus(activeJobId);
@@ -1702,6 +1764,15 @@
         assembleKitBtn.textContent = "הרכב סרטון מונפש סופי";
       }
     });
+    // Resume active job after accidental page refresh so auto-download still triggers
+    try {
+      const savedJobId = localStorage.getItem("studio_active_job_id");
+      if (savedJobId) {
+        activeJobId = savedJobId;
+        pollStatus(activeJobId);
+        pollTimer = setInterval(() => pollStatus(activeJobId), 3000);
+      }
+    } catch (_) {}
   </script>
 </body>
 </html>
