@@ -33,6 +33,7 @@ from google import genai
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.canva_client import generate_thumbnail_via_canva, get_canva_readiness
 from app.cartoon_engine import (
     ActionType,
     CameraShotType,
@@ -1407,6 +1408,7 @@ def run_video_pipeline(
     series_character_lock: bool = True,
     animation_mode: Literal["cartoon_tv", "puppet_2d", "storybook"] = "storybook",
     show_subtitles: bool = False,
+    use_canva_thumbnail: bool = True,
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
     on_complete_before_cleanup: Optional[Callable[[Path, Storyboard], Optional[dict]]] = None,
@@ -1711,6 +1713,30 @@ def run_video_pipeline(
             except Exception as short_exc:
                 logger.warning("Could not generate vertical Short for job %s: %s", job_id, short_exc)
 
+        # Ensure episode_thumbnail.jpg exists for all modes & optionally upgrade via Canva Brand Template
+        thumbnail_provider = "cartoon_tv" if use_cartoon_tv else "scene_image"
+        thumb_path = work_dir / "episode_thumbnail.jpg"
+        if first_scene_image and first_scene_image.is_file():
+            if first_scene_image.resolve() != thumb_path.resolve() and not thumb_path.is_file():
+                shutil.copy2(first_scene_image, thumb_path)
+                first_scene_image = thumb_path
+
+            if use_canva_thumbnail and get_canva_readiness().get("api_ready"):
+                try:
+                    report(89, "מעצב Thumbnail ממותג אוטומטית דרך תבנית Canva...", None)
+                    first_scene_image = generate_thumbnail_via_canva(
+                        scene_image_path=first_scene_image,
+                        title_he=storyboard.youtube_title,
+                        output_path=thumb_path,
+                    )
+                    thumbnail_provider = "canva"
+                except Exception as canva_exc:
+                    logger.warning(
+                        "Canva thumbnail autofill failed for job %s (%s); keeping local thumbnail.",
+                        job_id,
+                        canva_exc,
+                    )
+
         completion_metadata: dict = {}
         if on_complete_before_cleanup:
             completion_metadata = on_complete_before_cleanup(final_video_path, storyboard) or {}
@@ -1726,6 +1752,7 @@ def run_video_pipeline(
             "tts_provider": "gemini-tts",
             "voice": selected_voice,
             "bg_music_applied": is_bg_music_ready(),
+            "thumbnail_provider": thumbnail_provider,
             "uploaded": False,
             "upload_blocked_reason": None,
             "youtube_url": None,

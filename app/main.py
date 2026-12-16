@@ -21,6 +21,11 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
+from app.canva_client import (
+    check_canva_connection,
+    export_thumbnail_to_canva_design,
+    get_canva_readiness,
+)
 from app.pipeline import (
     ALLOWED_VOICES,
     assemble_video_from_kit,
@@ -241,7 +246,7 @@ def _now_full_24h() -> str:
     return datetime.now().strftime("%d/%m/%Y %H:%M:%S")
 
 
-def _env_readiness() -> dict[str, bool]:
+def _env_readiness() -> dict:
     gemini_ready = bool(os.getenv("GEMINI_API_KEY", "").strip())
     youtube_ready = (
         all(bool(os.getenv(key, "").strip()) for key in (
@@ -252,10 +257,14 @@ def _env_readiness() -> dict[str, bool]:
         and os.getenv("YOUTUBE_UPLOAD_PROJECT_ID", "").strip().startswith("mfk110-")
     )
     bg_music_ready = is_bg_music_ready()
+    canva = get_canva_readiness()
     return {
         "gemini_ready": gemini_ready,
         "youtube_ready": youtube_ready,
         "bg_music_ready": bg_music_ready,
+        "canva_ready": canva["auth_configured"],
+        "canva_api_ready": canva["api_ready"],
+        "canva_links": canva["brand_links"],
     }
 
 
@@ -290,6 +299,10 @@ class GenerateRequest(BaseModel):
     show_subtitles: bool = Field(
         default=False,
         description="האם לצרוב כתוביות בעברית על הסרטון (כבוי = מראה טלוויזיוני נקי)",
+    )
+    use_canva_thumbnail: bool = Field(
+        default=True,
+        description="הפקת Thumbnail אוטומטית דרך תבנית Canva כאשר Canva Connect API מוגדר",
     )
 
 
@@ -354,6 +367,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             series_character_lock=payload.series_character_lock,
             animation_mode=payload.animation_mode,
             show_subtitles=payload.show_subtitles,
+            use_canva_thumbnail=payload.use_canva_thumbnail,
             progress_callback=on_progress,
             on_complete_before_cleanup=lambda video_path, _storyboard: _preserve_generated_video(job_id, video_path),
         )
@@ -1016,6 +1030,44 @@ async def download_thumbnail(job_id: str):
         media_type="image/jpeg",
         filename=f"kids-youtube-studio-{job_id}-thumbnail.jpg",
     )
+
+
+@app.get("/api/canva-status", dependencies=[Depends(require_studio_auth)])
+async def canva_status():
+    return check_canva_connection()
+
+
+@app.post("/api/canva/export-job/{job_id}", dependencies=[Depends(require_studio_auth)])
+async def export_job_to_canva(job_id: str):
+    if not _JOB_ID_RE.match(job_id or ""):
+        raise HTTPException(status_code=404, detail="מזהה ריצה לא תקין.")
+    thumb_path = _THUMB_EXPORTS.get(job_id)
+    if thumb_path is None or not thumb_path.is_file():
+        raise HTTPException(status_code=404, detail="תמונת ה-Thumbnail אינה זמינה או שפג תוקפה.")
+
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id) or {}
+    title_he = (
+        (job.get("result") or {}).get("youtube_title")
+        or job.get("youtube_title")
+        or job.get("topic")
+        or f"פרק {job_id}"
+    )
+
+    try:
+        exported = export_thumbnail_to_canva_design(thumb_path, title_he=title_he)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Canva export failed for job %s", job_id)
+        raise HTTPException(status_code=502, detail=f"שגיאה בשליחת העיצוב ל-Canva: {exc}") from exc
+
+    return {
+        "job_id": job_id,
+        "design_id": exported.get("design_id"),
+        "edit_url": exported.get("edit_url"),
+        "view_url": exported.get("view_url"),
+    }
 
 
 @app.get("/api/status/{job_id}", dependencies=[Depends(require_studio_auth)])

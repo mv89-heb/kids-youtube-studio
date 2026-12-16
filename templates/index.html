@@ -752,6 +752,10 @@
           <span class="dot {{ 'ok' if env.bg_music_ready else 'warn' }}"></span>
           מוזיקה {{ 'מאומתת' if env.bg_music_ready else 'פסקול מובנה ($0)' }}
         </span>
+        <span class="pill" title="חיבור Canva Connect API ותיקיית מיתוג הערוץ">
+          <span class="dot {{ 'ok' if env.canva_ready else 'warn' }}"></span>
+          Canva {{ 'מחובר' if env.canva_ready else 'תיקייה מוכנה' }}
+        </span>
         <span class="pill clock" id="liveClock">{{ server_time }}</span>
       </div>
     </header>
@@ -879,6 +883,17 @@
               </span>
               <span class="switch-wrap">
                 <input type="checkbox" id="show_subtitles" name="show_subtitles" />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row" for="use_canva_thumbnail">
+              <span class="toggle-text">
+                <span class="toggle-title">עיצוב Thumbnail אוטומטי דרך Canva</span>
+                <span class="toggle-sub">ממלא אוטומטית תבנית Canva כאשר ה-API מחובר (עם גיבוי מובנה ב-$0).</span>
+              </span>
+              <span class="switch-wrap">
+                <input type="checkbox" id="use_canva_thumbnail" name="use_canva_thumbnail" checked />
                 <span class="switch-slider"></span>
               </span>
             </label>
@@ -1041,7 +1056,7 @@
       <div class="conn-grid">
         <section class="card" id="automationCard">
           <div class="card-header">
-            <h2>אוטומציה יומית (Neon Postgres)</h2>
+            <h2>אוטומציה יומית של הערוץ (Neon Postgres)</h2>
             <button type="button" class="secondary" id="refreshAutomationBtn">רענן סטטוס</button>
           </div>
           <div id="automationStatus" class="hint" style="margin-top:0;font-size:0.9rem;">בודק חיבור לאוטומציה...</div>
@@ -1061,6 +1076,33 @@
             • פרויקט העלאה ייעודי: חייב להתחיל ב-<code>mfk110-</code>.<br />
             • העלאה חסומה אוטומטית עד לאישור <code>assets/content_rights_manifest.json</code>.<br />
             • פרסום ציבורי מושבת כברירת מחדל (<code>AUTO_PUBLISH_ENABLED=false</code>).
+          </div>
+        </section>
+
+        <section class="card" id="canvaStudioCard">
+          <div class="card-header">
+            <h2>Canva Studio וחיבור Connect API</h2>
+            <button type="button" class="secondary" id="canvaCheckBtn">בדוק חיבור Canva</button>
+          </div>
+          <div class="pill" id="canvaCheckResult" role="status" aria-live="polite" style="display:inline-flex;margin-bottom:14px;">
+            {{ 'Canva API מוגדר — לחץ לבדיקה' if env.canva_ready else 'תיקיית המיתוג ב-Canva מוכנה (חבר API ב-Render לאוטומציה מלאה)' }}
+          </div>
+          <div class="download-actions" style="margin-top:0;margin-bottom:12px;">
+            {% if env.canva_links.folder_url %}
+            <a href="{{ env.canva_links.folder_url }}" target="_blank" rel="noopener noreferrer" class="dl-btn thumb">
+              🎨 פתח תיקיית Canva — {{ series_name }}
+            </a>
+            {% endif %}
+            {% if env.canva_links.thumbnail_edit_url %}
+            <a href="{{ env.canva_links.thumbnail_edit_url }}" target="_blank" rel="noopener noreferrer" class="dl-btn">
+              🖼 פתח תבנית Thumbnail ב-Canva
+            </a>
+            {% endif %}
+          </div>
+          <div class="hint" style="line-height:1.7;">
+            • הגדר ב-Render את <code>CANVA_CLIENT_ID</code>, <code>CANVA_CLIENT_SECRET</code>, <code>CANVA_REFRESH_TOKEN</code> (בעזרת <code>scripts/get_canva_token.py</code>).<br />
+            • הגדר <code>CANVA_THUMBNAIL_TEMPLATE_ID</code> להפקת Thumbnails אוטומטית מכל פרק.<br />
+            • בסיום כל פרק ניתן לשלוח את ה-Thumbnail ישירות לעריכה ב-Canva בלחיצה אחת.
           </div>
         </section>
       </div>
@@ -1456,6 +1498,30 @@
           a.textContent = "🖼 הורד Thumbnail (1280×720)";
           a.setAttribute("download", "");
           actions.appendChild(a);
+
+          const canvaBtn = document.createElement("button");
+          canvaBtn.type = "button";
+          canvaBtn.className = "dl-btn";
+          canvaBtn.textContent = "🎨 ערוך Thumbnail ב-Canva";
+          canvaBtn.addEventListener("click", async () => {
+            canvaBtn.disabled = true;
+            canvaBtn.textContent = "שולח ל-Canva...";
+            try {
+              const cRes = await fetch(`/api/canva/export-job/${encodeURIComponent(data.job_id)}`, { method: "POST" });
+              const cData = await cRes.json();
+              if (!cRes.ok) throw new Error(cData.detail || "חיבור Canva API אינו מוגדר.");
+              if (cData.edit_url) {
+                window.open(cData.edit_url, "_blank", "noopener,noreferrer");
+                canvaBtn.textContent = "✓ נפתח ב-Canva";
+              }
+            } catch (err) {
+              showNotice("err", err.message || "לא ניתן לשלוח ל-Canva כרגע.");
+              canvaBtn.textContent = "🎨 ערוך Thumbnail ב-Canva";
+            } finally {
+              canvaBtn.disabled = false;
+            }
+          });
+          actions.appendChild(canvaBtn);
         }
         if (r.kit_download_url) {
           const a = document.createElement("a");
@@ -1582,7 +1648,8 @@
         auto_upload: document.getElementById("auto_upload").checked,
         series_character_lock: seriesLockCheckbox.checked,
         animation_mode: animationModeSelect.value,
-        show_subtitles: document.getElementById("show_subtitles").checked
+        show_subtitles: document.getElementById("show_subtitles").checked,
+        use_canva_thumbnail: document.getElementById("use_canva_thumbnail").checked
       };
 
       submitBtn.disabled = true;
@@ -1778,6 +1845,28 @@
         assembleKitBtn.textContent = "הרכב סרטון מונפש סופי";
       }
     });
+    // Canva Connect API preflight check
+    const canvaCheckBtn = document.getElementById("canvaCheckBtn");
+    const canvaCheckResult = document.getElementById("canvaCheckResult");
+    if (canvaCheckBtn && canvaCheckResult) {
+      canvaCheckBtn.addEventListener("click", async () => {
+        canvaCheckBtn.disabled = true;
+        canvaCheckResult.textContent = "בודק חיבור מול Canva...";
+        try {
+          const res = await fetch("/api/canva-status", { cache: "no-store" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "שגיאה בבדיקת Canva.");
+          canvaCheckResult.textContent = data.message || (data.ok ? "מחובר ל-Canva" : "לא מחובר");
+          canvaCheckResult.style.color = data.ok ? "#86efac" : "#fcd34d";
+        } catch (err) {
+          canvaCheckResult.textContent = err.message || "שגיאה בבדיקת Canva.";
+          canvaCheckResult.style.color = "#fca5a5";
+        } finally {
+          canvaCheckBtn.disabled = false;
+        }
+      });
+    }
+
     // Resume active job after accidental page refresh so auto-download still triggers
     try {
       const savedJobId = localStorage.getItem("studio_active_job_id");

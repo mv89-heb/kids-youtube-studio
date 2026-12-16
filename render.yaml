@@ -42,3 +42,11 @@ services:
         value: "true"
       - key: AUTO_UPLOAD_PRIVACY_STATUS
         value: "private"
+      - key: CANVA_CLIENT_ID
+        sync: false
+      - key: CANVA_CLIENT_SECRET
+        sync: false
+      - key: CANVA_REFRESH_TOKEN
+        sync: false
+      - key: CANVA_THUMBNAIL_TEMPLATE_ID
+        sync: false
