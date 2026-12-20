@@ -303,7 +303,7 @@ def _env_readiness() -> dict:
 class GenerateRequest(BaseModel):
     topic: str = Field(..., min_length=2, max_length=260, description="נושא הסרטון")
     target_age: str = Field(default="4-6", min_length=1, max_length=30, description="גיל יעד")
-    duration_minutes: int = Field(default=4, ge=3, le=5, description="אורך הסרטון בדקות (3-5)")
+    duration_minutes: int = Field(default=4, ge=1, le=5, description="אורך הסרטון בדקות (1-5)")
     voice: Literal[
         "Sulafat",
         "Vindemiatrix",
@@ -351,6 +351,7 @@ def _update_job(job_id: str, **updates) -> None:
             return
         job.update(updates)
         job["updated_at"] = _now_24h()
+        job["last_activity_ts"] = time.time()
 
 
 def _persist_automation_job_state(job_id: str, status: str, error: str | None = None) -> None:
@@ -776,6 +777,15 @@ async def start_generation(payload: GenerateRequest):
     }
 
     with _JOBS_LOCK:
+        now_ts = time.time()
+        for existing in _JOBS.values():
+            if existing.get("status") in {"queued", "running"}:
+                last_ts = float(existing.get("last_activity_ts") or now_ts)
+                if now_ts - last_ts > 600:
+                    existing["status"] = "failed"
+                    existing["message"] = "המשימה לא הגיבה מעל 10 דקות ובוטלה אוטומטית."
+                    existing["error"] = "Timeout: המשימה נתקעה ושוחררה אוטומטית."
+                    existing["updated_at"] = _now_24h()
         active_jobs = sum(1 for job in _JOBS.values() if job.get("status") in {"queued", "running"})
         if active_jobs >= 1:
             raise HTTPException(
@@ -836,6 +846,15 @@ async def start_animation_kit(payload: GenerateRequest):
     }
 
     with _JOBS_LOCK:
+        now_ts = time.time()
+        for existing in _JOBS.values():
+            if existing.get("status") in {"queued", "running"}:
+                last_ts = float(existing.get("last_activity_ts") or now_ts)
+                if now_ts - last_ts > 600:
+                    existing["status"] = "failed"
+                    existing["message"] = "המשימה לא הגיבה מעל 10 דקות ובוטלה אוטומטית."
+                    existing["error"] = "Timeout: המשימה נתקעה ושוחררה אוטומטית."
+                    existing["updated_at"] = _now_24h()
         active_jobs = sum(1 for job in _JOBS.values() if job.get("status") in {"queued", "running"})
         if active_jobs >= 1:
             raise HTTPException(
@@ -991,6 +1010,15 @@ async def assemble_animation_kit(
     }
 
     with _JOBS_LOCK:
+        now_ts = time.time()
+        for existing in _JOBS.values():
+            if existing.get("status") in {"queued", "running"}:
+                last_ts = float(existing.get("last_activity_ts") or now_ts)
+                if now_ts - last_ts > 600:
+                    existing["status"] = "failed"
+                    existing["message"] = "המשימה לא הגיבה מעל 10 דקות ובוטלה אוטומטית."
+                    existing["error"] = "Timeout: המשימה נתקעה ושוחררה אוטומטית."
+                    existing["updated_at"] = _now_24h()
         active_jobs = sum(1 for job in _JOBS.values() if job.get("status") in {"queued", "running"})
         if active_jobs >= 1:
             shutil.rmtree(upload_staging_dir, ignore_errors=True)
@@ -1111,6 +1139,20 @@ async def get_job_status(job_id: str):
         if not job:
             raise HTTPException(status_code=404, detail="מזהה ריצה לא נמצא.")
         return dict(job)
+
+
+@app.post("/api/jobs/{job_id}/cancel", dependencies=[Depends(require_studio_auth)])
+async def cancel_stuck_job(job_id: str):
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="מזהה ריצה לא נמצא.")
+        if job.get("status") in {"queued", "running"}:
+            job["status"] = "failed"
+            job["message"] = "המשימה בוטלה ידנית ושוחרר התור להפקה חדשה."
+            job["error"] = "בוטל ידנית מהסטודיו."
+            job["updated_at"] = _now_24h()
+        return {"job_id": job_id, "status": job["status"]}
 
 
 @app.get("/api/jobs", dependencies=[Depends(require_studio_auth)])

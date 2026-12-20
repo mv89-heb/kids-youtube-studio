@@ -837,6 +837,8 @@
               <div class="field">
                 <label for="duration_minutes">אורך משוער</label>
                 <select id="duration_minutes" name="duration_minutes">
+                  <option value="1">1 דקה (6 סצנות — בדיקה מהירה!)</option>
+                  <option value="2">2 דקות (12 סצנות)</option>
                   <option value="3">3 דקות (18 סצנות)</option>
                   <option value="4" selected>4 דקות (24 סצנות)</option>
                   <option value="5">5 דקות (30 סצנות)</option>
@@ -949,7 +951,10 @@
           <div class="progress-wrap" id="progressWrap">
             <div class="meta-row">
               <span>מזהה ריצה: <strong id="jobIdLabel">—</strong></span>
-              <span class="badge queued" id="statusBadge">ממתין</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button type="button" class="secondary" id="cancelJobBtn" style="display:none;padding:3px 9px;font-size:0.74rem;border-color:rgba(239,68,68,0.5);color:#fca5a5;">שחרר משימה תקועה</button>
+                <span class="badge queued" id="statusBadge">ממתין</span>
+              </div>
             </div>
 
             <div class="meta-row">
@@ -1228,7 +1233,19 @@
     const emptyState = document.getElementById("emptyState");
     const progressWrap = document.getElementById("progressWrap");
     const jobIdLabel = document.getElementById("jobIdLabel");
+    const cancelJobBtn = document.getElementById("cancelJobBtn");
     const statusBadge = document.getElementById("statusBadge");
+
+    cancelJobBtn.addEventListener("click", async () => {
+      if (!activeJobId) return;
+      cancelJobBtn.disabled = true;
+      try {
+        await fetch(`/api/jobs/${encodeURIComponent(activeJobId)}/cancel`, { method: "POST" });
+        await pollStatus(activeJobId);
+      } finally {
+        cancelJobBtn.disabled = false;
+      }
+    });
     const startedAt = document.getElementById("startedAt");
     const updatedAt = document.getElementById("updatedAt");
     const progressBar = document.getElementById("progressBar");
@@ -1430,6 +1447,7 @@
       const st = data.status || "queued";
       statusBadge.className = "badge " + st;
       statusBadge.textContent = STATUS_LABELS[st] || st;
+      cancelJobBtn.style.display = (st === "queued" || st === "running") ? "inline-flex" : "none";
 
       const pct = Math.max(0, Math.min(100, Number(data.progress || 0)));
       progressBar.style.width = pct + "%";

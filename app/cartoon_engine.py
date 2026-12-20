@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import struct
 import subprocess
 import tempfile
@@ -783,6 +784,14 @@ def _tint_character_for_time(pose_img: Image.Image, setting_time: SettingTimeTyp
     return blended
 
 
+def _paste_rgba(dst: Image.Image, src: Image.Image, xy: tuple[int, int] = (0, 0)) -> None:
+    """Fast alpha-blended paste onto an RGB or RGBA canvas (strictly within src's bbox)."""
+    if dst.mode == "RGB":
+        dst.paste(src, xy, src)
+    else:
+        dst.alpha_composite(src, xy)
+
+
 def _draw_emotion_badge(
     stage: Image.Image,
     anchor_x: int,
@@ -790,17 +799,16 @@ def _draw_emotion_badge(
     t: float,
     emotion: EmotionType,
 ) -> None:
-    """Draw cute floating 2D cartoon emotion accents (sparkles, hearts, stars) near the speaker."""
+    """Draw cute floating 2D cartoon emotion accents on a tiny local patch (fast on CPU)."""
     if emotion not in ("excited", "laughing", "surprised", "curious", "sleepy"):
         return
-    overlay = Image.new("RGBA", stage.size, (0, 0, 0, 0))
+    pw, ph = 128, 104
+    overlay = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
     d = ImageDraw.Draw(overlay)
     bob = int(round(math.sin(t * 5.2) * 7.0))
-    cx = anchor_x
-    cy = anchor_y + bob
+    cx, cy = pw // 2, ph // 2 + 12
 
     if emotion in ("excited", "laughing"):
-        # Two warm golden 4-point cartoon sparkles + cute tiny coral heart
         for dx, dy, sz in ((-36, -18, 12), (40, -28, 10)):
             sx, sy = cx + dx, cy + dy
             pts = [
@@ -810,13 +818,11 @@ def _draw_emotion_badge(
                 (sx - sz, sy), (sx - sz // 3, sy - sz // 3),
             ]
             d.polygon(pts, fill=(255, 224, 92, 235), outline=(214, 152, 34, 245))
-        # Cute little floating heart
         hx, hy = cx + 10, cy - 34
         d.ellipse((hx - 9, hy - 8, hx + 1, hy + 2), fill=(246, 122, 126, 235))
         d.ellipse((hx - 1, hy - 8, hx + 9, hy + 2), fill=(246, 122, 126, 235))
         d.polygon([(hx - 9, hy - 1), (hx + 9, hy - 1), (hx, hy + 11)], fill=(246, 122, 126, 235))
     elif emotion == "surprised":
-        # Playful comic pop rays
         for ang_deg in (-55, -25, 5):
             rad = math.radians(ang_deg)
             x0 = cx + int(math.cos(rad) * 24)
@@ -825,16 +831,14 @@ def _draw_emotion_badge(
             y1 = cy + int(math.sin(rad) * 44) - 20
             d.line([(x0, y0), (x1, y1)], fill=(255, 214, 78, 240), width=5)
     elif emotion == "curious":
-        # Soft floating pastel question sparkle
         sx, sy = cx + 32, cy - 22
         d.ellipse((sx - 10, sy - 10, sx + 10, sy + 10), fill=(255, 244, 186, 220), outline=(218, 174, 72, 240), width=3)
     elif emotion == "sleepy":
-        # Gentle floating golden sleep star + crescent
         sx, sy = cx + 28, cy - 24 - int((t * 14) % 18)
         d.ellipse((sx - 9, sy - 9, sx + 9, sy + 9), fill=(255, 238, 158, 210))
         d.ellipse((sx - 4, sy - 11, sx + 12, sy + 7), fill=(0, 0, 0, 0))
 
-    stage.alpha_composite(overlay)
+    _paste_rgba(stage, overlay, (anchor_x - cx, anchor_y + bob - cy))
 
 
 def infer_scene_prop(text_he: str = "", image_prompt_en: str = "", setting_time: SettingTimeType = "day") -> ScenePropType:
@@ -931,7 +935,7 @@ def _draw_animated_prop(stage: Image.Image, prop: ScenePropType, t: float, scene
                 d.ellipse((px - 6, py - 6, px + 6, py + 6), fill=(*petal_col, 245))
             d.ellipse((fx + sway - 7, fy - 7, fx + sway + 7, fy + 7), fill=(252, 202, 74, 255))
 
-    stage.alpha_composite(overlay)
+    _paste_rgba(stage, overlay, (0, 0))
 
 
 def _draw_foreground_parallax(
@@ -992,7 +996,7 @@ def _apply_atmosphere_overlay(
             py = int((sy + math.sin(t * 1.1 + phase) * 16) % (VIDEO_HEIGHT - 180))
             alpha = int(55 + 65 * (0.5 + 0.5 * math.sin(t * 2.2 + phase)))
             draw.ellipse((px - rad, py - rad, px + rad, py + rad), fill=(255, 252, 232, alpha))
-    frame.alpha_composite(overlay)
+    _paste_rgba(frame, overlay, (0, 0))
 
 
 def create_cartoon_tv_scene_clip(
@@ -1010,8 +1014,10 @@ def create_cartoon_tv_scene_clip(
     cinematic_move: str = 'push_in',
 ) -> Path:
     """Render a living 720p/24fps multi-character 2D TV cartoon scene clip with camera cuts & lip-sync."""
-    total_frames = max(1, int(round(total_duration * VIDEO_FPS)))
-    visemes = extract_viseme_envelope(audio_path, fps=VIDEO_FPS, total_frames=total_frames)
+    # Animate on twos (12 unique poses/sec -> 24fps TV output) by default for authentic 2D feel & 2x Render Free speed
+    render_fps = max(8, min(VIDEO_FPS, int(os.getenv("CARTOON_RENDER_FPS", "12"))))
+    total_frames = max(1, int(round(total_duration * render_fps)))
+    visemes = extract_viseme_envelope(audio_path, fps=render_fps, total_frames=total_frames)
     combined_he = " ".join(b.text_he for b in timed_beats)
     scene_prop = infer_scene_prop(combined_he, image_prompt_en, setting_time=setting_time)
     outdoor = any(word in image_prompt_en.lower() for word in (
@@ -1088,12 +1094,13 @@ def create_cartoon_tv_scene_clip(
     ]
 
     ass_path = output_path.with_suffix(".ass")
+    fps_filter = f"fps={VIDEO_FPS}," if render_fps != VIDEO_FPS else ""
     if show_subtitles:
         write_dialogue_ass_subtitles(timed_beats, ass_path)
         escaped_ass = _escape_ffmpeg_filter_path(ass_path)
-        vf = f"ass='{escaped_ass}',format=yuv420p"
+        vf = f"{fps_filter}ass='{escaped_ass}',format=yuv420p"
     else:
-        vf = "format=yuv420p"
+        vf = f"{fps_filter}format=yuv420p"
 
     cmd = [
         ffmpeg_bin,
@@ -1111,7 +1118,7 @@ def create_cartoon_tv_scene_clip(
         "-s",
         f"{VIDEO_WIDTH}x{VIDEO_HEIGHT}",
         "-r",
-        str(VIDEO_FPS),
+        str(render_fps),
         "-i",
         "pipe:0",
         "-i",
@@ -1160,7 +1167,7 @@ def create_cartoon_tv_scene_clip(
         assert proc.stdin is not None
         try:
             for f_idx in range(total_frames):
-                t = f_idx / VIDEO_FPS
+                t = f_idx / render_fps
                 beat = _active_beat_at(t)
                 beat_elapsed = max(0.0, t - beat.start_sec)
                 beat_dur = max(0.3, beat.end_sec - beat.start_sec)
@@ -1223,7 +1230,7 @@ def create_cartoon_tv_scene_clip(
                 by0 = max(0, min(bg_h - bg_crop_h, (bg_h - bg_crop_h) // 2))
                 stage = bg_base.crop((bx0, by0, bx0 + bg_crop_w, by0 + bg_crop_h)).resize(
                     (VIDEO_WIDTH, VIDEO_HEIGHT), Image.Resampling.BILINEAR
-                ).convert("RGBA")
+                )
                 # Story props sit behind the cast, so they cannot cover faces or hands.
                 _draw_animated_prop(stage, scene_prop, t=t, scene_number=scene_number)
 
@@ -1295,13 +1302,13 @@ def create_cartoon_tv_scene_clip(
                     sw = max(1, int(round(shadow_base.width * rig.scale * 1.15 * cam_zoom * (sh_pct / 100.0))))
                     sh = max(1, int(round(shadow_base.height * rig.scale * 1.15 * cam_zoom * (sh_pct / 100.0))))
                     sh_img = shadow_base.resize((sw, sh), Image.Resampling.BILINEAR)
-                    stage.alpha_composite(sh_img, (proj_x - sw // 2, proj_ground_y - sh // 2))
+                    _paste_rgba(stage, sh_img, (proj_x - sw // 2, proj_ground_y - sh // 2))
 
                     # Character body anchored cleanly to ground shadow with ambient time-of-day tint
                     pose_draw = _tint_character_for_time(pose_draw, setting_time)
                     draw_x = proj_x - pose_draw.width // 2
                     draw_y = proj_ground_y - int(round(pose_draw.height * 0.92))
-                    stage.alpha_composite(pose_draw, (draw_x, draw_y))
+                    _paste_rgba(stage, pose_draw, (draw_x, draw_y))
 
                     if is_speaker or beat.action == "hug_lean":
                         _draw_emotion_badge(
@@ -1316,14 +1323,14 @@ def create_cartoon_tv_scene_clip(
                 px_shift = int(round(-(cam_cx - VIDEO_WIDTH * 0.5) * 0.42))
                 sway = int(round(math.sin(t * 2.1) * 4))
                 if outdoor:
-                    stage.alpha_composite(tuft_left, (-24 + px_shift + sway, VIDEO_HEIGHT - 108))
-                    stage.alpha_composite(tuft_right, (VIDEO_WIDTH - 176 + px_shift + sway, VIDEO_HEIGHT - 108))
+                    _paste_rgba(stage, tuft_left, (-24 + px_shift + sway, VIDEO_HEIGHT - 108))
+                    _paste_rgba(stage, tuft_right, (VIDEO_WIDTH - 176 + px_shift + sway, VIDEO_HEIGHT - 108))
                 if static_sunbeam is not None:
-                    stage.alpha_composite(static_sunbeam)
+                    _paste_rgba(stage, static_sunbeam, (0, 0))
                 elif setting_time == "night":
                     _apply_atmosphere_overlay(stage, t=t, setting_time=setting_time, particles=particles)
 
-                proc.stdin.write(stage.convert("RGB").tobytes())
+                proc.stdin.write(stage.tobytes())
 
             proc.stdin.close()
             ret = proc.wait()
@@ -1526,7 +1533,7 @@ def create_series_bumper_clip(
         assert proc.stdin is not None
         try:
             for f_idx in range(total_frames):
-                t = f_idx / VIDEO_FPS
+                t = f_idx / render_fps
                 frame = backdrop.copy()
 
                 # Drifting fluffy pastel clouds

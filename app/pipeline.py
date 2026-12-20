@@ -271,19 +271,21 @@ def resolve_binary(name: str) -> str:
 
 
 def _create_genai_client() -> Optional[genai.Client]:
-    """Create a google-genai client if GEMINI_API_KEY is configured."""
+    """Create a google-genai client with a hard HTTP timeout so network drops never hang forever."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None
-    return genai.Client(api_key=api_key)
+    timeout_ms = int(os.getenv("GEMINI_HTTP_TIMEOUT_MS", "60000"))
+    return genai.Client(api_key=api_key, http_options={"timeout": timeout_ms})
 
 
 def _create_genai_tts_client() -> Optional[genai.Client]:
-    """Create a v1beta google-genai client for Gemini 3.8 TTS Interactions API."""
+    """Create a v1beta google-genai client with a hard HTTP timeout for Gemini 3.8 TTS."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None
-    return genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+    timeout_ms = int(os.getenv("GEMINI_HTTP_TIMEOUT_MS", "60000"))
+    return genai.Client(api_key=api_key, http_options={"api_version": "v1beta", "timeout": timeout_ms})
 
 
 def _is_quota_or_payment_error(exc: Exception) -> bool:
@@ -389,11 +391,11 @@ def generate_storyboard(
             "משתנה הסביבה GEMINI_API_KEY אינו מוגדר. יש להגדיר מפתח API ליצירת התסריט."
         )
 
-    duration_clamped = max(3, min(5, int(duration_minutes)))
+    duration_clamped = max(1, min(5, int(duration_minutes)))
     target_scenes = (
         scene_count_override
         if scene_count_override is not None
-        else max(18, min(30, duration_clamped * 6))
+        else max(6, min(30, duration_clamped * 6))
     )
 
     locked_anchor = (
@@ -774,7 +776,13 @@ def generate_scene_narration(
                 return probe_media_duration(output_path)
             except Exception as exc:
                 last_exc = exc
-                is_transient = _is_quota_or_payment_error(exc) or "503" in str(exc) or "unavailable" in str(exc).lower()
+                is_transient = (
+                    _is_quota_or_payment_error(exc)
+                    or "503" in str(exc)
+                    or "unavailable" in str(exc).lower()
+                    or "timeout" in str(exc).lower()
+                    or "timed out" in str(exc).lower()
+                )
                 if attempt < 2 and is_transient:
                     wait_seconds = 3 * attempt
                     logger.warning(
@@ -1255,7 +1263,8 @@ def concat_and_mix_video(
     elif outro_clip_override is not None and outro_clip_override.is_file():
         ordered_clips.append(outro_clip_override)
 
-    if cinematic_transitions and len(ordered_clips) > 1:
+    max_bridge_clips = int(os.getenv("CINEMATIC_BRIDGES_MAX_CLIPS", "12"))
+    if cinematic_transitions and 1 < len(ordered_clips) <= max_bridge_clips:
         ordered_clips = bridge_clips(ordered_clips, work_dir, ffmpeg_bin,
                                      [probe_media_duration(p) for p in ordered_clips])
 
