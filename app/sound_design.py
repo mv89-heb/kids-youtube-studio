@@ -279,7 +279,7 @@ def build_scene_dialogue_audio(
         "2",
         str(output_wav_path),
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     if res.returncode != 0:
         raise RuntimeError(f"שגיאת FFmpeg במיקס דיאלוג ואפקטים: {res.stderr[-500:]}")
 

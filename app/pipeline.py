@@ -497,6 +497,7 @@ def generate_storyboard(
             interaction = genai_client.interactions.create(
                 model=candidate_model,
                 input=prompt,
+                timeout=150.0,
                 response_format={
                     "type": "text",
                     "mime_type": "application/json",
@@ -651,6 +652,7 @@ def generate_image_with_fallback(
             interaction = genai_client.interactions.create(
                 model=image_model,
                 input=input_payload,
+                timeout=45.0,
                 response_format={
                     "type": "image",
                     "aspect_ratio": "16:9",
@@ -739,6 +741,7 @@ def generate_scene_narration(
             try:
                 interaction = tts_client.interactions.create(
                     model=candidate_model,
+                    timeout=45.0,
                     input=[
                         {
                             "type": "user_input",
@@ -1649,6 +1652,11 @@ def run_video_pipeline(
                     b_voice = get_cast_voice(beat.speaker, fallback_voice=selected_voice)
                     b_style = get_cast_speech_style(beat.speaker, beat.emotion)
                     b_wav = work_dir / f"scene_{idx:03d}_beat_{b_idx:02d}.wav"
+                    report(
+                        min(84, base_pct + 1),
+                        f"סצנה {idx}/{total_scenes}: מפיק קול שורה {b_idx}/{len(beats)} ({b_voice})...",
+                        {"current_scene": idx, "total_scenes": total_scenes},
+                    )
                     b_dur = generate_scene_narration(
                         text_he=beat.text_he,
                         voice=b_voice,
