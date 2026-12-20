@@ -23,6 +23,19 @@ SFX_SAMPLE_RATE = 44100
 SfxKind = Literal["none", "pop", "boing", "chime", "giggle_chime", "whoosh", "footsteps", "sparkle"]
 
 
+def dialogue_pause(previous_speaker: str, next_speaker: str, emotion: str = "calm") -> float:
+    """Allow a listener to react before the next line starts."""
+    if emotion in ("sad", "sleepy", "calm"):
+        return 0.42 if previous_speaker != next_speaker else 0.30
+    return 0.30 if previous_speaker != next_speaker else 0.20
+
+
+def effect_offset(kind: SfxKind) -> float:
+    """Place accents near the gesture's contact or peak."""
+    return {"pop": 0.16, "boing": 0.22, "chime": 0.12, "sparkle": 0.14,
+            "giggle_chime": 0.10, "whoosh": 0.02, "footsteps": 0.0}.get(kind, 0.0)
+
+
 def _clamp16(val: float) -> int:
     return max(-32767, min(32767, int(round(val * 32767.0))))
 
@@ -166,6 +179,8 @@ def build_scene_dialogue_audio(
     ffmpeg_bin: str,
     inter_beat_gap: float = 0.20,
     tail_padding: float = 0.38,
+    beat_speakers: Sequence[str] | None = None,
+    beat_emotions: Sequence[str] | None = None,
 ) -> tuple[Path, list[tuple[float, float]], float]:
     """Combine per-beat dialogue WAVs + procedural SFX into one normalized scene WAV.
 
@@ -177,12 +192,18 @@ def build_scene_dialogue_audio(
         raise ValueError("build_scene_dialogue_audio requires at least one beat audio file.")
 
     beat_intervals: list[tuple[float, float]] = []
-    cursor = 0.0
+    if len(beat_audio_paths) != len(beat_durations):
+        raise ValueError("Each dialogue audio file must have a duration.")
+    cursor = 0.12 if beat_speakers else 0.0
     for idx, dur in enumerate(beat_durations):
         start = cursor
         end = start + max(0.25, float(dur))
         beat_intervals.append((start, end))
-        cursor = end + (inter_beat_gap if idx < len(beat_durations) - 1 else tail_padding)
+        gap = inter_beat_gap
+        if beat_speakers and idx + 1 < len(beat_speakers):
+            emotion = beat_emotions[idx] if beat_emotions and idx < len(beat_emotions) else "calm"
+            gap = dialogue_pause(beat_speakers[idx], beat_speakers[idx + 1], emotion)
+        cursor = end + (gap if idx < len(beat_durations) - 1 else tail_padding)
     total_duration = cursor
 
     inputs: list[str] = []
@@ -206,12 +227,12 @@ def build_scene_dialogue_audio(
             sfx_path = work_dir / f"sfx_{output_wav_path.stem}_{idx:02d}_{sfx_kind}.wav"
             created_sfx = synthesize_sfx(sfx_kind, sfx_path)
             if created_sfx and created_sfx.is_file():
-                sfx_delay_ms = max(0, delay_ms - 40)
+                sfx_delay_ms = max(0, delay_ms + round(effect_offset(sfx_kind) * 1000))
                 inputs.extend(["-i", str(created_sfx)])
                 s_label = f"s{idx}"
                 filter_parts.append(
                     f"[{input_idx}:a]aresample={SFX_SAMPLE_RATE},aformat=channel_layouts=stereo,"
-                    f"volume=0.36,adelay={sfx_delay_ms}|{sfx_delay_ms}[{s_label}]"
+                    f"volume=0.24,adelay={sfx_delay_ms}|{sfx_delay_ms}[{s_label}]"
                 )
                 mix_labels.append(f"[{s_label}]")
                 input_idx += 1
@@ -234,7 +255,7 @@ def build_scene_dialogue_audio(
     filter_complex = (
         ";".join(filter_parts)
         + f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=longest:normalize=0,"
-        f"alimiter=limit=0.95[aout]"
+        f"alimiter=limit=0.95:latency=1[aout]"
     )
 
     output_wav_path.parent.mkdir(parents=True, exist_ok=True)

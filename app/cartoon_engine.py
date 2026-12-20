@@ -29,6 +29,7 @@ from typing import Literal, Optional, Sequence
 
 from PIL import Image, ImageDraw, ImageFilter
 
+from app.animation_timing import Camera, action_envelope, blend_camera, blink_level, smoothstep
 from app.puppet_animator import (
     VIDEO_FPS,
     VIDEO_HEIGHT,
@@ -577,6 +578,7 @@ def compose_character_pose(
     blink: int,
     gaze_dx: int,
     facing_left: bool = False,
+    action_duration: float = 2.0,
 ) -> tuple[Image.Image, int, int]:
     """Compose an articulated per-frame RGBA character pose with squash/stretch & limb motion.
 
@@ -597,6 +599,7 @@ def compose_character_pose(
     head_tilt_deg = 0.0
     left_arm_deg = 12.0
     right_arm_deg = -12.0
+    prep, pose_weight = action_envelope(beat_elapsed, action_duration)
 
     # Gentle living breathing + speech emphasis bounce
     breath = math.sin(t * 3.1)
@@ -605,47 +608,47 @@ def compose_character_pose(
     squash_x -= breath * 0.012 + talk_pulse * 0.7
 
     if action == "jump":
-        cycle = (beat_elapsed * 2.2) % 1.0
-        jump_arc = math.sin(cycle * math.pi) * 46.0 * s
-        if cycle < 0.15 or cycle > 0.85:
-            squash_y *= 0.92
-            squash_x *= 1.08
-        else:
-            squash_y *= 1.06
-            squash_x *= 0.95
-        left_arm_deg = 58.0 + math.sin(t * 10.0) * 14.0
-        right_arm_deg = -58.0 - math.sin(t * 10.0) * 14.0
-        head_tilt_deg = math.sin(t * 5.0) * 5.0
+        # One anticipation, airborne arc and landing per dialogue beat.
+        jump_time = min(0.85, max(0.30, action_duration * 0.55))
+        u = max(0.0, min(1.0, (beat_elapsed - min(0.18, action_duration * 0.22)) / jump_time))
+        jump_arc = 4.0 * u * (1.0 - u) * 46.0 * s
+        landing_t = beat_elapsed - min(0.18, action_duration * 0.22) - jump_time
+        landing = max(0.0, 1.0 - abs(landing_t - 0.06) / 0.10) if landing_t >= 0 else 0.0
+        squash_y *= 1.0 - 0.10 * (prep + landing) + 0.045 * pose_weight
+        squash_x *= 1.0 + 0.08 * (prep + landing) - 0.035 * pose_weight
+        left_arm_deg = 12.0 + 52.0 * pose_weight
+        right_arm_deg = -12.0 - 52.0 * pose_weight
+        head_tilt_deg = 5.0 * pose_weight
     elif action == "wave":
         left_arm_deg = 16.0
-        right_arm_deg = -118.0 + math.sin(t * 11.0) * 24.0
-        head_tilt_deg = 6.0 + math.sin(t * 4.5) * 3.0
+        right_arm_deg = -12.0 + pose_weight * (-106.0 + math.sin(beat_elapsed * 8.0) * 18.0)
+        head_tilt_deg = 6.0 * pose_weight
     elif action == "point":
         left_arm_deg = 14.0
-        right_arm_deg = -78.0 + math.sin(t * 5.5) * 6.0
-        head_tilt_deg = -4.0
+        right_arm_deg = -12.0 - 66.0 * pose_weight
+        head_tilt_deg = -4.0 * pose_weight
     elif action == "walk_in":
         walk_phase = min(1.0, beat_elapsed / 0.75)
         if walk_phase < 1.0:
-            step = math.sin(beat_elapsed * 15.0)
+            step = math.sin(beat_elapsed * 12.0) * math.sin(math.pi * walk_phase)
             jump_arc = abs(step) * 14.0 * s
             left_arm_deg = step * 30.0
             right_arm_deg = -step * 30.0
             head_tilt_deg = step * 4.0
     elif action == "nod":
-        head_tilt_deg = math.sin(t * 7.5) * 7.5
+        head_tilt_deg = math.sin(beat_elapsed * 8.0) * 7.5 * pose_weight
     elif action == "look_around":
-        head_tilt_deg = math.sin(t * 2.4) * 8.0
+        head_tilt_deg = math.sin(beat_elapsed * 2.4) * 8.0 * pose_weight
     elif action == "hug_lean":
-        head_tilt_deg = 7.0
-        left_arm_deg = 42.0
-        right_arm_deg = -42.0
+        head_tilt_deg = 7.0 * pose_weight
+        left_arm_deg = 12.0 + 30.0 * pose_weight
+        right_arm_deg = -12.0 - 30.0 * pose_weight
 
     if is_speaking and action in ("idle", "nod", "look_around"):
         # Expressive talking hand gestures synced with speech energy
         gesture = math.sin(t * 6.5) * (18.0 if viseme >= 2 else 7.0)
-        left_arm_deg += abs(gesture) * 0.9
-        right_arm_deg -= abs(gesture) * 0.9
+        left_arm_deg += abs(gesture) * 0.25
+        right_arm_deg -= abs(gesture) * 0.75
         head_tilt_deg += math.sin(t * 3.8) * 3.5
 
     # 0. Cute wagging tail behind body (wags rapidly when excited/laughing/jumping!)
@@ -662,7 +665,7 @@ def compose_character_pose(
     # 1. Feet
     foot = rig.foot_img
     foot_y = int(round(654 * s)) - int(round(jump_arc * 0.65))
-    stride_dx = int(round(math.sin(beat_elapsed * 15.0) * 18 * s)) if (action == "walk_in" and walk_phase < 1.0) else 0
+    stride_dx = int(round(math.sin(beat_elapsed * 12.0) * math.sin(math.pi * walk_phase) * 18 * s)) if (action == "walk_in" and walk_phase < 1.0) else 0
     pose.alpha_composite(foot, (cx - int(round(98 * s)) + stride_dx, foot_y))
     pose.alpha_composite(foot, (cx + int(round(12 * s)) - stride_dx, foot_y))
 
@@ -1009,6 +1012,9 @@ def create_cartoon_tv_scene_clip(
     visemes = extract_viseme_envelope(audio_path, fps=VIDEO_FPS, total_frames=total_frames)
     combined_he = " ".join(b.text_he for b in timed_beats)
     scene_prop = infer_scene_prop(combined_he, image_prompt_en, setting_time=setting_time)
+    outdoor = any(word in image_prompt_en.lower() for word in (
+        "garden", "forest", "park", "meadow", "outdoor", "יער", "גינה", "פארק"
+    ))
 
     # Pre-render static parallax tuft sprites once per scene (Render-Free CPU speedup)
     leaf_rgb = (68, 108, 86) if setting_time == "night" else (98, 166, 92)
@@ -1149,10 +1155,14 @@ def create_cartoon_tv_scene_clip(
     ]
 
     def _active_beat_at(sec: float) -> TimedBeat:
-        for b in timed_beats:
-            if b.start_sec <= sec <= b.end_sec + 0.22:
+        for b in reversed(timed_beats):
+            if b.start_sec <= sec:
                 return b
-        return timed_beats[-1]
+        return timed_beats[0]
+
+    previous_camera: Optional[Camera] = None
+    transition_camera: Optional[Camera] = None
+    previous_beat: Optional[TimedBeat] = None
 
     with tempfile.TemporaryFile(mode="w+b") as stderr_file:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=stderr_file)
@@ -1167,29 +1177,39 @@ def create_cartoon_tv_scene_clip(
                 in_speech_window = beat.start_sec <= t <= beat.end_sec
                 cur_viseme = visemes[f_idx] if (in_speech_window and f_idx < len(visemes)) else 0
 
-                # Determine TV camera framing with smooth ease-out settle on beat entry
-                settle = 1.0 - (1.0 - min(1.0, beat_elapsed / 0.35)) ** 2
-                cam_zoom = 1.04 + 0.03 * beat_prog
+                # Cut when the shot changes. Ease only within a continuous composition.
+                cam_zoom = 1.02 + 0.025 * smoothstep(beat_prog)
                 cam_cx = VIDEO_WIDTH * 0.5
                 cam_cy = VIDEO_HEIGHT * 0.48
-
                 slot_x_map = {sp: sx for sp, sx, _ in stage_slots}
                 active_speaker_x = slot_x_map.get(beat.speaker, VIDEO_WIDTH * 0.5)
                 other_chars = [sp for sp, _, _ in stage_slots if sp != beat.speaker]
                 listener_x = slot_x_map.get(other_chars[0], VIDEO_WIDTH * 0.5) if other_chars else active_speaker_x
 
                 if beat.camera_shot == "closeup" and beat.speaker in slot_x_map:
-                    cam_zoom = 1.36 + 0.06 * settle + 0.03 * beat_prog
+                    cam_zoom = 1.34 + 0.045 * smoothstep(beat_prog)
                     cam_cx = active_speaker_x
                     cam_cy = VIDEO_HEIGHT * 0.62
                 elif beat.camera_shot == "reaction" and other_chars:
-                    cam_zoom = 1.30 + 0.06 * settle + 0.03 * beat_prog
+                    cam_zoom = 1.28 + 0.035 * smoothstep(beat_prog)
                     cam_cx = listener_x
                     cam_cy = VIDEO_HEIGHT * 0.60
                 elif beat.camera_shot == "two_shot":
-                    cam_zoom = 1.14 + 0.03 * settle + 0.03 * beat_prog
-                    cam_cx = VIDEO_WIDTH * 0.5 + math.sin(beat_prog * math.pi) * 14.0
+                    cam_zoom = 1.10 + 0.025 * smoothstep(beat_prog)
+                    cam_cx = VIDEO_WIDTH * 0.5
                     cam_cy = VIDEO_HEIGHT * 0.55
+                target_camera = Camera(cam_zoom, cam_cx, cam_cy)
+                if beat is not previous_beat:
+                    same_setup = (previous_beat is not None and
+                                  previous_beat.camera_shot == beat.camera_shot and
+                                  (beat.camera_shot in ("wide", "two_shot") or
+                                   previous_beat.speaker == beat.speaker))
+                    transition_camera = previous_camera if same_setup else None
+                    previous_beat = beat
+                camera = (blend_camera(transition_camera, target_camera, beat_elapsed)
+                          if transition_camera is not None else target_camera)
+                previous_camera = camera
+                cam_zoom, cam_cx, cam_cy = camera.zoom, camera.x, camera.y
 
                 # 1. Compose virtual 1280x720 stage with subtle parallax background
                 bg_shift_x = int((cam_cx - VIDEO_WIDTH * 0.5) * 0.25)
@@ -1200,6 +1220,8 @@ def create_cartoon_tv_scene_clip(
                 stage = bg_base.crop((bx0, by0, bx0 + bg_crop_w, by0 + bg_crop_h)).resize(
                     (VIDEO_WIDTH, VIDEO_HEIGHT), Image.Resampling.BILINEAR
                 ).convert("RGBA")
+                # Story props sit behind the cast, so they cannot cover faces or hands.
+                _draw_animated_prop(stage, scene_prop, t=t, scene_number=scene_number)
 
                 # 2. Composite articulated characters onto stage
                 ground_y = VIDEO_HEIGHT - 84
@@ -1207,8 +1229,7 @@ def create_cartoon_tv_scene_clip(
                     rig = rigs[char_id]
                     is_speaker = (char_id == beat.speaker) and in_speech_window
                     # Natural staggered blinking per character
-                    b_cycle = (f_idx + slot_idx * 37) % 86
-                    blink = 2 if b_cycle in (78, 79) else (1 if b_cycle in (77, 80) else 0)
+                    blink = blink_level(t, slot_idx)
 
                     # Eye-gaze: look toward partner when conversing
                     if beat.action == "look_around" and is_speaker:
@@ -1232,7 +1253,7 @@ def create_cartoon_tv_scene_clip(
                     # Walk-in entrance slide OR real walk-together hug in hug_lean!
                     slide_dx = 0
                     if char_action == "walk_in" and beat_elapsed < 0.75:
-                        rem = 1.0 - (beat_elapsed / 0.75)
+                        rem = 1.0 - smoothstep(beat_elapsed / 0.75)
                         slide_dx = int(round((-1 if not facing_left else 1) * rem * 180))
                     elif beat.action == "hug_lean" and len(stage_slots) == 2:
                         hug_prog = min(1.0, beat_elapsed / 0.55)
@@ -1251,6 +1272,7 @@ def create_cartoon_tv_scene_clip(
                         blink=blink,
                         gaze_dx=gaze_dx,
                         facing_left=facing_left,
+                        action_duration=beat_dur,
                     )
 
                     # Scale character to match camera zoom around cam_cx/cam_cy
@@ -1287,11 +1309,11 @@ def create_cartoon_tv_scene_clip(
                         )
 
                 # 3. Living interactive prop + fast cached parallax tufts + sunbeam
-                _draw_animated_prop(stage, scene_prop, t=t, scene_number=scene_number)
                 px_shift = int(round(-(cam_cx - VIDEO_WIDTH * 0.5) * 0.42))
                 sway = int(round(math.sin(t * 2.1) * 4))
-                stage.alpha_composite(tuft_left, (-24 + px_shift + sway, VIDEO_HEIGHT - 108))
-                stage.alpha_composite(tuft_right, (VIDEO_WIDTH - 176 + px_shift + sway, VIDEO_HEIGHT - 108))
+                if outdoor:
+                    stage.alpha_composite(tuft_left, (-24 + px_shift + sway, VIDEO_HEIGHT - 108))
+                    stage.alpha_composite(tuft_right, (VIDEO_WIDTH - 176 + px_shift + sway, VIDEO_HEIGHT - 108))
                 if static_sunbeam is not None:
                     stage.alpha_composite(static_sunbeam)
                 elif setting_time == "night":
