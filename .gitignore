@@ -39,3 +39,11 @@ ENV/
 Thumbs.db
 .vscode/
 .idea/
+
+# Remotion build & generated media
+remotion/node_modules/
+remotion/out/
+remotion/public/audio/
+remotion/episode.json
+remotion/chunk_props.json
+outputs/

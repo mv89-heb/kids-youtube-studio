@@ -1,0 +1,176 @@
+name: Remotion 2D Vector Living Episode (Parallel Matrix $0)
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "נושא הפרק בעברית בכיכובו של נומי הדובון"
+        required: true
+        default: "נומי הדובון מחכה לשקיעה ליד החלון ומתכונן לשינה רגועה."
+      scenes:
+        description: "מספר סצנות (4 = בדיקה מהירה, 8 = פרק קצר, 16 = פרק מלא)"
+        required: true
+        default: "8"
+        type: choice
+        options:
+          - "4"
+          - "8"
+          - "12"
+          - "16"
+      render_mode:
+        description: "איכות רינדור (preview = 720p@15fps מהיר, production = 1080p@30fps מלא)"
+        required: true
+        default: "preview"
+        type: choice
+        options:
+          - "preview"
+          - "production"
+      show_subtitles:
+        description: "לצרוב כתוביות RTL בעברית?"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: 1. Direct Script (Gemini) & Synthesize Lip-Sync Audio
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.split.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install Python deps & FFmpeg
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          pip install -r requirements.txt
+      - name: Generate episode.json + Gemini 3.8 TTS + Lip-Sync
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          SUB_FLAG=""
+          if [ "${{ inputs.show_subtitles }}" = "true" ]; then
+            SUB_FLAG="--show-subtitles"
+          fi
+          python engine/director.py \
+            --topic "${{ inputs.topic }}" \
+            --scenes "${{ inputs.scenes }}" \
+            --render-mode "${{ inputs.render_mode }}" \
+            --output remotion/episode.json \
+            $SUB_FLAG
+          python engine/audio_engine.py \
+            --episode remotion/episode.json \
+            --public-dir remotion/public
+      - name: Compute 4-way parallel Matrix chunks
+        id: split
+        run: |
+          python - <<'EOF'
+          import json, math, os
+          ep = json.loads(open("remotion/episode.json", encoding="utf-8").read())
+          n = len(ep["scenes"])
+          workers = min(4, max(1, n))
+          step = math.ceil(n / workers)
+          chunks = []
+          for i in range(workers):
+              s = i * step
+              e = min(n, s + step)
+              if s < e:
+                  chunks.append({"idx": f"{i+1:02d}", "start": s, "end": e})
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"matrix={json.dumps({'include': chunks})}\n")
+          print("Matrix chunks:", chunks)
+          EOF
+      - name: Upload prepared episode & audio bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: remotion-prepared-${{ github.run_id }}
+          path: |
+            remotion/episode.json
+            remotion/public/audio/
+          retention-days: 1
+
+  render-chunk:
+    name: 2. Render Chunk ${{ matrix.idx }} (Scenes ${{ matrix.start }}-${{ matrix.end }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Cache Remotion node_modules
+        uses: actions/cache@v4
+        with:
+          path: remotion/node_modules
+          key: remotion-deps-${{ runner.os }}-${{ hashFiles('remotion/package.json') }}
+      - name: Install Remotion & Hebrew fonts
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-core
+          cd remotion && npm install --no-audit --no-fund
+      - name: Download prepared episode & audio
+        uses: actions/download-artifact@v4
+        with:
+          name: remotion-prepared-${{ github.run_id }}
+          path: remotion
+      - name: Render Remotion video chunk
+        run: |
+          mkdir -p remotion/out
+          python - <<'EOF'
+          import json
+          ep = json.loads(open("remotion/episode.json", encoding="utf-8").read())
+          props = {
+              "episode": ep,
+              "chunkStart": int("${{ matrix.start }}"),
+              "chunkEnd": int("${{ matrix.end }}"),
+          }
+          open("remotion/chunk_props.json", "w", encoding="utf-8").write(json.dumps(props, ensure_ascii=False))
+          EOF
+          cd remotion && npx remotion render src/index.ts EpisodeComposition "out/chunk_${{ matrix.idx }}.mp4" --props=./chunk_props.json
+      - name: Upload rendered MP4 chunk
+        uses: actions/upload-artifact@v4
+        with:
+          name: remotion-chunk-${{ github.run_id }}-${{ matrix.idx }}
+          path: remotion/out/chunk_${{ matrix.idx }}.mp4
+          retention-days: 1
+
+  assemble:
+    name: 3. Stitch Final Episode (FFmpeg) & Save Artifacts
+    needs: [prepare, render-chunk]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Download prepared episode metadata
+        uses: actions/download-artifact@v4
+        with:
+          name: remotion-prepared-${{ github.run_id }}
+          path: prepared
+      - name: Download all rendered chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: remotion-chunk-${{ github.run_id }}-*
+          path: chunks
+          merge-multiple: true
+      - name: Assemble final lossless MP4 & extract 1080p Thumbnail
+        run: |
+          mkdir -p outputs
+          bash engine/assemble.sh chunks outputs/numi_episode_final.mp4
+          ffmpeg -y -loglevel error -ss 2.0 -i outputs/numi_episode_final.mp4 -frames:v 1 -q:v 2 outputs/numi_thumbnail.jpg
+          cp prepared/episode.json outputs/episode.json
+      - name: Upload finished Remotion episode (14 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: remotion-numi-episode-${{ github.run_number }}
+          path: outputs/*
+          retention-days: 14

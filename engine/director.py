@@ -1,0 +1,189 @@
+"""Gemini Structured-Output Director: generates unified `episode.json` for the Remotion 2D engine."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+import uuid
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from app.pipeline import (
+    _build_text_model_candidates,
+    _create_genai_client,
+    _is_model_permission_or_unavailable_error,
+)
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
+logger = logging.getLogger("remotion_director")
+
+TimeOfDay = Literal["sunrise", "day", "sunset", "night"]
+WeatherType = Literal["clear", "windy_light", "rain", "snow", "autumn_leaves"]
+ParticleKind = Literal["fireflies", "drifting_dust", "rain", "snow", "leaves"]
+BackgroundKind = Literal["bedroom_window", "meadow_hill", "cozy_living_room", "garden_path"]
+CharacterAction = Literal["idle", "walk", "wave", "talk", "jump", "celebrate", "sleep", "yawn", "point"]
+CharacterEmotion = Literal["happy", "calm", "curious", "excited", "surprised", "sleepy", "sad"]
+
+
+class NumericRange(BaseModel):
+    from_: float = Field(alias="from", default=15.0)
+    to: float = Field(default=-10.0)
+
+    model_config = {"populate_by_name": True}
+
+
+class TimeOfDayRange(BaseModel):
+    from_: TimeOfDay = Field(alias="from", default="day")
+    to: TimeOfDay = Field(default="day")
+
+    model_config = {"populate_by_name": True}
+
+
+class SceneCamera(BaseModel):
+    zoom_from: float = Field(default=1.0, ge=0.95, le=1.35)
+    zoom_to: float = Field(default=1.08, ge=0.95, le=1.35)
+    focus_x: float = Field(default=0.5, ge=0.15, le=0.85)
+
+
+class SceneEnvironment(BaseModel):
+    time_of_day: TimeOfDayRange
+    weather: WeatherType = Field(default="clear")
+    wind_strength: float = Field(default=0.35, ge=0.0, le=1.0)
+    sun_angle: NumericRange
+    indoor_lamp: NumericRange
+    ambient_particles: list[ParticleKind] = Field(default_factory=list)
+
+
+class DialogueLine(BaseModel):
+    speaker: Literal["numi", "mom", "dad", "friend", "narrator"] = Field(default="numi")
+    voice: Literal["Sulafat", "Vindemiatrix", "Achird", "Leda"] = Field(default="Leda")
+    text: str = Field(description="Natural warm Hebrew line (6 to 18 words) with partial niqqud for ambiguous words.")
+    emotion: CharacterEmotion = Field(default="calm")
+    action: CharacterAction = Field(default="talk")
+    from_x: float = Field(default=0.42, ge=0.18, le=0.82)
+    to_x: float = Field(default=0.50, ge=0.18, le=0.82)
+    sfx: str = Field(default="none")
+    duration_ms: int = Field(default=3800, ge=1000, le=12000)
+
+
+class EpisodeSceneSpec(BaseModel):
+    scene_id: str = Field(default="sc_01")
+    background: BackgroundKind = Field(default="bedroom_window")
+    camera: SceneCamera
+    environment: SceneEnvironment
+    dialogues: list[DialogueLine] = Field(min_length=1, max_length=3)
+
+
+class EpisodePlan(BaseModel):
+    title: str = Field(description="Engaging Hebrew episode title starring נומי הדובון (max 85 chars).")
+    youtube_description: str = Field(description="Warm Hebrew YouTube description for parents and kids.")
+    tags: list[str] = Field(default_factory=list)
+    scenes: list[EpisodeSceneSpec] = Field(min_length=2, max_length=24)
+
+
+def generate_episode_json(
+    topic: str,
+    scene_count: int = 8,
+    render_mode: Literal["preview", "production"] = "preview",
+    show_subtitles: bool = False,
+) -> dict:
+    """Call Gemini Structured Output to produce a complete Remotion `episode.json`."""
+    client = _create_genai_client()
+    if client is None:
+        raise RuntimeError("GEMINI_API_KEY is not configured.")
+
+    prompt = (
+        "אתה במאי אנימציה רגועה (Low-Stimulation) לסדרת ילדים מקורית בעברית בכיכובו של 'נומי הדובון'.\n"
+        f"נושא הפרק: {topic}\n"
+        f"מספר סצנות מדויק: {scene_count}\n\n"
+        "דרישות מחייבות:\n"
+        "1. כתוב סיפור רציף, חם, חינוכי ומרגיע עם 1 עד 2 שורות דיאלוג קצרות בכל סצנה (6–16 מילים לשורה, עם ניקוד חלקי למילים דו-משמעיות).\n"
+        "2. חלק קולות Gemini 3.8 TTS בין הדמויות: numi -> Leda, mom -> Sulafat, dad -> Achird, friend -> Vindemiatrix.\n"
+        "3. עצב עולם חי לכל סצנה: בחר background מתאים (`bedroom_window`, `meadow_hill`, `cozy_living_room`, `garden_path`), "
+        "מעבר שעות טבעי (`time_of_day`), זווית שמש (`sun_angle`), עוצמת רוח (`wind_strength`), מנורת לילה (`indoor_lamp` עולה בשקיעה/לילה), "
+        "וחלקיקי אווירה עדינים (`fireflies`, `drifting_dust`, `rain`, `snow`, `leaves`).\n"
+        "4. התאם לכל שורה `action` (`idle`, `walk`, `wave`, `talk`, `jump`, `celebrate`, `sleep`, `yawn`, `point`) ותנועת מיקום `from_x` -> `to_x`.\n"
+        "5. התוכן מקורי ב-100%, רגוע, ללא הבזקים או תוכן מפחיד. החזר JSON תואם בדיוק לסכמה."
+    )
+
+    candidates = _build_text_model_candidates()
+    interaction = None
+    last_exc: Exception | None = None
+    for idx, model in enumerate(candidates):
+        try:
+            interaction = client.interactions.create(
+                model=model,
+                input=prompt,
+                timeout=150.0,
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": EpisodePlan.model_json_schema(),
+                },
+            )
+            break
+        except Exception as exc:
+            last_exc = exc
+            if idx < len(candidates) - 1 and _is_model_permission_or_unavailable_error(exc):
+                logger.warning("Director model %s failed (%s); falling back to %s", model, exc, candidates[idx + 1])
+                continue
+            raise
+
+    if interaction is None or not getattr(interaction, "output_text", None):
+        raise RuntimeError(f"Failed to generate episode plan: {last_exc}")
+
+    plan = EpisodePlan.model_validate_json(interaction.output_text)
+    fps = 15 if render_mode == "preview" else 30
+    resolution = {"width": 1280, "height": 720} if render_mode == "preview" else {"width": 1920, "height": 1080}
+
+    scenes_out = []
+    for idx, sc in enumerate(plan.scenes, start=1):
+        sc_dict = sc.model_dump(by_alias=True)
+        sc_dict["scene_id"] = f"sc_{idx:02d}"
+        scenes_out.append(sc_dict)
+
+    return {
+        "episode_id": f"ep_{uuid.uuid4().hex[:8]}",
+        "title": plan.title,
+        "youtube_description": plan.youtube_description,
+        "tags": plan.tags,
+        "render_mode": render_mode,
+        "fps": fps,
+        "resolution": resolution,
+        "show_subtitles": show_subtitles,
+        "scenes": scenes_out,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Generate Remotion episode.json via Gemini.")
+    parser.add_argument("--topic", required=True, help="Hebrew episode topic.")
+    parser.add_argument("--scenes", type=int, default=8, help="Number of scenes (2-24).")
+    parser.add_argument("--render-mode", choices=["preview", "production"], default="preview")
+    parser.add_argument("--show-subtitles", action="store_true")
+    parser.add_argument("--output", default="remotion/episode.json")
+    args = parser.parse_args(argv)
+
+    episode = generate_episode_json(
+        topic=args.topic,
+        scene_count=max(2, min(24, args.scenes)),
+        render_mode=args.render_mode,
+        show_subtitles=bool(args.show_subtitles),
+    )
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(episode, ensure_ascii=False, indent=2), encoding="utf-8")
+    logger.info("Wrote %s (%d scenes, mode=%s)", out_path, len(episode["scenes"]), args.render_mode)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
