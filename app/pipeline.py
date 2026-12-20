@@ -271,20 +271,20 @@ def resolve_binary(name: str) -> str:
 
 
 def _create_genai_client() -> Optional[genai.Client]:
-    """Create a google-genai client with a hard HTTP timeout so network drops never hang forever."""
+    """Create a google-genai client with a 180s HTTP timeout (fits large 24-30 scene storyboards safely)."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None
-    timeout_ms = int(os.getenv("GEMINI_HTTP_TIMEOUT_MS", "60000"))
+    timeout_ms = int(os.getenv("GEMINI_HTTP_TIMEOUT_MS", "180000"))
     return genai.Client(api_key=api_key, http_options={"timeout": timeout_ms})
 
 
 def _create_genai_tts_client() -> Optional[genai.Client]:
-    """Create a v1beta google-genai client with a hard HTTP timeout for Gemini 3.8 TTS."""
+    """Create a v1beta google-genai client with a 75s HTTP timeout for Gemini 3.8 TTS."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None
-    timeout_ms = int(os.getenv("GEMINI_HTTP_TIMEOUT_MS", "60000"))
+    timeout_ms = int(os.getenv("GEMINI_TTS_TIMEOUT_MS", "75000"))
     return genai.Client(api_key=api_key, http_options={"api_version": "v1beta", "timeout": timeout_ms})
 
 
@@ -328,6 +328,8 @@ def _is_model_permission_or_unavailable_error(exc: Exception) -> bool:
         "unsupported model",
         "model not found",
         "resource_exhausted",
+        "timed out",
+        "timeout",
     )
     return any(k in msg for k in keywords)
 
