@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>החבר הקטן ופתית השלג</title>
+<style>
+:root{color-scheme:dark;--ink:#f6fbff;--muted:#d2e6f4;--accent:#ff8868;--night:#13253a}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;background:var(--night)}
+body{margin:0;color:var(--ink);font-family:"Noto Sans Hebrew","Segoe UI",Arial,sans-serif}
+#world-frame{position:fixed;inset:0;width:100%;height:100%;border:0;pointer-events:none;background:var(--night)}
+.shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(270deg,rgba(12,28,46,.88) 0%,rgba(15,34,54,.65) 24%,transparent 52%),linear-gradient(0deg,rgba(10,25,44,.48),transparent 18%)}
+header{position:fixed;z-index:3;top:0;right:0;left:0;display:flex;align-items:center;justify-content:space-between;padding:22px clamp(22px,5vw,76px);pointer-events:none}
+.brand{font-weight:750;font-size:clamp(17px,1.7vw,23px);letter-spacing:.01em;text-shadow:0 2px 12px #102339}
+.chapter-count{font-size:14px;color:var(--muted);text-shadow:0 1px 8px #102339}
+main{position:relative;z-index:2}
+section{height:100svh;min-height:440px;position:relative;display:flex;align-items:center;padding:0 clamp(24px,7vw,110px)}
+.copy{width:min(34vw,440px);max-width:100%;text-shadow:0 2px 20px #13243a66}
+.chapter{font-size:clamp(15px,1.3vw,19px);color:#ffb29c;font-weight:650;margin:0 0 12px}
+h1,h2{font-size:clamp(40px,5.2vw,82px);line-height:1.08;letter-spacing:-.045em;margin:0 0 20px;font-weight:780;text-wrap:balance}
+.copy p:not(.chapter){font-size:clamp(18px,1.7vw,26px);line-height:1.55;margin:0 0 26px;color:var(--muted);text-wrap:pretty}
+button,a.next{font:inherit;cursor:pointer}
+.next{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:#192b3d;border:0;border-radius:999px;padding:12px 23px;font-size:17px;font-weight:700;text-decoration:none;text-shadow:none}
+.next:hover{background:#ffa58b}
+:focus-visible{outline:3px solid #ffe0a5;outline-offset:4px}
+footer{position:fixed;z-index:4;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:7px;align-items:center;background:#14283bd9;border:1px solid #c6e5fa44;border-radius:999px;padding:7px 12px;backdrop-filter:blur(10px)}
+footer button{width:29px;height:29px;border:0;border-radius:50%;background:transparent;display:grid;place-items:center}
+footer button::after{content:"";width:8px;height:8px;border-radius:50%;background:#a6c4d8}
+footer button[aria-current="step"]::after{width:19px;height:8px;border-radius:8px;background:var(--accent)}
+.progress{position:fixed;z-index:5;top:0;right:0;height:3px;background:var(--accent);width:0;pointer-events:none}
+.loading{position:fixed;z-index:6;bottom:16px;right:20px;color:var(--muted);font-size:13px}
+@media(max-width:700px){
+ .shade{background:linear-gradient(0deg,rgba(12,28,46,.96),rgba(12,28,46,.82) 21%,rgba(12,28,46,.25) 40%,transparent 59%),linear-gradient(180deg,#13283e55,transparent 17%)}
+ header{padding:16px 20px}
+ section{align-items:flex-end;padding:0 22px max(70px,9svh)}
+ .copy{width:100%}
+ h1,h2{font-size:clamp(33px,9.3vw,55px);margin-bottom:9px}
+ .chapter{margin-bottom:5px;font-size:14px}
+ .copy p:not(.chapter){font-size:clamp(16px,4.5vw,21px);line-height:1.45;margin-bottom:14px}
+ .next{font-size:15px;padding:9px 17px}
+ footer{bottom:max(10px,env(safe-area-inset-bottom));padding:3px 9px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+</style></head><body>
+<iframe id="world-frame" title="רקע העולם המונפש" aria-hidden="true" tabindex="-1"></iframe>
+<div class="shade" aria-hidden="true"></div><div class="progress" aria-hidden="true"></div>
+<header><div class="brand">עולם הקטנטנים</div><div class="chapter-count" aria-live="off">פרק 1 מתוך 5</div></header>
+<main>
+ <section id="flake" data-time="0"><div class="copy">
+  <p class="chapter">החבר הקטן יוצא לדרך</p><h1>החבר הקטן ופתית השלג</h1>
+  <p>פתית קטן מרחף בעמק. החבר הקטן מושיט יד ורוצה לראות לאן יגיע.</p>
+  <a class="next" href="#drop">המשיכו בסיפור</a>
+ </div></section>
+ <section id="drop" data-time="12"><div class="copy">
+  <p class="chapter">הפתית נמס</p><h2>מטיפה קטנה</h2>
+  <p>קרן אור נוגעת בפתית. לאט לאט הוא הופך לטיפת מים נוצצת.</p>
+  <a class="next" href="#stream">לראות לאן היא זורמת</a>
+ </div></section>
+ <section id="stream" data-time="21"><div class="copy">
+  <p class="chapter">המים יוצאים למסע</p><h2>בין השלגים</h2>
+  <p>הטיפה מצטרפת לזרם דק. החבר הקטן עוקב אחריו בין העצים המושלגים.</p>
+  <a class="next" href="#crystal">מה יקרה בקור?</a>
+ </div></section>
+ <section id="crystal" data-time="30"><div class="copy">
+  <p class="chapter">המים קופאים</p><h2>גביש של אור</h2>
+  <p>כשהאוויר מתקרר, הזרם נעצר לרגע. גביש שקוף צומח ומחזיר את האור.</p>
+  <a class="next" href="#sparkles">להמשיך אל הנצנוצים</a>
+ </div></section>
+ <section id="sparkles" data-time="45"><div class="copy">
+  <p class="chapter">סוף המסע</p><h2>נצנוצים בעמק</h2>
+  <p>הגביש מתפצל לניצוצות קטנים. החבר הקטן מחייך ונפרד מהם לשלום.</p>
+  <a class="next" href="#flake">לקרוא שוב</a>
+ </div></section>
+</main>
+<footer aria-label="פרקי הסיפור">
+ <button data-go="flake" aria-label="פתית השלג"></button>
+ <button data-go="drop" aria-label="טיפת מים"></button>
+ <button data-go="stream" aria-label="זרם המים"></button>
+ <button data-go="crystal" aria-label="גביש של אור"></button>
+ <button data-go="sparkles" aria-label="נצנוצים"></button>
+</footer>
+<div class="loading" role="status">טוען את העולם…</div>
+<script>
+const EMBEDDED_WORLD = null;
+(() => {
+"use strict";
+const frame=document.getElementById("world-frame"),sections=[...document.querySelectorAll("section")];
+const dots=[...document.querySelectorAll("footer button")],progress=document.querySelector(".progress");
+const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+let world=null,worldCanvas=null,pending=false,lastChapter=-1;
+function fit(){
+ if(!worldCanvas)return;
+ let w=innerWidth,h=innerHeight*(innerWidth<=700?1.12:1),ratio=Math.min(1.25,1600/w,1600/h);
+ worldCanvas.width=Math.max(1,Math.round(w*ratio));
+ worldCanvas.height=Math.max(1,Math.round(h*ratio));schedule();
+}
+function draw(){
+ pending=false;
+ let max=Math.max(1,document.documentElement.scrollHeight-innerHeight);
+ let fraction=Math.max(0,Math.min(1,scrollY/max));
+ let position=fraction*(sections.length-1),index=Math.min(sections.length-1,Math.round(position));
+ let lo=Math.min(sections.length-2,Math.floor(position)),part=position-lo;
+ let a=Number(sections[lo].dataset.time),b=Number(sections[lo+1].dataset.time);
+ let t=reduced.matches?Number(sections[index].dataset.time):a+(b-a)*part;
+ if(world)world(t);
+ progress.style.width=(fraction*100)+"%";
+ if(index!==lastChapter){
+  dots.forEach((d,i)=>i===index?d.setAttribute("aria-current","step"):d.removeAttribute("aria-current"));
+  document.querySelector(".chapter-count").textContent="פרק "+(index+1)+" מתוך "+sections.length;
+  lastChapter=index;
+ }
+}
+function schedule(){if(!pending){pending=true;requestAnimationFrame(draw);}}
+addEventListener("scroll",schedule,{passive:true});addEventListener("resize",fit);
+reduced.addEventListener("change",schedule);
+dots.forEach(d=>d.addEventListener("click",()=>document.getElementById(d.dataset.go).scrollIntoView()));
+async function ready(){
+ let end=Date.now()+30000;
+ try{
+  while(!frame.contentWindow?.renderWorld){
+   if(Date.now()>end)throw Error("טעינת העולם נכשלה");
+   await new Promise(r=>setTimeout(r,100));
+  }
+  const doc=frame.contentDocument;
+  const style=doc.createElement("style");
+  style.textContent="html,body,main{margin:0!important;padding:0!important;width:100%!important;height:100%!important;min-height:0!important;overflow:hidden!important}aside{display:none!important}canvas{width:100%!important;height:100%!important;aspect-ratio:auto!important;border-radius:0!important;box-shadow:none!important}@media(max-width:700px){canvas{position:absolute;top:-12vh;height:112vh!important}}";
+  doc.head.appendChild(style);
+  worldCanvas=doc.querySelector("canvas");world=frame.contentWindow.renderWorld;
+  document.querySelector(".loading").remove();fit();
+ }catch(e){document.querySelector(".loading").textContent=String(e);}
+}
+if(EMBEDDED_WORLD)frame.srcdoc=EMBEDDED_WORLD;else frame.src="/cinematic-world?anchor=1";
+ready();schedule();
+})();
+</script></body></html>

@@ -46,6 +46,7 @@ from app.cartoon_engine import (
     generate_episode_thumbnail,
 )
 from app.puppet_animator import _escape_ffmpeg_filter_path, _format_ass_time, create_puppet_scene_clip
+from app.cinematic_edit import bridge_clips
 from app.rights import is_provider_approved_for_upload
 from app.series import (
     CHARACTER_ANCHOR_2D_TV_EN,
@@ -63,6 +64,7 @@ from app.sound_design import (
     synthesize_cartoon_music_bed,
 )
 from app.story_quality import age_guidance, storyboard_warnings
+from app.highlight_selection import select_highlight
 from app.youtube_uploader import upload_video_to_youtube
 
 logger = logging.getLogger(__name__)
@@ -146,6 +148,14 @@ class DialogueBeat(BaseModel):
     )
 
 
+class CinematicDirection(BaseModel):
+    """Episode-specific direction for the existing scene renderer."""
+    camera_move: Literal['push_in', 'pull_back', 'track_left', 'track_right', 'hold'] = 'push_in'
+    focus_anchor_en: str = Field(default='', description='Visible story object or detail to follow.')
+    continuity_note_en: str = Field(default='', description='Location, object position and lighting continuity.')
+    music_cue: Literal['gentle', 'curious', 'reveal', 'resolve'] = 'gentle'
+
+
 class Scene(BaseModel):
     """Single storyboard scene with Hebrew narration, optional dialogue beats, and illustration prompt."""
 
@@ -180,6 +190,7 @@ class Scene(BaseModel):
         default_factory=list,
         description="Optional list of 2-3 short lively dialogue beats between cast members for cartoon_tv mode.",
     )
+    cinematic_direction: CinematicDirection = Field(default_factory=CinematicDirection)
 
 
 class StoryPlan(BaseModel):
@@ -441,6 +452,9 @@ def generate_storyboard(
     motion_rule_line = (
         "5. כתוב motion_prompt_en באנגלית עם פעולה ברורה אחת, הכנה ותוצאה. "
         "הוסף תנועת מצלמה עדינה או רקע חי רק כשהם תומכים ברגע. ברגע רגשי אפשר מצלמה יציבה. ללא טקסט.\n"
+        "מלא cinematic_direction לכל סצנה. בחר תנועת מצלמה לפי הפעולה, פרט עוגן חזותי "
+        "שהילד יכול לעקוב אחריו, ושמור על מיקומו ותאורתו בסצנות סמוכות. "
+        "סמן reveal רק בגילוי משמעותי ו-resolve בסיום. העדף תנועה רגועה ורציפה.\n"
     )
 
     prompt = (
@@ -792,6 +806,8 @@ def create_scene_clip(
     output_path: Path,
     scene_number: int,
     padding_seconds: float = SCENE_PADDING_SECONDS,
+    cinematic_motion: bool = True,
+    cinematic_move: str = 'auto',
 ) -> Path:
     """Turn a scene image and narration WAV into a 720p/24fps MP4 clip with varied motion & fades."""
     ffmpeg_bin = resolve_binary("ffmpeg")
@@ -801,7 +817,8 @@ def create_scene_clip(
     fade_out_start = max(0.0, clip_duration - fade_dur)
 
     # Varied calm storybook camera motions (4-beat cycle: Zoom-In, Pan-Right, Zoom-Out, Pan-Left)
-    motion_kind = scene_number % 4
+    motion_kind = ({'push_in': 1, 'track_right': 2, 'pull_back': 3, 'track_left': 0, 'hold': 4}
+                   .get(cinematic_move, scene_number % 4) if cinematic_motion else scene_number % 4)
     if motion_kind == 1:
         zoom_expr = f"1.0+0.08*on/{total_frames}"
         x_expr = "iw/2-(iw/zoom/2)"
@@ -812,6 +829,10 @@ def create_scene_clip(
         y_expr = "ih/2-(ih/zoom/2)"
     elif motion_kind == 3:
         zoom_expr = f"1.08-0.08*on/{total_frames}"
+        x_expr = "iw/2-(iw/zoom/2)"
+        y_expr = "ih/2-(ih/zoom/2)"
+    elif motion_kind == 4:
+        zoom_expr = f"1.02+0.005*on/{total_frames}"
         x_expr = "iw/2-(iw/zoom/2)"
         y_expr = "ih/2-(ih/zoom/2)"
     else:
@@ -825,9 +846,8 @@ def create_scene_clip(
         "crop=1600:900,"
         f"zoompan=z='{zoom_expr}':x='{x_expr}':y='{y_expr}':"
         f"d={total_frames}:s={VIDEO_WIDTH}x{VIDEO_HEIGHT}:fps={VIDEO_FPS},"
-        f"fade=t=in:st=0:d={fade_dur:.3f},"
-        f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
-        "format=yuv420p"
+        + ('' if cinematic_motion else f"fade=t=in:st=0:d={fade_dur:.3f},fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},")
+        + "format=yuv420p"
     )
     af = f"apad=pad_dur={padding_seconds:.2f}"
 
@@ -886,6 +906,7 @@ def create_animated_scene_clip(
     output_path: Path,
     scene_number: int,
     padding_seconds: float = SCENE_PADDING_SECONDS,
+    cinematic_motion: bool = True,
 ) -> Path:
     """Normalize an uploaded animated MP4 clip and smoothly sync it to Hebrew narration without hard loop jumps."""
     ffmpeg_bin = resolve_binary("ffmpeg")
@@ -903,7 +924,7 @@ def create_animated_scene_clip(
         f"crop={VIDEO_WIDTH}:{VIDEO_HEIGHT},"
         f"fps={VIDEO_FPS}"
     )
-    end_fades = (
+    end_fades = 'format=yuv420p' if cinematic_motion else (
         f"fade=t=in:st=0:d={fade_dur:.3f},"
         f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
         "format=yuv420p"
@@ -1208,6 +1229,7 @@ def concat_and_mix_video(
     outro_clip_override: Optional[Path] = None,
     music_mood: MusicMood = "playful",
     cartoon_transitions: bool = False,
+    cinematic_transitions: bool = False,
 ) -> Path:
     """Concatenate all scene clips and optionally mix background music (with voice ducking for TV mode)."""
     ffmpeg_bin = resolve_binary("ffmpeg")
@@ -1232,6 +1254,10 @@ def concat_and_mix_video(
         ordered_clips.append(_normalize_bumper_clip(SERIES_OUTRO_PATH, work_dir / "bumper_outro.mp4"))
     elif outro_clip_override is not None and outro_clip_override.is_file():
         ordered_clips.append(outro_clip_override)
+
+    if cinematic_transitions and len(ordered_clips) > 1:
+        ordered_clips = bridge_clips(ordered_clips, work_dir, ffmpeg_bin,
+                                     [probe_media_duration(p) for p in ordered_clips])
 
     merged_path = work_dir / "merged_no_music.mp4"
     used_xfade = False
@@ -1324,6 +1350,7 @@ def create_vertical_short_from_episode(
     episode_title: str,
     output_path: Path,
     max_duration: float = 36.0,
+    start_seconds: Optional[float] = None,
 ) -> Path:
     """Create a 720x1280 (9:16) vertical YouTube Short highlight from a finished episode ($0).
 
@@ -1337,7 +1364,8 @@ def create_vertical_short_from_episode(
         src_dur = max_duration
 
     # Skip the 3.6s intro bumper when the full episode is long enough
-    start_sec = 3.8 if src_dur > 44.0 else 0.0
+    start_sec = (max(0.0, min(start_seconds, max(0.0, src_dur - 0.1)))
+                 if start_seconds is not None else (3.8 if src_dur > 44.0 else 0.0))
     clip_dur = max(0.1, min(max_duration, src_dur - start_sec))
     fade_out_start = max(0.2, clip_dur - 0.45)
 
@@ -1446,6 +1474,7 @@ def run_video_pipeline(
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
     on_complete_before_cleanup: Optional[Callable[[Path, Storyboard], Optional[dict]]] = None,
+    cinematic_motion: bool = True,
 ) -> dict:
     """Execute the full end-to-end kids video pipeline with guaranteed /tmp cleanup."""
 
@@ -1550,6 +1579,14 @@ def run_video_pipeline(
             else:
                 scene_prompt = scene.image_prompt_en
 
+            if cinematic_motion:
+                direction = scene.cinematic_direction
+                if direction.continuity_note_en:
+                    scene_prompt += f' Continuity guidance: {direction.continuity_note_en}.'
+                if direction.focus_anchor_en:
+                    scene_prompt += (f' Story focus: {direction.focus_anchor_en}. '
+                                     'Keep the focal detail readable; omit people in background-only scenes.')
+
             background_key = (scene.background_id.strip(), scene.setting_time)
             cached = background_cache.get(background_key) if use_cartoon_tv and background_key[0] else None
             if cached:
@@ -1610,7 +1647,9 @@ def run_video_pipeline(
                     )
                     beat_audio_paths.append(b_wav)
                     beat_durations.append(b_dur)
-                    beat_sfx_list.append(beat.sfx)
+                    cue = scene.cinematic_direction.music_cue
+                    accent = 'chime' if cue == 'reveal' else 'sparkle' if cue == 'resolve' else 'none'
+                    beat_sfx_list.append(accent if cinematic_motion and b_idx == 1 and beat.sfx == 'none' else beat.sfx)
 
                 scene_audio_path = work_dir / f"scene_{idx:03d}_mixed.wav"
                 ffmpeg_bin = resolve_binary("ffmpeg")
@@ -1652,6 +1691,8 @@ def run_video_pipeline(
                     setting_time=scene.setting_time,
                     image_prompt_en=scene.image_prompt_en,
                     show_subtitles=show_subtitles,
+                    cinematic_motion=cinematic_motion,
+                    cinematic_move=scene.cinematic_direction.camera_move,
                 )
                 if idx == 1:
                     co_star: SpeakerId = next(
@@ -1695,6 +1736,7 @@ def run_video_pipeline(
                         output_path=scene_clip_path,
                         scene_number=idx,
                         ffmpeg_bin=resolve_binary("ffmpeg"),
+                        cinematic_motion=cinematic_motion,
                     )
                 else:
                     create_scene_clip(
@@ -1703,6 +1745,8 @@ def run_video_pipeline(
                         audio_duration=audio_duration,
                         output_path=scene_clip_path,
                         scene_number=idx,
+                        cinematic_motion=cinematic_motion,
+                        cinematic_move=scene.cinematic_direction.camera_move,
                     )
             clip_paths.append(scene_clip_path)
 
@@ -1737,12 +1781,15 @@ def run_video_pipeline(
             clip_paths=clip_paths,
             work_dir=work_dir,
             output_path=final_video_path,
-            use_procedural_bed=use_cartoon_tv,
-            auto_duck=use_cartoon_tv,
+            use_procedural_bed=use_cartoon_tv or cinematic_motion,
+            auto_duck=use_cartoon_tv or cinematic_motion,
             intro_clip_override=intro_override,
             outro_clip_override=outro_override,
             music_mood=episode_mood,
-            cartoon_transitions=use_cartoon_tv,
+            # Dialogue scenes use clean cuts. Overlapping audio crossfades can
+            # obscure speech and shift the scene boundaries used by Shorts.
+            cartoon_transitions=False,
+            cinematic_transitions=cinematic_motion,
         )
         final_duration = probe_media_duration(final_video_path)
         final_size_mb = round(final_video_path.stat().st_size / (1024 * 1024), 2)
@@ -1750,10 +1797,21 @@ def run_video_pipeline(
         if use_cartoon_tv:
             try:
                 report(88, "מייצר אוטומטית YouTube Short אנכי (9:16) לקידום הפרק...", None)
+                highlight = None
+                try:
+                    intro_path = SERIES_INTRO_PATH if SERIES_INTRO_PATH.is_file() else intro_override
+                    intro_duration = probe_media_duration(intro_path) if intro_path and intro_path.is_file() else 0.0
+                    highlight = select_highlight(
+                        storyboard.scenes, [probe_media_duration(path) for path in clip_paths],
+                        intro_seconds=intro_duration,
+                    )
+                except Exception as selection_exc:
+                    logger.info("Short scene selection unavailable: %s", selection_exc)
                 create_vertical_short_from_episode(
                     source_video_path=final_video_path,
                     episode_title=storyboard.youtube_title,
                     output_path=work_dir / "final_short_9x16.mp4",
+                    **({"start_seconds": highlight[0], "max_duration": highlight[1]} if highlight else {}),
                 )
             except Exception as short_exc:
                 logger.warning("Could not generate vertical Short for job %s: %s", job_id, short_exc)
@@ -1789,6 +1847,7 @@ def run_video_pipeline(
         result: dict = {
             "job_id": job_id,
             "animation_mode": animation_mode,
+            "cinematic_motion": cinematic_motion,
             "youtube_title": storyboard.youtube_title,
             "scene_count": total_scenes,
             "duration_seconds": round(final_duration, 2),
@@ -2136,6 +2195,7 @@ def assemble_video_from_kit(
             clip_paths=clip_paths,
             work_dir=work_dir,
             output_path=final_video_path,
+            cinematic_transitions=True,
         )
         final_duration = probe_media_duration(final_video_path)
         final_size_mb = round(final_video_path.stat().st_size / (1024 * 1024), 2)

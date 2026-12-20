@@ -29,6 +29,10 @@ ENV/
 !assets/bg_music.mp3
 !assets/world_kids_character_master.jpg
 !assets/canva_brand_links.json
+!assets/cinematic/
+!assets/cinematic/laptop.jpg
+!assets/cinematic/phone.jpg
+!assets/cinematic/score.mp3
 
 # OS & Editors
 .DS_Store
