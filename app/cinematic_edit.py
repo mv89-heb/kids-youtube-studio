@@ -18,8 +18,8 @@ def bridge_scene(previous: Path, current: Path, output: Path, ffmpeg: str,
     tail = min(previous_duration, duration + 3 / fps)
     seek = max(0.0, previous_duration - tail)
     filters = (
-        f"[0:v]fps={fps},settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[a];"
-        f"[1:v]fps={fps},settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[b];"
+        f"[0:v]setpts=PTS-STARTPTS,fps={fps},format=yuv420p[a];"
+        f"[1:v]setpts=PTS-STARTPTS,fps={fps},format=yuv420p[b];"
         f"[a][b]xfade=transition=fade:duration={duration:.4f}:offset=0[v]"
     )
     cmd = [ffmpeg, '-y', '-loglevel', 'error', '-ss', f'{seek:.4f}', '-i', str(previous),
