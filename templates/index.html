@@ -926,6 +926,9 @@
 
             <div class="btn-stack">
               <button type="submit" class="primary" id="submitBtn">התחל הפקת פרק מצויר</button>
+              <button type="button" class="secondary" id="dispatchGithubBtn" style="border-color:rgba(56,189,248,0.55);color:#bae6fd;background:rgba(14,165,233,0.14);">
+                ⚡ הפק מהר ב-GitHub Actions (4 vCPU, 24fps, נשמר 14 יום)
+              </button>
               <button type="button" class="secondary" id="previewScriptBtn">
                 📝 הצג וערוך תסריט לפני רינדור
               </button>
@@ -1679,6 +1682,37 @@
         statusMessage.textContent = "מנסה להתחבר מחדש לבדיקת סטטוס...";
       }
     }
+
+    const dispatchGithubBtn = document.getElementById("dispatchGithubBtn");
+    dispatchGithubBtn.addEventListener("click", async () => {
+      clearNotice();
+      if (topicInput.value.trim().length < 2) {
+        showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מספריית הפרקים.");
+        return;
+      }
+      dispatchGithubBtn.disabled = true;
+      dispatchGithubBtn.textContent = "משגר הפקה ל-GitHub Actions...";
+      try {
+        const res = await fetch("/api/github/dispatch-episode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildGeneratePayload())
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "לא ניתן לשגר ל-GitHub Actions.");
+        formNotice.className = "inline-notice show " + (data.dispatched ? "ok" : "info");
+        formNotice.innerHTML =
+          escapeHtml(data.message || "") +
+          (data.actions_url
+            ? ` <a href="${escapeHtml(data.actions_url)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;font-weight:700;text-decoration:underline;">פתח את GitHub Actions ↗</a>`
+            : "");
+      } catch (err) {
+        showNotice("err", err.message || "שגיאה בשליחה ל-GitHub Actions.");
+      } finally {
+        dispatchGithubBtn.disabled = false;
+        dispatchGithubBtn.textContent = "⚡ הפק מהר ב-GitHub Actions (4 vCPU, 24fps, נשמר 14 יום)";
+      }
+    });
 
     // Inline Script Preview & Edit before rendering
     const previewScriptBtn = document.getElementById("previewScriptBtn");

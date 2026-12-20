@@ -747,6 +747,63 @@ async def youtube_status():
     return {"connected": True, "message": "YouTube OAuth תקין: רענון אסימון הגישה הצליח."}
 
 
+@app.post("/api/github/dispatch-episode", dependencies=[Depends(require_studio_auth)])
+async def dispatch_github_episode(payload: GenerateRequest):
+    """Trigger the fast 4-vCPU GitHub Actions cartoon episode workflow directly from Render Studio."""
+    import requests as _requests
+
+    repo = os.getenv("GITHUB_REPO", "mv89-heb/kids-youtube-studio").strip() or "mv89-heb/kids-youtube-studio"
+    workflow_file = "produce-cartoon-episode.yml"
+    actions_url = f"https://github.com/{repo}/actions/workflows/{workflow_file}"
+    token = os.getenv("GITHUB_ACTIONS_TOKEN", "").strip()
+    if not token:
+        return {
+            "dispatched": False,
+            "configured": False,
+            "actions_url": actions_url,
+            "message": "להפעלה אוטומטית בלחיצה מהסטודיו יש להגדיר GITHUB_ACTIONS_TOKEN ב-Render, או להפעיל ידנית ישירות מ-GitHub Actions.",
+        }
+
+    body = {
+        "ref": "main",
+        "inputs": {
+            "topic": payload.topic,
+            "duration_minutes": str(max(1, min(5, int(payload.duration_minutes)))),
+            "target_age": payload.target_age if payload.target_age in ("3-5", "4-6", "5-8") else "4-6",
+            "voice": normalize_voice(payload.voice),
+            "show_subtitles": "true" if payload.show_subtitles else "false",
+            "auto_upload": "true" if payload.auto_upload else "false",
+        },
+    }
+    try:
+        resp = _requests.post(
+            f"https://api.github.com/repos/{repo}/actions/workflows/{workflow_file}/dispatches",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            json=body,
+            timeout=20,
+        )
+        if resp.status_code not in (200, 201, 204):
+            raise HTTPException(
+                status_code=502,
+                detail=f"GitHub Actions החזיר שגיאה ({resp.status_code}): {resp.text[:240]}",
+            )
+        return {
+            "dispatched": True,
+            "configured": True,
+            "actions_url": actions_url,
+            "message": "ההפקה המהירה שוגרה בהצלחה ל-GitHub Actions (4 vCPU, 24fps)! הקבצים יחכו ב-Artifacts ל-14 יום.",
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("GitHub workflow dispatch failed")
+        raise HTTPException(status_code=502, detail=f"שגיאה בחיבור ל-GitHub Actions: {exc}")
+
+
 @app.post("/api/preview-storyboard", dependencies=[Depends(require_studio_auth)])
 async def preview_storyboard(payload: GenerateRequest):
     """Generate an editable Hebrew storyboard preview before committing to full rendering."""
