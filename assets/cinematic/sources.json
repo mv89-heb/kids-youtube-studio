@@ -1,0 +1,17 @@
+{
+  "license": "Pexels License",
+  "license_url": "https://www.pexels.com/license/",
+  "review_note": "Source records only. Publication rights approval remains the owner's responsibility.",
+  "photos": [
+    {
+      "file": "laptop.jpg",
+      "photographer": "Artem Podrez",
+      "source": "https://www.pexels.com/photo/black-and-silver-laptop-on-a-white-table-4884124/"
+    },
+    {
+      "file": "phone.jpg",
+      "photographer": "Artem Podrez",
+      "source": "https://www.pexels.com/photo/person-holding-iphone-with-blank-screen-6278755/"
+    }
+  ]
+}

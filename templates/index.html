@@ -802,7 +802,7 @@
               <button type="button" class="mode-card selected" data-mode="cartoon_tv">
                 <span class="mode-tag">מומלץ</span>
                 <span class="mode-title">סדרה מצוירת 2D</span>
-                <span class="mode-desc">6 דמויות, דיאלוג חי, חיתוכי מצלמה, פתיח/סגיר ו-Short 9:16</span>
+                <span class="mode-desc">6 דמויות, דיאלוג חי, תנועת מצלמה רציפה, פתיח/סגיר ו-Short 9:16</span>
               </button>
               <button type="button" class="mode-card" data-mode="storybook">
                 <span class="mode-title">ספר איורים 3D</span>
@@ -813,6 +813,8 @@
                 <span class="mode-desc">החבר הקטן בקריינות יחידה עם ליפ-סינק</span>
               </button>
             </div>
+
+            <label><input type="checkbox" id="cinematic_motion" checked> תנועה ומעברים קולנועיים</label>
 
             <!-- Hidden synced select for API/form compatibility -->
             <select id="animation_mode" name="animation_mode" style="display:none">
@@ -1648,6 +1650,7 @@
         auto_upload: document.getElementById("auto_upload").checked,
         series_character_lock: seriesLockCheckbox.checked,
         animation_mode: animationModeSelect.value,
+        cinematic_motion: document.getElementById("cinematic_motion").checked,
         show_subtitles: document.getElementById("show_subtitles").checked,
         use_canva_thumbnail: document.getElementById("use_canva_thumbnail").checked
       };

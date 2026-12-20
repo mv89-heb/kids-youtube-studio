@@ -1006,6 +1006,8 @@ def create_cartoon_tv_scene_clip(
     setting_time: SettingTimeType = "day",
     image_prompt_en: str = "",
     show_subtitles: bool = False,
+    cinematic_motion: bool = True,
+    cinematic_move: str = 'push_in',
 ) -> Path:
     """Render a living 720p/24fps multi-character 2D TV cartoon scene clip with camera cuts & lip-sync."""
     total_frames = max(1, int(round(total_duration * VIDEO_FPS)))
@@ -1086,23 +1088,12 @@ def create_cartoon_tv_scene_clip(
     ]
 
     ass_path = output_path.with_suffix(".ass")
-    fade_dur = min(0.22, total_duration / 5.0)
-    fade_out_start = max(0.0, total_duration - fade_dur)
     if show_subtitles:
         write_dialogue_ass_subtitles(timed_beats, ass_path)
         escaped_ass = _escape_ffmpeg_filter_path(ass_path)
-        vf = (
-            f"ass='{escaped_ass}',"
-            f"fade=t=in:st=0:d={fade_dur:.3f},"
-            f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
-            "format=yuv420p"
-        )
+        vf = f"ass='{escaped_ass}',format=yuv420p"
     else:
-        vf = (
-            f"fade=t=in:st=0:d={fade_dur:.3f},"
-            f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
-            "format=yuv420p"
-        )
+        vf = "format=yuv420p"
 
     cmd = [
         ffmpeg_bin,
@@ -1198,15 +1189,28 @@ def create_cartoon_tv_scene_clip(
                     cam_zoom = 1.10 + 0.025 * smoothstep(beat_prog)
                     cam_cx = VIDEO_WIDTH * 0.5
                     cam_cy = VIDEO_HEIGHT * 0.55
+                if cinematic_motion:
+                    travel = smoothstep(t / max(0.3, total_duration))
+                    if cinematic_move == 'push_in':
+                        cam_zoom *= 1.0 + 0.035 * travel
+                    elif cinematic_move == 'pull_back':
+                        cam_zoom *= 1.035 - 0.035 * travel
+                    elif cinematic_move in ('track_left', 'track_right'):
+                        cam_cx += (travel - 0.5) * (34 if cinematic_move == 'track_right' else -34)
+                    # A gentle travelling camera continues through quiet beats.
+                    cam_zoom *= 1.0 + 0.012 * (1.0 - math.cos(t * 0.65))
+                    cam_cx += 7.0 * math.sin(t * 0.43 + scene_number * 0.7)
+                    cam_cy += 3.0 * math.sin(t * 0.51)
                 target_camera = Camera(cam_zoom, cam_cx, cam_cy)
                 if beat is not previous_beat:
                     same_setup = (previous_beat is not None and
                                   previous_beat.camera_shot == beat.camera_shot and
                                   (beat.camera_shot in ("wide", "two_shot") or
                                    previous_beat.speaker == beat.speaker))
-                    transition_camera = previous_camera if same_setup else None
+                    transition_camera = previous_camera if (same_setup or cinematic_motion) else None
                     previous_beat = beat
-                camera = (blend_camera(transition_camera, target_camera, beat_elapsed)
+                camera = (blend_camera(transition_camera, target_camera, beat_elapsed,
+                                       duration=0.48 if cinematic_motion else 0.30)
                           if transition_camera is not None else target_camera)
                 previous_camera = camera
                 cam_zoom, cam_cx, cam_cy = camera.zoom, camera.x, camera.y

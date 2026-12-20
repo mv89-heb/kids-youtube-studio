@@ -402,6 +402,7 @@ def create_puppet_scene_clip(
     scene_number: int,
     ffmpeg_bin: str,
     padding_seconds: float = 0.45,
+    cinematic_motion: bool = True,
 ) -> Path:
     """Render a 720p/24fps 2.5D animated puppet clip with lip-sync, sparkles, and Hebrew subtitles."""
     clip_duration = audio_duration + padding_seconds
@@ -458,12 +459,12 @@ def create_puppet_scene_clip(
     fade_dur = min(0.25, clip_duration / 4.0)
     fade_out_start = max(0.0, clip_duration - fade_dur)
     escaped_ass = _escape_ffmpeg_filter_path(ass_path)
-    vf = (
+    vf = (f"ass='{escaped_ass}',format=yuv420p" if cinematic_motion else (
         f"ass='{escaped_ass}',"
         f"fade=t=in:st=0:d={fade_dur:.3f},"
         f"fade=t=out:st={fade_out_start:.3f}:d={fade_dur:.3f},"
         "format=yuv420p"
-    )
+    ))
     af = f"apad=pad_dur={padding_seconds:.2f}"
 
     cmd = [

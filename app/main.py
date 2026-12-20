@@ -90,11 +90,43 @@ def require_studio_auth(
         )
 
 
+@app.get("/cinematic-world", dependencies=[Depends(require_studio_auth)], response_class=HTMLResponse)
+async def cinematic_world_preview():
+    """Serve the procedural world preview for the studio operator."""
+    return FileResponse(BASE_DIR / "app" / "cinematic_world.html", media_type="text/html")
+
+
+@app.get("/cinematic-transitions", dependencies=[Depends(require_studio_auth)], response_class=HTMLResponse)
+async def cinematic_transitions_preview():
+    """Serve the staged screen-dive preview."""
+    return FileResponse(BASE_DIR / "app" / "cinematic_transitions.html", media_type="text/html")
+
+
+@app.get("/cinematic-story", dependencies=[Depends(require_studio_auth)], response_class=HTMLResponse)
+async def cinematic_story_preview():
+    """Serve the scroll-driven story reveal."""
+    return FileResponse(BASE_DIR / "app" / "cinematic_story.html", media_type="text/html")
+
+
+@app.get("/cinematic-score", dependencies=[Depends(require_studio_auth)])
+async def cinematic_score_preview():
+    """Serve the original soundtrack preview."""
+    return FileResponse(BASE_DIR / "assets" / "cinematic" / "score.mp3", media_type="audio/mpeg")
+
+
+@app.get("/cinematic-media/{device}", dependencies=[Depends(require_studio_auth)])
+async def cinematic_screen_photo(device: str):
+    if device not in {"laptop", "phone"}:
+        raise HTTPException(status_code=404)
+    return FileResponse(BASE_DIR / "assets" / "cinematic" / f"{device}.jpg", media_type="image/jpeg")
+
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    # The authenticated cinematic previews embed only this same-origin world.
+    response.headers["X-Frame-Options"] = "SAMEORIGIN" if request.url.path == "/cinematic-world" else "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Cache-Control"] = "no-store"
@@ -296,6 +328,7 @@ class GenerateRequest(BaseModel):
         default="storybook",
         description="סגנון אנימציה ($0): סדרה מצוירת 2D חיה עם דיאלוגים, דמות מונפשת בשכבות, או ספר איורים חי",
     )
+    cinematic_motion: bool = Field(default=True, description="תנועה קולנועית ומעברי תמונה רציפים")
     show_subtitles: bool = Field(
         default=False,
         description="האם לצרוב כתוביות בעברית על הסרטון (כבוי = מראה טלוויזיוני נקי)",
@@ -366,6 +399,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             auto_upload=payload.auto_upload,
             series_character_lock=payload.series_character_lock,
             animation_mode=payload.animation_mode,
+            cinematic_motion=payload.cinematic_motion,
             show_subtitles=payload.show_subtitles,
             use_canva_thumbnail=payload.use_canva_thumbnail,
             progress_callback=on_progress,

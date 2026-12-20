@@ -319,7 +319,7 @@ def test_create_animated_scene_clip_loops_video_and_maps_hebrew_audio(monkeypatc
         scene_number=1,
     )
     vf_1 = captured_cmds[0][captured_cmds[0].index("-vf") + 1]
-    assert "fade=t=in" in vf_1 and "fade=t=out" in vf_1 and "setpts=" not in vf_1
+    assert "fade=t=in" not in vf_1 and "fade=t=out" not in vf_1 and "setpts=" not in vf_1
 
     # Case 2: 5.0s clip covers 6.0s narration -> smooth slow-mo stretch (setpts)
     pipeline.create_animated_scene_clip(
@@ -725,7 +725,7 @@ def test_run_video_pipeline_cartoon_tv_uses_multi_character_voices_and_sfx(monke
     assert short_called == ["החבר הקטן ואבא משחקים בגינה"]
     assert concat_kwargs.get("use_procedural_bed") is True
     assert concat_kwargs.get("auto_duck") is True
-    assert concat_kwargs.get("cartoon_transitions") is True
+    assert concat_kwargs.get("cartoon_transitions") is False
 
 
 def test_create_vertical_short_builds_9x16_ffmpeg_pipeline(monkeypatch, tmp_path):

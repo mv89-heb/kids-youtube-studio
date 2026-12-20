@@ -1,0 +1,44 @@
+{
+  "duration_seconds": 45.0,
+  "source": "Original procedural synthesis",
+  "target_integrated_lufs": -18,
+  "target_true_peak_dbtp": -1.5,
+  "cues": [
+    {
+      "time_seconds": 0.0,
+      "change_he": "פתיחה שקטה עם צלילי פעמון ופד רך"
+    },
+    {
+      "time_seconds": 4.5,
+      "change_he": "פעימה עדינה בכניסה למסך המחשב"
+    },
+    {
+      "time_seconds": 8.0,
+      "change_he": "המלודיה מתרחבת כשהעולם נחשף"
+    },
+    {
+      "time_seconds": 12.0,
+      "change_he": "צליל טיפת מים קצר"
+    },
+    {
+      "time_seconds": 21.0,
+      "change_he": "תנועה זורמת של פריטות עדינות"
+    },
+    {
+      "time_seconds": 27.0,
+      "change_he": "שיא הרמוני וצלילי נצנוץ עם הגביש"
+    },
+    {
+      "time_seconds": 35.0,
+      "change_he": "המלודיה נרגעת לקראת היציאה"
+    },
+    {
+      "time_seconds": 39.0,
+      "change_he": "פעימה עדינה ביציאה אל הטלפון"
+    },
+    {
+      "time_seconds": 42.0,
+      "change_he": "סיום רך ודעיכה עד 45 שניות"
+    }
+  ]
+}
