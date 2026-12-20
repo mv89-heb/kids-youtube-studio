@@ -926,9 +926,24 @@
 
             <div class="btn-stack">
               <button type="submit" class="primary" id="submitBtn">התחל הפקת פרק מצויר</button>
+              <button type="button" class="secondary" id="previewScriptBtn">
+                📝 הצג וערוך תסריט לפני רינדור
+              </button>
               <button type="button" class="secondary" id="generateKitBtn">
                 צור ערכת הנפשה להורדה (ZIP)
               </button>
+            </div>
+            <div id="scriptEditorBox" style="display:none;margin-top:14px;padding:14px;background:var(--surface-2);border:1px solid rgba(99,102,241,0.45);border-radius:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+                <strong style="font-size:0.9rem;color:#e0e7ff;">עריכת תסריט לפני רינדור</strong>
+                <button type="button" class="secondary" id="closeScriptEditorBtn" style="padding:3px 9px;font-size:0.75rem;">סגור</button>
+              </div>
+              <div class="field" style="margin-bottom:10px;">
+                <label for="scriptTitleInput">כותרת הפרק ביוטיוב</label>
+                <input type="text" id="scriptTitleInput" />
+              </div>
+              <div id="scriptScenesList" style="max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:12px;"></div>
+              <button type="button" class="primary" id="approveScriptBtn">✓ אשר תסריט והתחל הפקה</button>
             </div>
             <div class="hint">
               כל קבצי העבודה נשמרים זמנית תחת <code>/tmp/{job_id}</code> ונמחקים אוטומטית בסיום.
@@ -1562,6 +1577,20 @@
         }
         if (actions.children.length) resultBox.appendChild(actions);
 
+        // Embedded inline preview player for finished video & branded thumbnail
+        if (r.download_url) {
+          const previewWrap = document.createElement("div");
+          previewWrap.style.marginTop = "12px";
+          const vid = document.createElement("video");
+          vid.src = r.download_url;
+          vid.controls = true;
+          vid.preload = "metadata";
+          vid.style.cssText = "width:100%;max-height:280px;border-radius:10px;background:#000;border:1px solid var(--border);";
+          if (r.thumbnail_download_url) vid.poster = r.thumbnail_download_url;
+          previewWrap.appendChild(vid);
+          resultBox.appendChild(previewWrap);
+        }
+
         // Automatic download to user's computer once per completed job
         if (autoDownloadCheckbox.checked && data.job_id && !autoDownloadedJobs.has(data.job_id)) {
           autoDownloadedJobs.add(data.job_id);
@@ -1651,16 +1680,18 @@
       }
     }
 
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      clearNotice();
-      const topic = topicInput.value.trim();
-      if (topic.length < 2) {
-        showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מספריית הפרקים.");
-        return;
-      }
+    // Inline Script Preview & Edit before rendering
+    const previewScriptBtn = document.getElementById("previewScriptBtn");
+    const scriptEditorBox = document.getElementById("scriptEditorBox");
+    const closeScriptEditorBtn = document.getElementById("closeScriptEditorBtn");
+    const scriptTitleInput = document.getElementById("scriptTitleInput");
+    const scriptScenesList = document.getElementById("scriptScenesList");
+    const approveScriptBtn = document.getElementById("approveScriptBtn");
+    let draftStoryboard = null;
+
+    function buildGeneratePayload(storyboardOverride = null) {
       const payload = {
-        topic,
+        topic: topicInput.value.trim(),
         target_age: ageSelect.value,
         duration_minutes: Number(durationSelect.value),
         voice: voiceSelect.value,
@@ -1672,7 +1703,93 @@
         show_subtitles: document.getElementById("show_subtitles").checked,
         use_canva_thumbnail: document.getElementById("use_canva_thumbnail").checked
       };
+      if (storyboardOverride) payload.storyboard_override = storyboardOverride;
+      return payload;
+    }
 
+    function renderDraftStoryboard(sb) {
+      draftStoryboard = sb;
+      scriptTitleInput.value = sb.youtube_title || "";
+      scriptScenesList.innerHTML = "";
+      (sb.scenes || []).forEach((sc, sIdx) => {
+        const box = document.createElement("div");
+        box.style.cssText = "padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:9px;";
+        const head = document.createElement("div");
+        head.style.cssText = "font-size:0.78rem;font-weight:700;color:#a5b4fc;margin-bottom:5px;";
+        head.textContent = `סצנה ${sc.scene_number || sIdx + 1}`;
+        box.appendChild(head);
+
+        const beats = Array.isArray(sc.dialogue_beats) && sc.dialogue_beats.length ? sc.dialogue_beats : null;
+        if (beats) {
+          beats.forEach((b, bIdx) => {
+            const row = document.createElement("div");
+            row.style.marginBottom = "5px";
+            const lbl = document.createElement("span");
+            lbl.style.cssText = "display:block;font-size:0.72rem;color:var(--muted);margin-bottom:2px;";
+            lbl.textContent = `${b.speaker || "hero"} (${b.emotion || "happy"})`;
+            const inp = document.createElement("input");
+            inp.type = "text";
+            inp.value = b.text_he || "";
+            inp.style.cssText = "padding:6px 9px;font-size:0.82rem;";
+            inp.addEventListener("input", () => {
+              b.text_he = inp.value;
+              sc.narration_he = beats.map((x) => x.text_he).join(" ");
+            });
+            row.appendChild(lbl);
+            row.appendChild(inp);
+            box.appendChild(row);
+          });
+        } else {
+          const inp = document.createElement("input");
+          inp.type = "text";
+          inp.value = sc.narration_he || "";
+          inp.style.cssText = "padding:6px 9px;font-size:0.82rem;";
+          inp.addEventListener("input", () => { sc.narration_he = inp.value; });
+          box.appendChild(inp);
+        }
+        scriptScenesList.appendChild(box);
+      });
+      scriptEditorBox.style.display = "block";
+    }
+
+    closeScriptEditorBtn.addEventListener("click", () => {
+      scriptEditorBox.style.display = "none";
+      draftStoryboard = null;
+    });
+
+    previewScriptBtn.addEventListener("click", async () => {
+      clearNotice();
+      if (topicInput.value.trim().length < 2) {
+        showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מספריית הפרקים.");
+        return;
+      }
+      previewScriptBtn.disabled = true;
+      previewScriptBtn.textContent = "מייצר טיוטת תסריט...";
+      try {
+        const res = await fetch("/api/preview-storyboard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildGeneratePayload())
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "לא ניתן להפיק תסריט כרגע.");
+        renderDraftStoryboard(data.storyboard);
+        showNotice("ok", `התסריט מוכן לעריכה (${(data.storyboard.scenes || []).length} סצנות).`);
+      } catch (err) {
+        showNotice("err", err.message || "שגיאה בהפקת התסריט.");
+      } finally {
+        previewScriptBtn.disabled = false;
+        previewScriptBtn.textContent = "📝 הצג וערוך תסריט לפני רינדור";
+      }
+    });
+
+    async function launchProduction(storyboardOverride = null) {
+      clearNotice();
+      if (topicInput.value.trim().length < 2) {
+        showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מספריית הפרקים.");
+        return;
+      }
+      const payload = buildGeneratePayload(storyboardOverride);
       submitBtn.disabled = true;
       submitBtn.textContent = "מריץ הפקה...";
       resultBox.classList.remove("show");
@@ -1688,6 +1805,8 @@
         if (!res.ok) throw new Error(data.detail || "שגיאה בפתיחת משימת הייצור.");
         activeJobId = data.job_id;
         try { localStorage.setItem("studio_active_job_id", activeJobId); } catch (_) {}
+        scriptEditorBox.style.display = "none";
+        draftStoryboard = null;
         showNotice("ok", `המשימה #${activeJobId} התחילה בהצלחה.`);
         stopPolling();
         await pollStatus(activeJobId);
@@ -1698,6 +1817,17 @@
         submitBtn.textContent = "התחל הפקת פרק מצויר";
         generateKitBtn.disabled = false;
       }
+    }
+
+    approveScriptBtn.addEventListener("click", () => {
+      if (!draftStoryboard) return;
+      draftStoryboard.youtube_title = scriptTitleInput.value.trim() || draftStoryboard.youtube_title;
+      launchProduction(draftStoryboard);
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await launchProduction(null);
     });
 
     // Animation Kits

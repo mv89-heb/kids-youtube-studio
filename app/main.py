@@ -28,7 +28,9 @@ from app.canva_client import (
 )
 from app.pipeline import (
     ALLOWED_VOICES,
+    Storyboard,
     assemble_video_from_kit,
+    generate_storyboard,
     is_bg_music_ready,
     normalize_voice,
     run_animation_kit_pipeline,
@@ -150,30 +152,41 @@ _KITS: dict[str, dict] = {}
 _JOB_ID_RE = re.compile(r"^[a-f0-9]{8,32}$")
 
 
+def _evict_export_bundle(primary_mp4: Path) -> None:
+    """Remove a primary export MP4 along with its matching 9:16 Short and Thumbnail."""
+    old_id = primary_mp4.stem
+    for path in (
+        primary_mp4,
+        EXPORT_DIR / f"{old_id}_short.mp4",
+        EXPORT_DIR / f"{old_id}_thumb.jpg",
+    ):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove old export file %s", path.name)
+    _EXPORTS.pop(old_id, None)
+    _SHORT_EXPORTS.pop(old_id, None)
+    _THUMB_EXPORTS.pop(old_id, None)
+
+
 def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
     """Keep a short-lived downloadable copy outside the per-job temp directory."""
     EXPORT_DIR.mkdir(parents=True, exist_ok=True)
     now = time.time()
-    candidates = sorted(EXPORT_DIR.glob("*.mp4"), key=lambda item: item.stat().st_mtime)
+    candidates = sorted(
+        [p for p in EXPORT_DIR.glob("*.mp4") if not p.stem.endswith("_short")],
+        key=lambda item: item.stat().st_mtime,
+    )
     for candidate in list(candidates):
         try:
             if now - candidate.stat().st_mtime > EXPORT_TTL_SECONDS:
-                candidate.unlink(missing_ok=True)
+                _evict_export_bundle(candidate)
                 candidates.remove(candidate)
-                for key, value in list(_EXPORTS.items()):
-                    if value == candidate:
-                        _EXPORTS.pop(key, None)
         except OSError:
             logger.warning("Could not expire old video export %s", candidate.name)
     while len(candidates) >= MAX_EXPORT_FILES:
         oldest = candidates.pop(0)
-        try:
-            oldest.unlink(missing_ok=True)
-        except OSError:
-            logger.warning("Could not remove old video export %s", oldest.name)
-        for key, value in list(_EXPORTS.items()):
-            if value == oldest:
-                _EXPORTS.pop(key, None)
+        _evict_export_bundle(oldest)
     destination = EXPORT_DIR / f"{job_id}.mp4"
     shutil.copy2(source_path, destination)
     _EXPORTS[job_id] = destination
@@ -337,6 +350,10 @@ class GenerateRequest(BaseModel):
         default=True,
         description="הפקת Thumbnail אוטומטית דרך תבנית Canva כאשר Canva Connect API מוגדר",
     )
+    storyboard_override: Optional[Storyboard] = Field(
+        default=None,
+        description="תסריט ערוך מראש שאושר בסטודיו לפני רינדור",
+    )
 
 
 class SuggestEpisodesRequest(BaseModel):
@@ -404,6 +421,7 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             show_subtitles=payload.show_subtitles,
             use_canva_thumbnail=payload.use_canva_thumbnail,
             progress_callback=on_progress,
+            storyboard_override=payload.storyboard_override,
             on_complete_before_cleanup=lambda video_path, _storyboard: _preserve_generated_video(job_id, video_path),
         )
         blocked_reason = result.get("upload_blocked_reason")
@@ -727,6 +745,32 @@ async def youtube_status():
         logger.warning("YouTube OAuth preflight failed (%s)", type(exc).__name__)
         return {"connected": False, "message": message}
     return {"connected": True, "message": "YouTube OAuth תקין: רענון אסימון הגישה הצליח."}
+
+
+@app.post("/api/preview-storyboard", dependencies=[Depends(require_studio_auth)])
+async def preview_storyboard(payload: GenerateRequest):
+    """Generate an editable Hebrew storyboard preview before committing to full rendering."""
+    import asyncio
+
+    readiness = _env_readiness()
+    if not readiness["gemini_ready"]:
+        raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
+    use_cartoon_tv = payload.animation_mode == "cartoon_tv"
+    use_bg_only = use_cartoon_tv or payload.animation_mode == "puppet_2d"
+    try:
+        sb = await asyncio.to_thread(
+            generate_storyboard,
+            topic=payload.topic,
+            target_age=payload.target_age,
+            duration_minutes=payload.duration_minutes,
+            series_character_lock=payload.series_character_lock,
+            background_only_images=use_bg_only,
+            cartoon_dialogue_mode=use_cartoon_tv,
+        )
+        return {"storyboard": sb.model_dump(), "generated_at": _now_24h()}
+    except Exception as exc:
+        logger.exception("Storyboard preview failed")
+        raise HTTPException(status_code=502, detail=f"שגיאה ביצירת תסריט: {exc}")
 
 
 @app.post("/api/generate", dependencies=[Depends(require_studio_auth)])

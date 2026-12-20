@@ -14,6 +14,7 @@ Handles:
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 import logging
@@ -1570,43 +1571,203 @@ def run_video_pipeline(
         image_providers_used: set[str] = {char_provider}
         background_cache: dict[tuple[str, str], tuple[Path, str]] = {}
 
-        for idx, scene in enumerate(storyboard.scenes, start=1):
+        def _prepare_cartoon_scene_assets(idx: int, scene: Scene) -> dict:
+            """Fetch background image + synthesize multi-voice TTS + SFX mix (safe to prefetch 1 scene ahead)."""
             base_pct = 20 + int(((idx - 1) / max(1, total_scenes)) * 62)
             report(
                 base_pct,
-                f"סצנה {idx}/{total_scenes}: מייצר {'רקע 2D מצויר' if use_cartoon_tv else ('רקע סצנה' if use_puppet else 'איור')} 16:9...",
+                f"סצנה {idx}/{total_scenes}: מייצר רקע 2D מצויר 16:9...",
                 {"current_scene": idx, "total_scenes": total_scenes},
             )
-
             scene_img_path = work_dir / f"scene_{idx:03d}.jpg"
-            if use_cartoon_tv:
-                scene_prompt = (
-                    f"{scene.image_prompt_en}. {CHARACTER_ANCHOR_2D_TV_EN} "
-                    "Empty clean 2D animated TV background stage with open foreground floor space, "
-                    "no people, no characters, no animals, no text."
-                )
-            elif use_puppet:
-                scene_prompt = (
-                    f"{scene.image_prompt_en}. Empty scenic storybook background with open space in the foreground, "
-                    "no people, no characters, no animals, calm pastel lighting"
-                )
-            else:
-                scene_prompt = scene.image_prompt_en
-
+            scene_prompt = (
+                f"{scene.image_prompt_en}. {CHARACTER_ANCHOR_2D_TV_EN} "
+                "Empty clean 2D animated TV background stage with open foreground floor space, "
+                "no people, no characters, no animals, no text."
+            )
             if cinematic_motion:
                 direction = scene.cinematic_direction
                 if direction.continuity_note_en:
                     scene_prompt += f' Continuity guidance: {direction.continuity_note_en}.'
                 if direction.focus_anchor_en:
-                    scene_prompt += (f' Story focus: {direction.focus_anchor_en}. '
-                                     'Keep the focal detail readable; omit people in background-only scenes.')
+                    scene_prompt += (
+                        f' Story focus: {direction.focus_anchor_en}. '
+                        'Keep the focal detail readable; omit people in background-only scenes.'
+                    )
 
             background_key = (scene.background_id.strip(), scene.setting_time)
-            cached = background_cache.get(background_key) if use_cartoon_tv and background_key[0] else None
+            cached = background_cache.get(background_key) if background_key[0] else None
             if cached:
                 shutil.copyfile(cached[0], scene_img_path)
                 provider = cached[1]
             else:
+                provider = generate_image_with_fallback(
+                    prompt=scene_prompt,
+                    output_path=scene_img_path,
+                    reference_image_path=None,
+                    character_anchor="",
+                    client=genai_client,
+                    seed=2000 + idx,
+                )
+                if background_key[0]:
+                    background_cache[background_key] = (scene_img_path, provider)
+
+            beats = list(scene.dialogue_beats or [])
+            if not beats:
+                beats = [
+                    DialogueBeat(
+                        speaker="hero",
+                        text_he=scene.narration_he,
+                        emotion="happy",
+                        action="wave" if idx == 1 else "idle",
+                        camera_shot="wide" if idx == 1 else "two_shot",
+                        sfx="chime" if idx == 1 else "none",
+                    )
+                ]
+
+            report(
+                min(84, base_pct + 1),
+                f"סצנה {idx}/{total_scenes}: מפיק דיאלוג עברי מרובה-קולות ({len(beats)} שורות) + SFX...",
+                {"current_scene": idx, "total_scenes": total_scenes},
+            )
+            beat_audio_paths: list[Path] = []
+            beat_durations: list[float] = []
+            beat_sfx_list: list[SfxKind] = []
+            for b_idx, beat in enumerate(beats, start=1):
+                b_voice = get_cast_voice(beat.speaker, fallback_voice=selected_voice)
+                b_style = get_cast_speech_style(beat.speaker, beat.emotion)
+                b_wav = work_dir / f"scene_{idx:03d}_beat_{b_idx:02d}.wav"
+                report(
+                    min(84, base_pct + 1),
+                    f"סצנה {idx}/{total_scenes}: מפיק קול שורה {b_idx}/{len(beats)} ({b_voice})...",
+                    {"current_scene": idx, "total_scenes": total_scenes},
+                )
+                b_dur = generate_scene_narration(
+                    text_he=beat.text_he,
+                    voice=b_voice,
+                    output_path=b_wav,
+                    client=tts_client,
+                    style_override=b_style,
+                )
+                beat_audio_paths.append(b_wav)
+                beat_durations.append(b_dur)
+                cue = scene.cinematic_direction.music_cue
+                accent = 'chime' if cue == 'reveal' else 'sparkle' if cue == 'resolve' else 'none'
+                beat_sfx_list.append(accent if cinematic_motion and b_idx == 1 and beat.sfx == 'none' else beat.sfx)
+
+            scene_audio_path = work_dir / f"scene_{idx:03d}_mixed.wav"
+            ffmpeg_bin_local = resolve_binary("ffmpeg")
+            _, beat_intervals, total_scene_dur = build_scene_dialogue_audio(
+                beat_audio_paths=beat_audio_paths,
+                beat_durations=beat_durations,
+                beat_sfx=beat_sfx_list,
+                output_wav_path=scene_audio_path,
+                work_dir=work_dir,
+                ffmpeg_bin=ffmpeg_bin_local,
+                beat_speakers=[beat.speaker for beat in beats],
+                beat_emotions=[beat.emotion for beat in beats],
+            )
+            timed_beats = [
+                TimedBeat(
+                    speaker=beat.speaker,
+                    text_he=beat.text_he,
+                    emotion=beat.emotion,
+                    action=beat.action,
+                    camera_shot=beat.camera_shot,
+                    start_sec=start_s,
+                    end_sec=end_s,
+                )
+                for beat, (start_s, end_s) in zip(beats, beat_intervals)
+            ]
+            return {
+                "scene_img_path": scene_img_path,
+                "provider": provider,
+                "scene_audio_path": scene_audio_path,
+                "total_scene_dur": total_scene_dur,
+                "timed_beats": timed_beats,
+                "ffmpeg_bin": ffmpeg_bin_local,
+            }
+
+        if use_cartoon_tv and storyboard.scenes:
+            # Overlap network I/O (Gemini Image + TTS) of scene N+1 with CPU rendering of scene N
+            with ThreadPoolExecutor(max_workers=1) as prefetch_pool:
+                next_future = prefetch_pool.submit(_prepare_cartoon_scene_assets, 1, storyboard.scenes[0])
+                for idx, scene in enumerate(storyboard.scenes, start=1):
+                    prepared = next_future.result()
+                    if idx < total_scenes:
+                        next_future = prefetch_pool.submit(
+                            _prepare_cartoon_scene_assets, idx + 1, storyboard.scenes[idx]
+                        )
+
+                    scene_img_path = prepared["scene_img_path"]
+                    image_providers_used.add(prepared["provider"])
+                    timed_beats = prepared["timed_beats"]
+                    total_scene_dur = prepared["total_scene_dur"]
+                    ffmpeg_bin = prepared["ffmpeg_bin"]
+
+                    base_pct = 20 + int(((idx - 1) / max(1, total_scenes)) * 62)
+                    report(
+                        min(85, base_pct + 2),
+                        f"סצנה {idx}/{total_scenes}: מרנדר אנימציית סדרה 2D ({total_scene_dur:.1f} שנ', {len(timed_beats)} שוטים)...",
+                        {"current_scene": idx, "total_scenes": total_scenes},
+                    )
+                    scene_clip_path = work_dir / f"scene_{idx:03d}.mp4"
+                    create_cartoon_tv_scene_clip(
+                        background_image_path=scene_img_path,
+                        audio_path=prepared["scene_audio_path"],
+                        total_duration=total_scene_dur,
+                        timed_beats=timed_beats,
+                        output_path=scene_clip_path,
+                        scene_number=idx,
+                        ffmpeg_bin=ffmpeg_bin,
+                        setting_time=scene.setting_time,
+                        image_prompt_en=scene.image_prompt_en,
+                        show_subtitles=show_subtitles,
+                        cinematic_motion=cinematic_motion,
+                        cinematic_move=scene.cinematic_direction.camera_move,
+                    )
+                    if idx == 1:
+                        co_star: SpeakerId = next(
+                            (b.speaker for b in timed_beats if b.speaker in ("mom", "dad", "friend", "grandma", "guide")),
+                            "dad",
+                        )
+                        thumb_path = work_dir / "episode_thumbnail.jpg"
+                        first_scene_image = generate_episode_thumbnail(
+                            background_image_path=scene_img_path,
+                            episode_title=storyboard.youtube_title,
+                            output_path=thumb_path,
+                            ffmpeg_bin=ffmpeg_bin,
+                            co_star=co_star,
+                        )
+                    clip_paths.append(scene_clip_path)
+        else:
+            for idx, scene in enumerate(storyboard.scenes, start=1):
+                base_pct = 20 + int(((idx - 1) / max(1, total_scenes)) * 62)
+                report(
+                    base_pct,
+                    f"סצנה {idx}/{total_scenes}: מייצר {'רקע סצנה' if use_puppet else 'איור'} 16:9...",
+                    {"current_scene": idx, "total_scenes": total_scenes},
+                )
+
+                scene_img_path = work_dir / f"scene_{idx:03d}.jpg"
+                if use_puppet:
+                    scene_prompt = (
+                        f"{scene.image_prompt_en}. Empty scenic storybook background with open space in the foreground, "
+                        "no people, no characters, no animals, calm pastel lighting"
+                    )
+                else:
+                    scene_prompt = scene.image_prompt_en
+
+                if cinematic_motion:
+                    direction = scene.cinematic_direction
+                    if direction.continuity_note_en:
+                        scene_prompt += f' Continuity guidance: {direction.continuity_note_en}.'
+                    if direction.focus_anchor_en:
+                        scene_prompt += (
+                            f' Story focus: {direction.focus_anchor_en}. '
+                            'Keep the focal detail readable; omit people in background-only scenes.'
+                        )
+
                 provider = generate_image_with_fallback(
                     prompt=scene_prompt,
                     output_path=scene_img_path,
@@ -1615,118 +1776,15 @@ def run_video_pipeline(
                     client=genai_client,
                     seed=2000 + idx,
                 )
-                if use_cartoon_tv and background_key[0]:
-                    background_cache[background_key] = (scene_img_path, provider)
-            image_providers_used.add(provider)
-            if idx == 1:
-                first_scene_image = (
-                    CHARACTER_MASTER_REF_PATH
-                    if (use_bg_only and CHARACTER_MASTER_REF_PATH.is_file())
-                    else scene_img_path
-                )
-
-            scene_clip_path = work_dir / f"scene_{idx:03d}.mp4"
-            if use_cartoon_tv:
-                beats = list(scene.dialogue_beats or [])
-                if not beats:
-                    beats = [
-                        DialogueBeat(
-                            speaker="hero",
-                            text_he=scene.narration_he,
-                            emotion="happy",
-                            action="wave" if idx == 1 else "idle",
-                            camera_shot="wide" if idx == 1 else "two_shot",
-                            sfx="chime" if idx == 1 else "none",
-                        )
-                    ]
-
-                report(
-                    min(84, base_pct + 1),
-                    f"סצנה {idx}/{total_scenes}: מפיק דיאלוג עברי מרובה-קולות ({len(beats)} שורות) + SFX...",
-                    {"current_scene": idx, "total_scenes": total_scenes},
-                )
-                beat_audio_paths: list[Path] = []
-                beat_durations: list[float] = []
-                beat_sfx_list: list[SfxKind] = []
-                for b_idx, beat in enumerate(beats, start=1):
-                    b_voice = get_cast_voice(beat.speaker, fallback_voice=selected_voice)
-                    b_style = get_cast_speech_style(beat.speaker, beat.emotion)
-                    b_wav = work_dir / f"scene_{idx:03d}_beat_{b_idx:02d}.wav"
-                    report(
-                        min(84, base_pct + 1),
-                        f"סצנה {idx}/{total_scenes}: מפיק קול שורה {b_idx}/{len(beats)} ({b_voice})...",
-                        {"current_scene": idx, "total_scenes": total_scenes},
-                    )
-                    b_dur = generate_scene_narration(
-                        text_he=beat.text_he,
-                        voice=b_voice,
-                        output_path=b_wav,
-                        client=tts_client,
-                        style_override=b_style,
-                    )
-                    beat_audio_paths.append(b_wav)
-                    beat_durations.append(b_dur)
-                    cue = scene.cinematic_direction.music_cue
-                    accent = 'chime' if cue == 'reveal' else 'sparkle' if cue == 'resolve' else 'none'
-                    beat_sfx_list.append(accent if cinematic_motion and b_idx == 1 and beat.sfx == 'none' else beat.sfx)
-
-                scene_audio_path = work_dir / f"scene_{idx:03d}_mixed.wav"
-                ffmpeg_bin = resolve_binary("ffmpeg")
-                _, beat_intervals, total_scene_dur = build_scene_dialogue_audio(
-                    beat_audio_paths=beat_audio_paths,
-                    beat_durations=beat_durations,
-                    beat_sfx=beat_sfx_list,
-                    output_wav_path=scene_audio_path,
-                    work_dir=work_dir,
-                    ffmpeg_bin=ffmpeg_bin,
-                    beat_speakers=[beat.speaker for beat in beats],
-                    beat_emotions=[beat.emotion for beat in beats],
-                )
-                timed_beats = [
-                    TimedBeat(
-                        speaker=beat.speaker,
-                        text_he=beat.text_he,
-                        emotion=beat.emotion,
-                        action=beat.action,
-                        camera_shot=beat.camera_shot,
-                        start_sec=start_s,
-                        end_sec=end_s,
-                    )
-                    for beat, (start_s, end_s) in zip(beats, beat_intervals)
-                ]
-                report(
-                    min(85, base_pct + 2),
-                    f"סצנה {idx}/{total_scenes}: מרנדר אנימציית סדרה 2D ({total_scene_dur:.1f} שנ', {len(timed_beats)} שוטים)...",
-                    {"current_scene": idx, "total_scenes": total_scenes},
-                )
-                create_cartoon_tv_scene_clip(
-                    background_image_path=scene_img_path,
-                    audio_path=scene_audio_path,
-                    total_duration=total_scene_dur,
-                    timed_beats=timed_beats,
-                    output_path=scene_clip_path,
-                    scene_number=idx,
-                    ffmpeg_bin=ffmpeg_bin,
-                    setting_time=scene.setting_time,
-                    image_prompt_en=scene.image_prompt_en,
-                    show_subtitles=show_subtitles,
-                    cinematic_motion=cinematic_motion,
-                    cinematic_move=scene.cinematic_direction.camera_move,
-                )
+                image_providers_used.add(provider)
                 if idx == 1:
-                    co_star: SpeakerId = next(
-                        (b.speaker for b in timed_beats if b.speaker in ("mom", "dad", "friend", "grandma", "guide")),
-                        "dad",
+                    first_scene_image = (
+                        CHARACTER_MASTER_REF_PATH
+                        if (use_bg_only and CHARACTER_MASTER_REF_PATH.is_file())
+                        else scene_img_path
                     )
-                    thumb_path = work_dir / "episode_thumbnail.jpg"
-                    first_scene_image = generate_episode_thumbnail(
-                        background_image_path=scene_img_path,
-                        episode_title=storyboard.youtube_title,
-                        output_path=thumb_path,
-                        ffmpeg_bin=ffmpeg_bin,
-                        co_star=co_star,
-                    )
-            else:
+
+                scene_clip_path = work_dir / f"scene_{idx:03d}.mp4"
                 report(
                     min(84, base_pct + 1),
                     f"סצנה {idx}/{total_scenes}: מפיק קריינות בעברית ב-Gemini TTS ({selected_voice})...",
@@ -1767,7 +1825,7 @@ def run_video_pipeline(
                         cinematic_motion=cinematic_motion,
                         cinematic_move=scene.cinematic_direction.camera_move,
                     )
-            clip_paths.append(scene_clip_path)
+                clip_paths.append(scene_clip_path)
 
         # 4. Optional animated TV intro/outro bumpers + concat & ducked background music mix
         intro_override: Optional[Path] = None
