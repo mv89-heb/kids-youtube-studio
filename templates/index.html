@@ -1507,6 +1507,8 @@
         const ttsLabel = r.tts_provider ? ` • קריינות: ${r.tts_provider}` : "";
         if (r.mode === "animation_kit") {
           metaEl.textContent = `ערכת הנפשה • ${r.scene_count} סצנות • איורים: ${(r.image_providers || []).join(", ")}${ttsLabel}`;
+        } else if (r.mode === "github_actions") {
+          metaEl.textContent = `הופק ב-GitHub Actions • ${r.artifact_name || "חבילת פרק"}` + (r.file_size_mb ? ` • ${r.file_size_mb} MB` : "");
         } else {
           const animLabel = typeof r.animated_scene_count === "number" ? ` • מונפשות: ${r.animated_scene_count}/${r.scene_count}` : "";
           metaEl.textContent = `${r.scene_count} סצנות${animLabel} • ${r.duration_seconds} שנ׳ • ${r.file_size_mb} MB${ttsLabel}`;
@@ -1515,6 +1517,24 @@
 
         const actions = document.createElement("div");
         actions.className = "download-actions";
+
+        if (r.artifact_download_url) {
+          const a = document.createElement("a");
+          a.href = r.artifact_download_url;
+          a.className = "dl-btn";
+          a.textContent = "⬇ הורד חבילת פרק מוכנה מ-GitHub (ZIP: MP4 + Short + Thumbnail)";
+          a.setAttribute("download", "");
+          actions.appendChild(a);
+        }
+        if (r.actions_url) {
+          const a = document.createElement("a");
+          a.href = r.actions_url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.className = "dl-btn thumb";
+          a.textContent = "🔗 לוגים ב-GitHub Actions ↗";
+          actions.appendChild(a);
+        }
 
         if (r.download_url) {
           const a = document.createElement("a");
@@ -1603,6 +1623,8 @@
           const downloadsToRun = [];
           if (r.download_url) {
             downloadsToRun.push([r.download_url, `kids-youtube-studio-${data.job_id}.mp4`]);
+          } else if (r.artifact_download_url) {
+            downloadsToRun.push([r.artifact_download_url, `${r.artifact_name || data.job_id}.zip`]);
           } else if (r.kit_download_url) {
             downloadsToRun.push([r.kit_download_url, `animation_kit_${data.job_id}.zip`]);
           }
@@ -1650,7 +1672,10 @@
 
       if (st === "completed" || st === "failed") {
         stopPolling();
-        try { localStorage.removeItem("studio_active_job_id"); } catch (_) {}
+        try {
+          localStorage.removeItem("studio_active_job_id");
+          localStorage.removeItem("studio_active_gh_run");
+        } catch (_) {}
         submitBtn.disabled = false;
         submitBtn.textContent = "התחל הפקת פרק מצויר";
         generateKitBtn.disabled = false;
@@ -1689,6 +1714,30 @@
     const dispatchRemotionBtn = document.getElementById("dispatchRemotionBtn");
     const dispatchGithubBtn = document.getElementById("dispatchGithubBtn");
 
+    async function pollGithubRun(workflowFile, sinceIso, startedLabel) {
+      try {
+        const url = `/api/github/run-status?workflow_file=${encodeURIComponent(workflowFile)}&since=${encodeURIComponent(sinceIso || "")}`;
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        data.started_time = startedLabel || format24h(new Date());
+        renderJobState(data);
+        // Hide Render-only cancel button during GitHub Actions polling
+        cancelJobBtn.style.display = "none";
+      } catch (_) {
+        statusMessage.textContent = "בודק סטטוס ריצה מול GitHub Actions...";
+      }
+    }
+
+    function startGithubPolling(workflowFile, sinceIso, startedLabel) {
+      stopPolling();
+      try {
+        localStorage.setItem("studio_active_gh_run", JSON.stringify({ workflowFile, sinceIso, startedLabel }));
+      } catch (_) {}
+      pollGithubRun(workflowFile, sinceIso, startedLabel);
+      pollTimer = setInterval(() => pollGithubRun(workflowFile, sinceIso, startedLabel), 5000);
+    }
+
     async function dispatchToGithub(btn, engine, defaultLabel) {
       clearNotice();
       if (topicInput.value.trim().length < 2) {
@@ -1714,6 +1763,11 @@
           (data.actions_url
             ? ` <a href="${escapeHtml(data.actions_url)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;font-weight:700;text-decoration:underline;">פתח את GitHub Actions ↗</a>`
             : "");
+        if (data.dispatched && data.workflow_file) {
+          resultBox.classList.remove("show");
+          jobErrorBox.classList.remove("show");
+          startGithubPolling(data.workflow_file, data.dispatched_at || "", format24h(new Date()));
+        }
       } catch (err) {
         showNotice("err", err.message || "שגיאה בשליחה ל-GitHub Actions.");
       } finally {
@@ -2067,13 +2121,21 @@
       });
     }
 
-    // Resume active job after accidental page refresh so auto-download still triggers
+    // Resume active local or GitHub Actions job after accidental page refresh so auto-download still triggers
     try {
-      const savedJobId = localStorage.getItem("studio_active_job_id");
-      if (savedJobId) {
-        activeJobId = savedJobId;
-        pollStatus(activeJobId);
-        pollTimer = setInterval(() => pollStatus(activeJobId), 3000);
+      const savedGh = localStorage.getItem("studio_active_gh_run");
+      if (savedGh) {
+        const parsed = JSON.parse(savedGh);
+        if (parsed && parsed.workflowFile) {
+          startGithubPolling(parsed.workflowFile, parsed.sinceIso || "", parsed.startedLabel || format24h(new Date()));
+        }
+      } else {
+        const savedJobId = localStorage.getItem("studio_active_job_id");
+        if (savedJobId) {
+          activeJobId = savedJobId;
+          pollStatus(activeJobId);
+          pollTimer = setInterval(() => pollStatus(activeJobId), 3000);
+        }
       }
     } catch (_) {}
   </script>

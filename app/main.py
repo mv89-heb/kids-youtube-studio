@@ -17,7 +17,7 @@ from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
@@ -817,6 +817,8 @@ async def dispatch_github_episode(payload: DispatchGithubRequest):
             "dispatched": True,
             "configured": True,
             "engine": payload.github_engine,
+            "workflow_file": workflow_file,
+            "dispatched_at": datetime.now(timezone.utc).isoformat(),
             "actions_url": actions_url,
             "message": ok_msg,
         }
@@ -825,6 +827,187 @@ async def dispatch_github_episode(payload: DispatchGithubRequest):
     except Exception as exc:
         logger.exception("GitHub workflow dispatch failed")
         raise HTTPException(status_code=502, detail=f"שגיאה בחיבור ל-GitHub Actions: {exc}")
+
+
+@app.get("/api/github/run-status", dependencies=[Depends(require_studio_auth)])
+async def github_run_status(workflow_file: str, since: str = ""):
+    """Poll the latest GitHub Actions run for a workflow and return live progress + artifact download URL."""
+    import requests as _requests
+
+    allowed_workflows = {"produce-remotion-episode.yml", "produce-cartoon-episode.yml"}
+    if workflow_file not in allowed_workflows:
+        raise HTTPException(status_code=400, detail="workflow לא נתמך.")
+
+    token = os.getenv("GITHUB_ACTIONS_TOKEN", "").strip()
+    if not token:
+        raise HTTPException(status_code=503, detail="GITHUB_ACTIONS_TOKEN אינו מוגדר ב-Render.")
+
+    repo = os.getenv("GITHUB_REPO", "mv89-heb/kids-youtube-studio").strip() or "mv89-heb/kids-youtube-studio"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+
+    runs_resp = _requests.get(
+        f"https://api.github.com/repos/{repo}/actions/workflows/{workflow_file}/runs?event=workflow_dispatch&per_page=5",
+        headers=headers,
+        timeout=15,
+    )
+    if runs_resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"שגיאה בקריאת ריצות GitHub ({runs_resp.status_code}).")
+
+    runs = runs_resp.json().get("workflow_runs") or []
+    target_run = None
+    for run in runs:
+        created = run.get("created_at") or ""
+        if not since or created >= since[:19]:
+            target_run = run
+            break
+    if target_run is None and runs:
+        target_run = runs[0]
+
+    if target_run is None:
+        return {
+            "found": False,
+            "status": "queued",
+            "progress": 5,
+            "message": "ממתין ש-GitHub Actions יפתח את הריצה...",
+            "logs": [f"[{_now_24h()}] ממתין להקצאת שרת ב-GitHub Actions..."],
+        }
+
+    run_id = target_run["id"]
+    gh_status = target_run.get("status") or "queued"  # queued | in_progress | completed
+    conclusion = target_run.get("conclusion")  # success | failure | cancelled | None
+    html_url = target_run.get("html_url") or f"https://github.com/{repo}/actions/runs/{run_id}"
+
+    # Fetch jobs to compute realistic live percentage & step logs
+    jobs_resp = _requests.get(
+        f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs",
+        headers=headers,
+        timeout=15,
+    )
+    jobs = (jobs_resp.json().get("jobs") or []) if jobs_resp.status_code == 200 else []
+    total_steps = 0
+    done_steps = 0
+    logs: list[str] = []
+    for jb in jobs:
+        j_name = jb.get("name") or "Job"
+        j_st = jb.get("status") or ""
+        logs.append(f"• {j_name}: {j_st}" + (f" ({jb.get('conclusion')})" if jb.get("conclusion") else ""))
+        for st in jb.get("steps") or []:
+            total_steps += 1
+            if st.get("status") == "completed":
+                done_steps += 1
+            elif st.get("status") == "in_progress":
+                logs.append(f"  ↳ פעיל כעת: {st.get('name')}")
+
+    if gh_status == "completed":
+        studio_status = "completed" if conclusion == "success" else "failed"
+        pct = 100 if studio_status == "completed" else max(10, int((done_steps / max(1, total_steps)) * 95))
+    elif gh_status == "in_progress":
+        studio_status = "running"
+        pct = max(12, min(95, int((done_steps / max(1, total_steps)) * 90) + 10))
+    else:
+        studio_status = "queued"
+        pct = 8
+
+    artifact_download_url = None
+    artifact_name = None
+    artifact_size_mb = None
+    if studio_status == "completed":
+        art_resp = _requests.get(
+            f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/artifacts",
+            headers=headers,
+            timeout=15,
+        )
+        if art_resp.status_code == 200:
+            artifacts = [
+                a for a in (art_resp.json().get("artifacts") or [])
+                if not a.get("expired") and not str(a.get("name", "")).startswith(("remotion-prepared-", "remotion-chunk-"))
+            ]
+            if artifacts:
+                art = artifacts[0]
+                artifact_download_url = f"/api/github/download-artifact/{art['id']}"
+                artifact_name = art.get("name")
+                artifact_size_mb = round((art.get("size_in_bytes") or 0) / (1024 * 1024), 2)
+
+    msg = (
+        "ההפקה ב-GitHub Actions הושלמה בהצלחה! חבילת הפרק מוכנה להורדה."
+        if studio_status == "completed"
+        else (
+            f"ההפקה ב-GitHub Actions נכשלה ({conclusion or 'error'})."
+            if studio_status == "failed"
+            else f"מרנדר ב-GitHub Actions ({done_steps}/{max(1, total_steps)} שלבים)..."
+        )
+    )
+
+    return {
+        "found": True,
+        "job_id": f"gh-{run_id}",
+        "run_id": run_id,
+        "status": studio_status,
+        "conclusion": conclusion,
+        "progress": pct,
+        "message": msg,
+        "updated_at": _now_24h(),
+        "logs": logs or [f"[{_now_24h()}] {msg}"],
+        "actions_url": html_url,
+        "error": None if studio_status != "failed" else f"הריצה ב-GitHub הסתיימה בסטטוס {conclusion}. בדוק את הלוגים בקישור.",
+        "result": (
+            {
+                "mode": "github_actions",
+                "youtube_title": target_run.get("display_title") or "פרק מוכן מ-GitHub Actions",
+                "artifact_download_url": artifact_download_url,
+                "artifact_name": artifact_name,
+                "file_size_mb": artifact_size_mb,
+                "actions_url": html_url,
+            }
+            if studio_status == "completed"
+            else None
+        ),
+    }
+
+
+@app.get("/api/github/download-artifact/{artifact_id}", dependencies=[Depends(require_studio_auth)])
+async def download_github_artifact(artifact_id: int):
+    """Stream a finished GitHub Actions episode artifact ZIP straight to the user's browser."""
+    import requests as _requests
+
+    token = os.getenv("GITHUB_ACTIONS_TOKEN", "").strip()
+    if not token:
+        raise HTTPException(status_code=503, detail="GITHUB_ACTIONS_TOKEN אינו מוגדר ב-Render.")
+    repo = os.getenv("GITHUB_REPO", "mv89-heb/kids-youtube-studio").strip() or "mv89-heb/kids-youtube-studio"
+
+    upstream = _requests.get(
+        f"https://api.github.com/repos/{repo}/actions/artifacts/{artifact_id}/zip",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+        stream=True,
+        timeout=60,
+    )
+    if upstream.status_code != 200:
+        upstream.close()
+        raise HTTPException(status_code=502, detail=f"לא ניתן להוריד את ה-Artifact מ-GitHub ({upstream.status_code}).")
+
+    def _stream():
+        try:
+            for chunk in upstream.iter_content(chunk_size=131072):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    return StreamingResponse(
+        _stream(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="kids-youtube-studio-episode-{artifact_id}.zip"',
+        },
+    )
 
 
 @app.post("/api/preview-storyboard", dependencies=[Depends(require_studio_auth)])
