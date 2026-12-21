@@ -4,7 +4,7 @@ import struct
 import wave
 
 from engine.audio_engine import extract_remotion_lip_sync
-from engine.director import EpisodePlan, build_gemini_episode_schema
+from engine.director import EpisodePlan, build_gemini_episode_schema, _strip_heavy_schema_constraints
 
 
 def test_extract_remotion_lip_sync_quantizes_closed_half_open(tmp_path):
@@ -98,3 +98,27 @@ def test_build_gemini_episode_schema_strips_heavy_fsm_constraints():
     schema_text = json.dumps(build_gemini_episode_schema())
     for forbidden in ("minimum", "maximum", "minItems", "maxItems", "minLength", "maxLength"):
         assert f'"{forbidden}"' not in schema_text
+
+
+def test_schema_preserves_required_property_names():
+    schema = build_gemini_episode_schema()
+    assert "title" in schema["properties"]
+    assert "title" in schema["required"]
+
+    def check(node):
+        if isinstance(node, dict):
+            if "required" in node:
+                assert set(node["required"]) <= set(node.get("properties", {}))
+            for value in node.values():
+                check(value)
+        elif isinstance(node, list):
+            for value in node:
+                check(value)
+
+    check(schema)
+    named = _strip_heavy_schema_constraints({
+        "properties": {"title": {"title": "Title", "type": "string"},
+                       "minimum": {"type": "number", "minimum": 0}},
+        "required": ["title", "minimum"],
+    })
+    assert named["properties"] == {"title": {"type": "string"}, "minimum": {"type": "number"}}
