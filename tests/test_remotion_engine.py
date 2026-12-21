@@ -1,5 +1,7 @@
 import json
 import math
+from pathlib import Path
+import re
 import struct
 import wave
 
@@ -122,3 +124,15 @@ def test_schema_preserves_required_property_names():
         "required": ["title", "minimum"],
     })
     assert named["properties"] == {"title": {"type": "string"}, "minimum": {"type": "number"}}
+
+
+def test_remotion_literal_interpolation_ranges_increase():
+    root = Path(__file__).resolve().parents[1] / "remotion" / "src"
+    pattern = re.compile(r"\binterpolate\(\s*[^,]+,\s*\[([^\]]+)\]")
+    for path in root.rglob("*.tsx"):
+        for match in pattern.finditer(path.read_text(encoding="utf-8")):
+            try:
+                values = [float(v.strip()) for v in match.group(1).split(",")]
+            except ValueError:
+                continue
+            assert all(a < b for a, b in zip(values, values[1:])), (path, values)
