@@ -89,6 +89,44 @@ class EpisodePlan(BaseModel):
     scenes: list[EpisodeSceneSpec] = Field(min_length=2, max_length=24)
 
 
+_STRIPPED_SCHEMA_KEYS = frozenset(
+    {
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "minItems",
+        "maxItems",
+        "minLength",
+        "maxLength",
+        "default",
+        "title",
+    }
+)
+
+
+def _strip_heavy_schema_constraints(node: object) -> object:
+    """Remove numeric/array-length bounds that blow up Gemini's grammar-constrained FSM."""
+    if isinstance(node, dict):
+        return {
+            k: _strip_heavy_schema_constraints(v)
+            for k, v in node.items()
+            if k not in _STRIPPED_SCHEMA_KEYS
+        }
+    if isinstance(node, list):
+        return [_strip_heavy_schema_constraints(item) for item in node]
+    return node
+
+
+def build_gemini_episode_schema() -> dict:
+    """Return a compact JSON schema safe for Gemini Structured Output serving."""
+    return _strip_heavy_schema_constraints(EpisodePlan.model_json_schema())
+
+
+def _clamp(val: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, float(val)))
+
+
 def generate_episode_json(
     topic: str,
     scene_count: int = 8,
@@ -117,6 +155,7 @@ def generate_episode_json(
     candidates = _build_text_model_candidates()
     interaction = None
     last_exc: Exception | None = None
+    schema = build_gemini_episode_schema()
     for idx, model in enumerate(candidates):
         try:
             interaction = client.interactions.create(
@@ -126,7 +165,7 @@ def generate_episode_json(
                 response_format={
                     "type": "text",
                     "mime_type": "application/json",
-                    "schema": EpisodePlan.model_json_schema(),
+                    "schema": schema,
                 },
             )
             break
@@ -140,7 +179,27 @@ def generate_episode_json(
     if interaction is None or not getattr(interaction, "output_text", None):
         raise RuntimeError(f"Failed to generate episode plan: {last_exc}")
 
-    plan = EpisodePlan.model_validate_json(interaction.output_text)
+    raw_data = json.loads(interaction.output_text)
+    for sc_raw in raw_data.get("scenes") or []:
+        cam = sc_raw.get("camera") or {}
+        cam["zoom_from"] = _clamp(cam.get("zoom_from", 1.0), 0.95, 1.35)
+        cam["zoom_to"] = _clamp(cam.get("zoom_to", 1.08), 0.95, 1.35)
+        cam["focus_x"] = _clamp(cam.get("focus_x", 0.5), 0.15, 0.85)
+        sc_raw["camera"] = cam
+
+        env = sc_raw.get("environment") or {}
+        env["wind_strength"] = _clamp(env.get("wind_strength", 0.35), 0.0, 1.0)
+        sc_raw["environment"] = env
+
+        dlgs = (sc_raw.get("dialogues") or [])[:3]
+        for d_raw in dlgs:
+            d_raw["from_x"] = _clamp(d_raw.get("from_x", 0.42), 0.18, 0.82)
+            d_raw["to_x"] = _clamp(d_raw.get("to_x", 0.50), 0.18, 0.82)
+            d_raw["duration_ms"] = int(_clamp(d_raw.get("duration_ms", 3800), 1000, 12000))
+        if dlgs:
+            sc_raw["dialogues"] = dlgs
+
+    plan = EpisodePlan.model_validate(raw_data)
     fps = 15 if render_mode == "preview" else 30
     resolution = {"width": 1280, "height": 720} if render_mode == "preview" else {"width": 1920, "height": 1080}
 

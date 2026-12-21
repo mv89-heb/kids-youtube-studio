@@ -1,9 +1,10 @@
+import json
 import math
 import struct
 import wave
 
 from engine.audio_engine import extract_remotion_lip_sync
-from engine.director import EpisodePlan
+from engine.director import EpisodePlan, build_gemini_episode_schema
 
 
 def test_extract_remotion_lip_sync_quantizes_closed_half_open(tmp_path):
@@ -91,3 +92,9 @@ def test_episode_plan_schema_validates_unified_remotion_spec():
     plan = EpisodePlan.model_validate(raw)
     assert len(plan.scenes) == 2
     assert plan.scenes[0].environment.time_of_day.from_ == "sunset"
+
+
+def test_build_gemini_episode_schema_strips_heavy_fsm_constraints():
+    schema_text = json.dumps(build_gemini_episode_schema())
+    for forbidden in ("minimum", "maximum", "minItems", "maxItems", "minLength", "maxLength"):
+        assert f'"{forbidden}"' not in schema_text
