@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - engine/director.py
+      - remotion/src/**
       - .github/workflows/produce-remotion-episode.yml
   workflow_dispatch:
     inputs:
