@@ -29,7 +29,7 @@ TimeOfDay = Literal["sunrise", "day", "sunset", "night"]
 WeatherType = Literal["clear", "windy_light", "rain", "snow", "autumn_leaves"]
 ParticleKind = Literal["fireflies", "drifting_dust", "rain", "snow", "leaves"]
 BackgroundKind = Literal["bedroom_window", "meadow_hill", "cozy_living_room", "garden_path"]
-CharacterAction = Literal["idle", "walk", "wave", "talk", "jump", "celebrate", "sleep", "yawn", "point", "reach", "breathe", "inspect"]
+CharacterAction = Literal["idle", "walk", "wave", "talk", "jump", "celebrate", "sleep", "yawn", "point", "reach", "breathe", "inspect", "sit"]
 CharacterEmotion = Literal["happy", "calm", "curious", "excited", "surprised", "sleepy", "sad"]
 
 
@@ -180,7 +180,8 @@ def generate_episode_json(
         "מיקומו ותזמון הפעולה כחלק יחסי של הסצנה. מגדל קוביות צריך להיבנות, להתנדנד וליפול בפועל; "
         "בסצנה הבאה שמור את הקוביות ומצבן עד לבנייה מחדש. השתמש בחפצים המתאימים לנושא אחר. "
         "התאם את start/end לרגע שבו הפעולה מתרחשת בדיאלוג. השתמש ב-reach למגע בחפץ, "
-        "ב-breathe לנשימה וב-inspect להתבוננות. שמור על הדמויות והחפצים בין סצנות. "
+          "ב-breathe לנשימה, ב-inspect להתבוננות וב-sit לישיבה. כשדמות הולכת, הגדר from_x ו-to_x שונים בכיוון ההליכה. "
+          "שמור על הדמויות והחפצים בין סצנות. "
         "בחר תקריב עדין ברגע גילוי ותמונה רחבה לפעולה הדורשת מקום. קצר דיבור חוזר."
     )
 

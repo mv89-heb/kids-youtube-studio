@@ -749,7 +749,7 @@ async def youtube_status():
 
 class DispatchGithubRequest(GenerateRequest):
     github_engine: Literal["remotion", "cartoon"] = Field(
-        default="cartoon",
+        default="remotion",
         description="איזה workflow לשגר ב-GitHub Actions: remotion (4 Jobs מקבילים) או cartoon (2D + Short 9:16)",
     )
     render_mode: Literal["preview", "production"] = Field(

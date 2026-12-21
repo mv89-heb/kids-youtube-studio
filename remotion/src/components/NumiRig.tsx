@@ -11,6 +11,7 @@ interface NumiRigProps {
   windStrength: number;
   facingLeft?: boolean;
   reachStrength?: number;
+  seated?: number;
   speaker?: "numi" | "mom" | "dad" | "friend" | "narrator";
 }
 
@@ -61,6 +62,7 @@ export const NumiRig: React.FC<NumiRigProps> = ({
   windStrength,
   facingLeft = false,
   reachStrength = 0,
+  seated = 0,
   speaker = "numi",
 }) => {
   const frame = useCurrentFrame();
@@ -72,7 +74,8 @@ export const NumiRig: React.FC<NumiRigProps> = ({
   const pal = PALETTES[speaker === "narrator" ? "numi" : speaker] ?? PALETTES.numi;
 
   // Natural rhythmic breathing + organic blinking every ~3.6s
-  const breathScaleY = 1 + Math.sin(t * 2.8) * 0.018;
+  const breathing = action === "breathe" ? 0.042 : 0.018;
+  const breathScaleY = 1 + Math.sin(t * (action === "breathe" ? 1.65 : 2.8)) * breathing;
   const breathScaleX = 1 - Math.sin(t * 2.8) * 0.012;
   const blinkPhase = (t + 0.7) % 3.8;
   const isBlinking = emotion === "sleepy" || action === "sleep" || (blinkPhase > 3.58 && blinkPhase < 3.74);
@@ -148,6 +151,13 @@ export const NumiRig: React.FC<NumiRigProps> = ({
     rightElbow = rightElbow * (1 - amount) - 8 * amount;
     headTilt -= 7 * amount;
   }
+  const seat = Math.max(0, Math.min(1, seated));
+  leftHip += 65 * seat;
+  rightHip -= 65 * seat;
+  if (seat > 0 && action !== "breathe") {
+    leftShoulder = leftShoulder * (1-seat) + 23*seat;
+    rightShoulder = rightShoulder * (1-seat) - 23*seat;
+  }
 
   // Secondary motion: ears & scarf tail follow head tilt + global wind
   const earSway = wind.angleDeg(7.5, 0.3) + headTilt * 0.45;
@@ -160,7 +170,7 @@ export const NumiRig: React.FC<NumiRigProps> = ({
     emotion === "curious" ? 4 : emotion === "sad" ? 16 : emotion === "excited" || emotion === "surprised" ? 10 : 0;
 
   const rootX = xRatio * 1920;
-  const rootY = 918 + bodyBounceY;
+  const rootY = 918 + bodyBounceY + 42 * seat * pal.scale;
   const flipX = facingLeft ? -1 : 1;
 
   return (
@@ -190,7 +200,7 @@ export const NumiRig: React.FC<NumiRigProps> = ({
         {/* BODY (breathing squash & stretch) */}
         <g transform={`scale(${breathScaleX}, ${breathScaleY})`}>
           {/* LEFT ARM (shoulder -> elbow -> hand) */}
-          <g transform={`translate(-92, -238) rotate(${leftShoulder}, 0, 0)`}>
+          <g opacity={action === "breathe" ? 0 : 1-seat} transform={`translate(-92, -238) rotate(${leftShoulder}, 0, 0)`}>
             <rect x={-20} y={0} width={40} height={74} rx={20} fill={pal.fur} stroke={pal.outline} strokeWidth={6} />
             <g transform={`translate(0, 62) rotate(${leftElbow}, 0, 0)`}>
               <rect x={-18} y={0} width={36} height={64} rx={18} fill={pal.fur} stroke={pal.outline} strokeWidth={6} />
@@ -199,7 +209,7 @@ export const NumiRig: React.FC<NumiRigProps> = ({
           </g>
 
           {/* RIGHT ARM (shoulder -> elbow -> hand) */}
-          <g transform={`translate(92, -238) rotate(${rightShoulder}, 0, 0)`}>
+          <g opacity={action === "breathe" ? 0 : 1-seat} transform={`translate(92, -238) rotate(${rightShoulder}, 0, 0)`}>
             <rect x={-20} y={0} width={40} height={74} rx={20} fill={pal.fur} stroke={pal.outline} strokeWidth={6} />
             <g transform={`translate(0, 62) rotate(${rightElbow}, 0, 0)`}>
               <rect x={-18} y={0} width={36} height={64} rx={18} fill={pal.fur} stroke={pal.outline} strokeWidth={6} />
@@ -210,6 +220,18 @@ export const NumiRig: React.FC<NumiRigProps> = ({
           {/* TORSO + CREAM BELLY */}
           <ellipse cx={0} cy={-172} rx={speaker === "dad" ? 116 : 108} ry={116} fill={`url(#fur-${id})`} stroke={pal.outline} strokeWidth={7} />
           <ellipse cx={0} cy={-162} rx={68} ry={82} fill={pal.belly} />
+          {(seat > 0 || action === "breathe") && <g opacity={action === "breathe" ? 1 : seat}>
+            {[-1,1].map(side => {
+              const handY = action === "breathe" ? -155 + Math.sin(t*1.65)*5 : -88;
+              const handX = side * (action === "breathe" ? 30 : 65);
+              const arm = `M${side*91},-231 Q${side*110},-165 ${handX},${handY}`;
+              return <g key={side}>
+                <path d={arm} fill="none" stroke={pal.outline} strokeWidth={43} strokeLinecap="round"/>
+                <path d={arm} fill="none" stroke={pal.fur} strokeWidth={33} strokeLinecap="round"/>
+                <circle cx={handX} cy={handY} r={21} fill={pal.belly} stroke={pal.outline} strokeWidth={5}/>
+              </g>;
+            })}
+          </g>}
 
           {/* WIND-REACTIVE SCARF */}
           {(speaker === "numi" || speaker === "narrator" || speaker === "friend") && <g>
