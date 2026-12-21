@@ -12,7 +12,10 @@ export type CharacterAction =
   | "celebrate"
   | "sleep"
   | "yawn"
-  | "point";
+  | "point"
+  | "reach"
+  | "breathe"
+  | "inspect";
 
 export type CharacterEmotion =
   | "happy"
@@ -73,6 +76,18 @@ export interface EpisodeScene {
   environment: SceneEnvironment;
   dialogues: DialogueItem[];
   duration_ms?: number;
+  story_object?: StoryObject;
+}
+
+export interface StoryObject {
+  kind: "none" | "blocks" | "ball" | "book" | "plant" | "cup" | "puzzle";
+  motion: "still" | "place" | "fall" | "build" | "roll" | "open" | "close" | "water";
+  state_from: "resting" | "stacked" | "scattered" | "closed" | "open";
+  state_to: "resting" | "stacked" | "scattered" | "closed" | "open";
+  x: number;
+  start: number;
+  end: number;
+  sfx_file?: string;
 }
 
 export interface EpisodeSpec {

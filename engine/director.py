@@ -29,7 +29,7 @@ TimeOfDay = Literal["sunrise", "day", "sunset", "night"]
 WeatherType = Literal["clear", "windy_light", "rain", "snow", "autumn_leaves"]
 ParticleKind = Literal["fireflies", "drifting_dust", "rain", "snow", "leaves"]
 BackgroundKind = Literal["bedroom_window", "meadow_hill", "cozy_living_room", "garden_path"]
-CharacterAction = Literal["idle", "walk", "wave", "talk", "jump", "celebrate", "sleep", "yawn", "point"]
+CharacterAction = Literal["idle", "walk", "wave", "talk", "jump", "celebrate", "sleep", "yawn", "point", "reach", "breathe", "inspect"]
 CharacterEmotion = Literal["happy", "calm", "curious", "excited", "surprised", "sleepy", "sad"]
 
 
@@ -74,12 +74,24 @@ class DialogueLine(BaseModel):
     duration_ms: int = Field(default=3800, ge=1000, le=12000)
 
 
+class StoryObject(BaseModel):
+    """A visible story object and its timed change in the scene."""
+    kind: Literal["none", "blocks", "ball", "book", "plant", "cup", "puzzle"] = "none"
+    motion: Literal["still", "place", "fall", "build", "roll", "open", "close", "water"] = "still"
+    state_from: Literal["resting", "stacked", "scattered", "closed", "open"] = "resting"
+    state_to: Literal["resting", "stacked", "scattered", "closed", "open"] = "resting"
+    x: float = Field(default=0.58, ge=0.20, le=0.80)
+    start: float = Field(default=0.20, ge=0, le=1, description="Fraction of scene when visible action begins.")
+    end: float = Field(default=0.60, ge=0, le=1, description="Fraction of scene when visible action ends.")
+
+
 class EpisodeSceneSpec(BaseModel):
     scene_id: str = Field(default="sc_01")
     background: BackgroundKind = Field(default="bedroom_window")
     camera: SceneCamera
     environment: SceneEnvironment
     dialogues: list[DialogueLine] = Field(min_length=1, max_length=3)
+    story_object: StoryObject = Field(default_factory=StoryObject)
 
 
 class EpisodePlan(BaseModel):
@@ -127,7 +139,14 @@ def _strip_heavy_schema_constraints(node: object) -> object:
 
 def build_gemini_episode_schema() -> dict:
     """Return a compact JSON schema safe for Gemini Structured Output serving."""
-    return _strip_heavy_schema_constraints(EpisodePlan.model_json_schema())
+    schema = _strip_heavy_schema_constraints(EpisodePlan.model_json_schema())
+    # Keep old episode files readable while requiring the director to plan a visible object.
+    scene_schema = schema.get("$defs", {}).get("EpisodeSceneSpec", {})
+    if "story_object" in scene_schema.get("properties", {}):
+        required = scene_schema.setdefault("required", [])
+        if "story_object" not in required:
+            required.append("story_object")
+    return schema
 
 
 def _clamp(val: float, lo: float, hi: float) -> float:
@@ -157,6 +176,12 @@ def generate_episode_json(
         "וחלקיקי אווירה עדינים (`fireflies`, `drifting_dust`, `rain`, `snow`, `leaves`).\n"
         "4. התאם לכל שורה `action` (`idle`, `walk`, `wave`, `talk`, `jump`, `celebrate`, `sleep`, `yawn`, `point`) ותנועת מיקום `from_x` -> `to_x`.\n"
         "5. התוכן מקורי ב-100%, רגוע, ללא הבזקים או תוכן מפחיד. החזר JSON תואם בדיוק לסכמה."
+        "\n6. בכל סצנה תכנן פעולה שנראית לעין. מלא story_object בחפץ המרכזי, מצבו בתחילה ובסוף, "
+        "מיקומו ותזמון הפעולה כחלק יחסי של הסצנה. מגדל קוביות צריך להיבנות, להתנדנד וליפול בפועל; "
+        "בסצנה הבאה שמור את הקוביות ומצבן עד לבנייה מחדש. השתמש בחפצים המתאימים לנושא אחר. "
+        "התאם את start/end לרגע שבו הפעולה מתרחשת בדיאלוג. השתמש ב-reach למגע בחפץ, "
+        "ב-breathe לנשימה וב-inspect להתבוננות. שמור על הדמויות והחפצים בין סצנות. "
+        "בחר תקריב עדין ברגע גילוי ותמונה רחבה לפעולה הדורשת מקום. קצר דיבור חוזר."
     )
 
     candidates = _build_text_model_candidates()
@@ -193,6 +218,13 @@ def generate_episode_json(
         cam["zoom_to"] = _clamp(cam.get("zoom_to", 1.08), 0.95, 1.35)
         cam["focus_x"] = _clamp(cam.get("focus_x", 0.5), 0.15, 0.85)
         sc_raw["camera"] = cam
+
+        obj = sc_raw.get("story_object") or {}
+        if obj:
+            obj["x"] = _clamp(obj.get("x", 0.58), 0.20, 0.80)
+            obj["start"] = _clamp(obj.get("start", 0.20), 0.0, 0.95)
+            obj["end"] = max(obj["start"] + 0.05, _clamp(obj.get("end", 0.60), 0.0, 1.0))
+            sc_raw["story_object"] = obj
 
         env = sc_raw.get("environment") or {}
         env["wind_strength"] = _clamp(env.get("wind_strength", 0.35), 0.0, 1.0)
