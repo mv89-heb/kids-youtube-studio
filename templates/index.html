@@ -926,8 +926,11 @@
 
             <div class="btn-stack">
               <button type="submit" class="primary" id="submitBtn">התחל הפקת פרק מצויר</button>
+              <button type="button" class="secondary" id="dispatchRemotionBtn" style="border-color:rgba(167,139,250,0.6);color:#ddd6fe;background:rgba(139,92,246,0.16);">
+                🚀 הפק ב-Remotion (1080p, 4 Jobs מקבילים — נומי ועולם חי)
+              </button>
               <button type="button" class="secondary" id="dispatchGithubBtn" style="border-color:rgba(56,189,248,0.55);color:#bae6fd;background:rgba(14,165,233,0.14);">
-                ⚡ הפק מהר ב-GitHub Actions (4 vCPU, 24fps, נשמר 14 יום)
+                ⚡ הפק 2D מהר ב-GitHub Actions (4 vCPU + Short 9:16 + Thumbnail)
               </button>
               <button type="button" class="secondary" id="previewScriptBtn">
                 📝 הצג וערוך תסריט לפני רינדור
@@ -1683,20 +1686,25 @@
       }
     }
 
+    const dispatchRemotionBtn = document.getElementById("dispatchRemotionBtn");
     const dispatchGithubBtn = document.getElementById("dispatchGithubBtn");
-    dispatchGithubBtn.addEventListener("click", async () => {
+
+    async function dispatchToGithub(btn, engine, defaultLabel) {
       clearNotice();
       if (topicInput.value.trim().length < 2) {
         showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מספריית הפרקים.");
         return;
       }
-      dispatchGithubBtn.disabled = true;
-      dispatchGithubBtn.textContent = "משגר הפקה ל-GitHub Actions...";
+      btn.disabled = true;
+      btn.textContent = "משגר הפקה ל-GitHub Actions...";
       try {
+        const body = buildGeneratePayload();
+        body.github_engine = engine;
+        body.render_mode = "production";
         const res = await fetch("/api/github/dispatch-episode", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(buildGeneratePayload())
+          body: JSON.stringify(body)
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "לא ניתן לשגר ל-GitHub Actions.");
@@ -1709,10 +1717,17 @@
       } catch (err) {
         showNotice("err", err.message || "שגיאה בשליחה ל-GitHub Actions.");
       } finally {
-        dispatchGithubBtn.disabled = false;
-        dispatchGithubBtn.textContent = "⚡ הפק מהר ב-GitHub Actions (4 vCPU, 24fps, נשמר 14 יום)";
+        btn.disabled = false;
+        btn.textContent = defaultLabel;
       }
-    });
+    }
+
+    dispatchRemotionBtn.addEventListener("click", () =>
+      dispatchToGithub(dispatchRemotionBtn, "remotion", "🚀 הפק ב-Remotion (1080p, 4 Jobs מקבילים — נומי ועולם חי)")
+    );
+    dispatchGithubBtn.addEventListener("click", () =>
+      dispatchToGithub(dispatchGithubBtn, "cartoon", "⚡ הפק 2D מהר ב-GitHub Actions (4 vCPU + Short 9:16 + Thumbnail)")
+    );
 
     // Inline Script Preview & Edit before rendering
     const previewScriptBtn = document.getElementById("previewScriptBtn");

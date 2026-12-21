@@ -747,13 +747,25 @@ async def youtube_status():
     return {"connected": True, "message": "YouTube OAuth תקין: רענון אסימון הגישה הצליח."}
 
 
+class DispatchGithubRequest(GenerateRequest):
+    github_engine: Literal["remotion", "cartoon"] = Field(
+        default="cartoon",
+        description="איזה workflow לשגר ב-GitHub Actions: remotion (4 Jobs מקבילים) או cartoon (2D + Short 9:16)",
+    )
+    render_mode: Literal["preview", "production"] = Field(
+        default="production",
+        description="איכות רינדור במנוע Remotion (preview=720p@15fps, production=1080p@30fps)",
+    )
+
+
 @app.post("/api/github/dispatch-episode", dependencies=[Depends(require_studio_auth)])
-async def dispatch_github_episode(payload: GenerateRequest):
-    """Trigger the fast 4-vCPU GitHub Actions cartoon episode workflow directly from Render Studio."""
+async def dispatch_github_episode(payload: DispatchGithubRequest):
+    """Trigger either the Remotion parallel Matrix workflow or the 4-vCPU 2D cartoon workflow."""
     import requests as _requests
 
     repo = os.getenv("GITHUB_REPO", "mv89-heb/kids-youtube-studio").strip() or "mv89-heb/kids-youtube-studio"
-    workflow_file = "produce-cartoon-episode.yml"
+    is_remotion = payload.github_engine == "remotion"
+    workflow_file = "produce-remotion-episode.yml" if is_remotion else "produce-cartoon-episode.yml"
     actions_url = f"https://github.com/{repo}/actions/workflows/{workflow_file}"
     token = os.getenv("GITHUB_ACTIONS_TOKEN", "").strip()
     if not token:
@@ -764,17 +776,27 @@ async def dispatch_github_episode(payload: GenerateRequest):
             "message": "להפעלה אוטומטית בלחיצה מהסטודיו יש להגדיר GITHUB_ACTIONS_TOKEN ב-Render, או להפעיל ידנית ישירות מ-GitHub Actions.",
         }
 
-    body = {
-        "ref": "main",
-        "inputs": {
+    if is_remotion:
+        scenes_map = {1: "4", 2: "8", 3: "12", 4: "16", 5: "16"}
+        inputs = {
+            "topic": payload.topic,
+            "scenes": scenes_map.get(int(payload.duration_minutes), "8"),
+            "render_mode": payload.render_mode,
+            "show_subtitles": "true" if payload.show_subtitles else "false",
+        }
+        ok_msg = f"הפקת Remotion ({payload.render_mode}, 4 Jobs מקבילים) שוגרה בהצלחה ל-GitHub Actions! הקבצים יחכו ב-Artifacts ל-14 יום."
+    else:
+        inputs = {
             "topic": payload.topic,
             "duration_minutes": str(max(1, min(5, int(payload.duration_minutes)))),
             "target_age": payload.target_age if payload.target_age in ("3-5", "4-6", "5-8") else "4-6",
             "voice": normalize_voice(payload.voice),
             "show_subtitles": "true" if payload.show_subtitles else "false",
             "auto_upload": "true" if payload.auto_upload else "false",
-        },
-    }
+        }
+        ok_msg = "הפקת 2D מהירה (4 vCPU, 24fps + Short 9:16 + Thumbnail) שוגרה בהצלחה ל-GitHub Actions!"
+
+    body = {"ref": "main", "inputs": inputs}
     try:
         resp = _requests.post(
             f"https://api.github.com/repos/{repo}/actions/workflows/{workflow_file}/dispatches",
@@ -794,8 +816,9 @@ async def dispatch_github_episode(payload: GenerateRequest):
         return {
             "dispatched": True,
             "configured": True,
+            "engine": payload.github_engine,
             "actions_url": actions_url,
-            "message": "ההפקה המהירה שוגרה בהצלחה ל-GitHub Actions (4 vCPU, 24fps)! הקבצים יחכו ב-Artifacts ל-14 יום.",
+            "message": ok_msg,
         }
     except HTTPException:
         raise
