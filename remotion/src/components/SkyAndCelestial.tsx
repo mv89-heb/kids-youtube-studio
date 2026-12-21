@@ -49,7 +49,7 @@ export const SkyAndCelestial: React.FC<{
     extrapolateRight: "clamp",
   });
 
-  const nightFactor = interpolate(sunAngle, [6, -10], [0, 1], {
+  const nightFactor = interpolate(sunAngle, [-10, 6], [1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
