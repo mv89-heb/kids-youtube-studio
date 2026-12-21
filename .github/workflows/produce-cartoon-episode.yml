@@ -51,6 +51,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: gemini-episode-production
+  cancel-in-progress: false
+
 jobs:
   produce-cartoon:
     name: Produce 2D Cartoon Episode + 9:16 Short + Thumbnail
@@ -75,6 +79,7 @@ jobs:
 
       - name: Produce 2D TV cartoon episode (full 24fps on 4 vCPU)
         env:
+          PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CARTOON_RENDER_FPS: "24"
           YOUTUBE_UPLOAD_PROJECT_ID: ${{ secrets.YOUTUBE_UPLOAD_PROJECT_ID }}

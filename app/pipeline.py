@@ -272,21 +272,31 @@ def resolve_binary(name: str) -> str:
 
 
 def _create_genai_client() -> Optional[genai.Client]:
-    """Create a google-genai client with a 180s HTTP timeout (fits large 24-30 scene storyboards safely)."""
+    """Create a google-genai client with a 180s HTTP timeout and no silent SDK retry hangs."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None
     timeout_ms = int(os.getenv("GEMINI_HTTP_TIMEOUT_MS", "180000"))
-    return genai.Client(api_key=api_key, http_options={"timeout": timeout_ms})
+    return genai.Client(
+        api_key=api_key,
+        http_options={"timeout": timeout_ms, "retry_options": {"attempts": 1}},
+    )
 
 
 def _create_genai_tts_client() -> Optional[genai.Client]:
-    """Create a v1beta google-genai client with a 75s HTTP timeout for Gemini 3.8 TTS."""
+    """Create a v1beta google-genai client with a 75s HTTP timeout and explicit app-level 429 handling."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None
     timeout_ms = int(os.getenv("GEMINI_TTS_TIMEOUT_MS", "75000"))
-    return genai.Client(api_key=api_key, http_options={"api_version": "v1beta", "timeout": timeout_ms})
+    return genai.Client(
+        api_key=api_key,
+        http_options={
+            "api_version": "v1beta",
+            "timeout": timeout_ms,
+            "retry_options": {"attempts": 1},
+        },
+    )
 
 
 def _is_quota_or_payment_error(exc: Exception) -> bool:
@@ -709,6 +719,24 @@ def probe_media_duration(media_path: Path) -> float:
     return duration
 
 
+_LAST_TTS_CALL_MONOTONIC = 0.0
+
+
+def _pace_tts_request() -> None:
+    """Keep a polite minimum gap between Gemini TTS requests to avoid 429 RPM bursts."""
+    global _LAST_TTS_CALL_MONOTONIC
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return
+    min_interval = float(os.getenv("GEMINI_TTS_MIN_INTERVAL_SEC", "1.8"))
+    if min_interval <= 0:
+        return
+    now = time.monotonic()
+    elapsed = now - _LAST_TTS_CALL_MONOTONIC
+    if _LAST_TTS_CALL_MONOTONIC > 0 and elapsed < min_interval:
+        time.sleep(min_interval - elapsed)
+    _LAST_TTS_CALL_MONOTONIC = time.monotonic()
+
+
 def generate_scene_narration(
     text_he: str,
     voice: str,
@@ -738,8 +766,11 @@ def generate_scene_narration(
     last_exc: Optional[Exception] = None
 
     for idx, candidate_model in enumerate(candidate_models):
-        for attempt in range(1, 3):
+        has_next = idx < len(candidate_models) - 1
+        max_attempts = 2 if has_next else 4
+        for attempt in range(1, max_attempts + 1):
             try:
+                _pace_tts_request()
                 interaction = tts_client.interactions.create(
                     model=candidate_model,
                     timeout=45.0,
@@ -782,24 +813,34 @@ def generate_scene_narration(
                 return probe_media_duration(output_path)
             except Exception as exc:
                 last_exc = exc
+                is_quota = _is_quota_or_payment_error(exc)
                 is_transient = (
-                    _is_quota_or_payment_error(exc)
+                    is_quota
                     or "503" in str(exc)
                     or "unavailable" in str(exc).lower()
                     or "timeout" in str(exc).lower()
                     or "timed out" in str(exc).lower()
                 )
-                if attempt < 2 and is_transient:
-                    wait_seconds = 3 * attempt
+                # On 429, immediately switch to the fallback TTS model (separate RPM quota bucket) if available
+                if is_quota and has_next:
                     logger.warning(
-                        "Gemini TTS '%s' transient error (%s). Retrying in %ds...",
+                        "Gemini TTS '%s' hit 429 rate limit. Switching immediately to fallback model '%s'...",
                         candidate_model,
+                        candidate_models[idx + 1],
+                    )
+                    break
+                if attempt < max_attempts and is_transient:
+                    wait_seconds = (15 * attempt) if is_quota else (4 * attempt)
+                    logger.warning(
+                        "Gemini TTS '%s' transient error (attempt %d/%d: %s). Retrying in %ds...",
+                        candidate_model,
+                        attempt,
+                        max_attempts,
                         exc,
                         wait_seconds,
                     )
                     time.sleep(wait_seconds)
                     continue
-                has_next = idx < len(candidate_models) - 1
                 if has_next and _is_model_permission_or_unavailable_error(exc):
                     logger.warning(
                         "Gemini TTS model '%s' failed (%s). Falling back to '%s'...",

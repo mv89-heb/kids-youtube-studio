@@ -34,6 +34,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: gemini-episode-production
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+
 jobs:
   prepare:
     name: 1. Direct Script (Gemini) & Synthesize Lip-Sync Audio
