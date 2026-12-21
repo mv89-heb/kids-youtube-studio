@@ -106,13 +106,20 @@ _STRIPPED_SCHEMA_KEYS = frozenset(
 
 
 def _strip_heavy_schema_constraints(node: object) -> object:
-    """Remove numeric/array-length bounds that blow up Gemini's grammar-constrained FSM."""
+    """Remove schema annotations and bounds while preserving property names."""
     if isinstance(node, dict):
-        return {
-            k: _strip_heavy_schema_constraints(v)
-            for k, v in node.items()
-            if k not in _STRIPPED_SCHEMA_KEYS
-        }
+        result = {}
+        named_schemas = {"properties", "$defs", "definitions", "patternProperties", "dependentSchemas"}
+        for key, value in node.items():
+            if key in _STRIPPED_SCHEMA_KEYS:
+                continue
+            if key in named_schemas and isinstance(value, dict):
+                # These keys are user-defined names, including names like `title`.
+                result[key] = {name: _strip_heavy_schema_constraints(schema)
+                               for name, schema in value.items()}
+            else:
+                result[key] = _strip_heavy_schema_constraints(value)
+        return result
     if isinstance(node, list):
         return [_strip_heavy_schema_constraints(item) for item in node]
     return node

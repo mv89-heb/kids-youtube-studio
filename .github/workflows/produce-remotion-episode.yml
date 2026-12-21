@@ -1,6 +1,11 @@
 name: Remotion 2D Vector Living Episode (Parallel Matrix $0)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - engine/director.py
+      - .github/workflows/produce-remotion-episode.yml
   workflow_dispatch:
     inputs:
       topic:
@@ -61,15 +66,19 @@ jobs:
       - name: Generate episode.json + Gemini 3.8 TTS + Lip-Sync
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TOPIC: ${{ inputs.topic || 'נומי הדובון לומד להירגע אחרי שמגדל קוביות נופל.' }}
+          SCENES: ${{ inputs.scenes || '4' }}
+          RENDER_MODE: ${{ inputs.render_mode || 'preview' }}
+          SHOW_SUBTITLES: ${{ inputs.show_subtitles || 'false' }}
         run: |
           SUB_FLAG=""
-          if [ "${{ inputs.show_subtitles }}" = "true" ]; then
+          if [ "$SHOW_SUBTITLES" = "true" ]; then
             SUB_FLAG="--show-subtitles"
           fi
           python engine/director.py \
-            --topic "${{ inputs.topic }}" \
-            --scenes "${{ inputs.scenes }}" \
-            --render-mode "${{ inputs.render_mode }}" \
+            --topic "$TOPIC" \
+            --scenes "$SCENES" \
+            --render-mode "$RENDER_MODE" \
             --output remotion/episode.json \
             $SUB_FLAG
           python engine/audio_engine.py \
