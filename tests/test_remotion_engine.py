@@ -6,7 +6,9 @@ import struct
 import wave
 
 from engine.audio_engine import extract_remotion_lip_sync
-from engine.director import EpisodePlan, build_gemini_episode_schema, _strip_heavy_schema_constraints
+from engine.director import EpisodePlan, StoryObject, build_gemini_episode_schema, _strip_heavy_schema_constraints
+from pydantic import ValidationError
+import pytest
 
 
 def test_extract_remotion_lip_sync_quantizes_closed_half_open(tmp_path):
@@ -136,3 +138,16 @@ def test_remotion_literal_interpolation_ranges_increase():
             except ValueError:
                 continue
             assert all(a < b for a, b in zip(values, values[1:])), (path, values)
+
+
+def test_story_objects_are_required_in_director_schema_and_validate():
+    schema = build_gemini_episode_schema()
+    assert "story_object" in schema["$defs"]["EpisodeSceneSpec"]["required"]
+    obj = StoryObject.model_validate({"kind": "blocks", "motion": "fall",
+                                      "state_from": "stacked", "state_to": "scattered",
+                                      "x": 0.55, "start": 0.2, "end": 0.5})
+    assert obj.kind == "blocks" and obj.motion == "fall"
+    with pytest.raises(ValidationError):
+        StoryObject.model_validate({"kind": "unsupported"})
+    with pytest.raises(ValidationError):
+        StoryObject.model_validate({"x": 1.5})

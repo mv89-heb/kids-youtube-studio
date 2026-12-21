@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - engine/director.py
+      - engine/audio_engine.py
       - remotion/src/**
       - .github/workflows/produce-remotion-episode.yml
   workflow_dispatch:
@@ -134,6 +135,8 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-core
           cd remotion && npm install --no-audit --no-fund
+      - name: Check Remotion types
+        run: cd remotion && npm run typecheck
       - name: Download prepared episode & audio
         uses: actions/download-artifact@v4
         with:

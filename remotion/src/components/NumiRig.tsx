@@ -1,4 +1,4 @@
-import React from "react";
+import React, {useId} from "react";
 import { spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { CharacterAction, CharacterEmotion, LipSyncState } from "../types";
 import { useWind } from "../hooks/useWind";
@@ -10,6 +10,7 @@ interface NumiRigProps {
   lipSync: LipSyncState;
   windStrength: number;
   facingLeft?: boolean;
+  reachStrength?: number;
   speaker?: "numi" | "mom" | "dad" | "friend" | "narrator";
 }
 
@@ -59,9 +60,11 @@ export const NumiRig: React.FC<NumiRigProps> = ({
   lipSync,
   windStrength,
   facingLeft = false,
+  reachStrength = 0,
   speaker = "numi",
 }) => {
   const frame = useCurrentFrame();
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const { fps } = useVideoConfig();
   const wind = useWind(windStrength);
   const t = frame / Math.max(1, fps);
@@ -118,10 +121,32 @@ export const NumiRig: React.FC<NumiRigProps> = ({
     rightShoulder = -82 + Math.sin(t * 4) * 5;
     rightElbow = -12;
     headTilt = -4;
+  } else if (action === "reach") {
+    const amount = Math.max(0, Math.min(1, reachStrength));
+    // The rig is mirrored when facing left, so its right hand points toward the object.
+    rightShoulder = -14 - 67 * amount;
+    rightElbow = -8 - 9 * amount;
+    headTilt = -7 * amount;
+  } else if (action === "breathe") {
+    leftShoulder = -38 + Math.sin(t * 2) * 5;
+    rightShoulder = 38 - Math.sin(t * 2) * 5;
+    leftElbow = -25;
+    rightElbow = 25;
+    headTilt = 5;
+  } else if (action === "inspect") {
+    headTilt = -9 + Math.sin(t * 2.1) * 2;
+    leftShoulder = 10;
+    rightShoulder = -10;
   } else if (action === "sleep" || action === "yawn") {
     headTilt = 12 + Math.sin(t * 1.1) * 2.5;
     leftShoulder = 22;
     rightShoulder = -22;
+  }
+  if (reachStrength > 0) {
+    const amount = Math.max(0, Math.min(1, reachStrength));
+    rightShoulder = rightShoulder * (1 - amount) - 88 * amount;
+    rightElbow = rightElbow * (1 - amount) - 8 * amount;
+    headTilt -= 7 * amount;
   }
 
   // Secondary motion: ears & scarf tail follow head tilt + global wind
@@ -143,6 +168,13 @@ export const NumiRig: React.FC<NumiRigProps> = ({
       viewBox="0 0 1920 1080"
       style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
     >
+      <defs>
+        <radialGradient id={`fur-${id}`} cx="32%" cy="22%" r="78%">
+          <stop stopColor={pal.belly} stopOpacity={0.42}/>
+          <stop offset=".42" stopColor={pal.fur}/>
+          <stop offset="1" stopColor={pal.furShadow}/>
+        </radialGradient>
+      </defs>
       {/* ROOT JOINT */}
       <g transform={`translate(${rootX}, ${rootY}) scale(${flipX * pal.scale}, ${pal.scale})`}>
         {/* LEGS (hip -> knee -> foot) */}
@@ -176,10 +208,11 @@ export const NumiRig: React.FC<NumiRigProps> = ({
           </g>
 
           {/* TORSO + CREAM BELLY */}
-          <ellipse cx={0} cy={-172} rx={108} ry={116} fill={pal.fur} stroke={pal.outline} strokeWidth={7} />
+          <ellipse cx={0} cy={-172} rx={speaker === "dad" ? 116 : 108} ry={116} fill={`url(#fur-${id})`} stroke={pal.outline} strokeWidth={7} />
           <ellipse cx={0} cy={-162} rx={68} ry={82} fill={pal.belly} />
 
           {/* WIND-REACTIVE SCARF */}
+          {(speaker === "numi" || speaker === "narrator" || speaker === "friend") && <g>
           <rect
             x={-84}
             y={-282}
@@ -196,6 +229,14 @@ export const NumiRig: React.FC<NumiRigProps> = ({
             <circle cx={-6} cy={52} r={6} fill="#FFF7E8" />
             <circle cx={5} cy={76} r={6} fill="#FFF7E8" />
           </g>
+          </g>}
+          {speaker === "dad" && <g transform="translate(0 -260)" fill={pal.scarf} stroke={pal.scarfDark} strokeWidth={5}>
+            <path d="M0 0 L-42 -20 L-42 20 Z M0 0 L42 -20 L42 20 Z"/><circle r={11}/>
+          </g>}
+          {speaker === "mom" && <g transform="translate(0 -258)">
+            <path d="M-70 0 Q0 23 70 0" fill="none" stroke={pal.scarf} strokeWidth={18} strokeLinecap="round"/>
+            <circle cy={16} r={12} fill="#E9B952" stroke={pal.outline} strokeWidth={3}/>
+          </g>}
 
           {/* HEAD GROUP (neck pivot) */}
           <g transform={`translate(0, -285) rotate(${headTilt}, 0, 0)`}>
@@ -210,7 +251,13 @@ export const NumiRig: React.FC<NumiRigProps> = ({
             </g>
 
             {/* HEAD SHAPE */}
-            <ellipse cx={0} cy={-86} rx={118} ry={108} fill={pal.fur} stroke={pal.outline} strokeWidth={7} />
+            <ellipse cx={0} cy={-86} rx={speaker === "dad" ? 126 : speaker === "friend" ? 110 : 118}
+              ry={speaker === "mom" ? 114 : 108} fill={`url(#fur-${id})`} stroke={pal.outline} strokeWidth={7} />
+            {speaker === "mom" && <path d="M-92,-145 Q-68,-205 -8,-188 Q-40,-155 -92,-145" fill={pal.furShadow} stroke={pal.outline} strokeWidth={4}/>}
+            {speaker === "friend" && <g transform="translate(0 -185) rotate(-12)">
+              <ellipse rx={65} ry={22} fill="#6589BA" stroke="#36577F" strokeWidth={5}/>
+              <circle cy={-22} r={9} fill="#E7B34D"/>
+            </g>}
             {/* Soft muzzle */}
             <ellipse cx={0} cy={-54} rx={56} ry={40} fill={pal.belly} />
             {/* Rosy cheeks */}
@@ -254,6 +301,11 @@ export const NumiRig: React.FC<NumiRigProps> = ({
                 </g>
               )
             )}
+            {speaker === "dad" && <g fill="none" stroke="#425361" strokeWidth={6}>
+              <rect x={-73} y={-122} width={56} height={47} rx={17}/>
+              <rect x={17} y={-122} width={56} height={47} rx={17}/>
+              <path d="M-17,-104 Q0,-113 17,-104"/>
+            </g>}
 
             {/* CUTE BEAR NOSE */}
             <ellipse cx={0} cy={-66} rx={18} ry={12} fill={pal.outline} />

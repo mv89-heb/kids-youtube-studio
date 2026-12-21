@@ -17,7 +17,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from app.pipeline import _create_genai_tts_client, generate_scene_narration
 from app.series import get_cast_speech_style, get_cast_voice
-from app.sound_design import infer_episode_music_mood, synthesize_cartoon_music_bed
+from app.sound_design import infer_episode_music_mood, synthesize_cartoon_music_bed, synthesize_sfx
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
 logger = logging.getLogger("remotion_audio")
@@ -85,6 +85,14 @@ def enrich_episode_with_audio(episode_path: Path, public_dir: Path) -> dict:
     episode["bg_music_file"] = "audio/bg_bed.wav"
 
     for s_idx, scene in enumerate(episode.get("scenes", []), start=1):
+        story = scene.get("story_object") or {}
+        effects = {"place": "pop", "fall": "boing", "build": "pop", "roll": "pop",
+                   "open": "chime", "close": "pop", "water": "sparkle"}
+        effect = effects.get(story.get("motion"))
+        if story.get("kind", "none") != "none" and effect:
+            fname = f"sc_{s_idx:02d}_story.wav"
+            if synthesize_sfx(effect, audio_dir / fname):
+                story["sfx_file"] = f"audio/{fname}"
         cursor_ms = 220
         for d_idx, dlg in enumerate(scene.get("dialogues", []), start=1):
             speaker = dlg.get("speaker", "numi")

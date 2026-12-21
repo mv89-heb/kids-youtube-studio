@@ -48,12 +48,13 @@ export const EpisodeComposition: React.FC<{ episode: EpisodeSpec; chunkStart?: n
   return (
     <AbsoluteFill>
       <Series>
-        {scenes.map((scene) => (
+        {scenes.map((scene, index) => (
           <Series.Sequence
             key={scene.scene_id}
             durationInFrames={getSceneDurationFrames(scene, episode.fps || 30)}
           >
-            <Scene scene={scene} showSubtitles={episode.show_subtitles} />
+            <Scene scene={scene} showSubtitles={episode.show_subtitles}
+              previousScene={episode.scenes[(chunkStart ?? 0) + index - 1]} />
           </Series.Sequence>
         ))}
       </Series>
