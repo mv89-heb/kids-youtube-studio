@@ -22,7 +22,7 @@ const clampX = (n: number) => Math.max(0.15, Math.min(0.85, n));
 type Cast = "numi" | "mom" | "dad" | "friend";
 const castOf = (d: DialogueItem): Cast => d.speaker === "narrator" ? "numi" : d.speaker;
 const sittingLine = (text: string) => /נשב|לשבת|יושבים|יושבת|יושב/.test(text.normalize("NFD").replace(/[\u0591-\u05C7]/g, ""));
-const hasRest = (s?: EpisodeScene) => Boolean(s?.dialogues.some(d => d.action === "breathe" || d.action === "sit" || sittingLine(d.text)));
+const hasRest = (s?: EpisodeScene) => Boolean(s?.dialogues.some(d => d.action === "breathe" || sittingLine(d.text)));
 
 export const Scene: React.FC<{
   scene: EpisodeScene;
@@ -44,11 +44,11 @@ export const Scene: React.FC<{
     return {...d, startFrame: Math.round(startMs / 1000 * fps), endFrame: Math.round((startMs + durMs) / 1000 * fps)};
   });
   const active = dialogues.find(d => frame >= d.startFrame && frame <= d.endFrame);
-  const sitCue = dialogues.find(d => d.action === "sit" || sittingLine(d.text));
+  const sitCue = dialogues.find(d => sittingLine(d.text));
   const breathScene = dialogues.some(d => d.action === "breathe");
   const sitStart = sitCue ? (sitCue.action === "walk" ? sitCue.endFrame - fps * 1.25 : sitCue.startFrame) : 0;
   const seated = sitCue ? smooth((frame - sitStart) / Math.max(1, fps * 1.25))
-    : breathScene ? 1 : hasRest(previousScene) ? 1 - smooth(frame / Math.max(1, fps * 1.1)) : 0;
+    : breathScene ? (hasRest(previousScene) ? 1 : 0) : hasRest(previousScene) ? 1 - smooth(frame / Math.max(1, fps * 1.1)) : 0;
   const cast: Cast[] = ["numi"];
   for (const d of dialogues) if (!cast.includes(castOf(d))) cast.push(castOf(d));
   const prop = scene.story_object?.kind !== "none" ? scene.story_object : undefined;
