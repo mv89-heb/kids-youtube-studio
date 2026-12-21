@@ -829,9 +829,177 @@ async def dispatch_github_episode(payload: DispatchGithubRequest):
         raise HTTPException(status_code=502, detail=f"שגיאה בחיבור ל-GitHub Actions: {exc}")
 
 
+@app.get("/api/github/runs", dependencies=[Depends(require_studio_auth)])
+async def list_github_runs(limit: int = 10):
+    """List all active and recent episode runs across both Remotion and 2D Cartoon GitHub workflows."""
+    from concurrent.futures import ThreadPoolExecutor
+    import requests as _requests
+
+    repo = os.getenv("GITHUB_REPO", "mv89-heb/kids-youtube-studio").strip() or "mv89-heb/kids-youtube-studio"
+    actions_url = f"https://github.com/{repo}/actions"
+    token = os.getenv("GITHUB_ACTIONS_TOKEN", "").strip()
+    if not token:
+        return {
+            "configured": False,
+            "repo": repo,
+            "actions_url": actions_url,
+            "active_count": 0,
+            "runs": [],
+        }
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    try:
+        resp = _requests.get(
+            f"https://api.github.com/repos/{repo}/actions/runs?per_page=25",
+            headers=headers,
+            timeout=15,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"שגיאה בחיבור ל-GitHub Actions: {exc}")
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"שגיאה בקריאת ריצות GitHub ({resp.status_code}).")
+
+    allowed_suffixes = ("produce-remotion-episode.yml", "produce-cartoon-episode.yml")
+    raw_runs = [
+        r for r in (resp.json().get("workflow_runs") or [])
+        if str(r.get("path") or "").endswith(allowed_suffixes)
+    ][: max(1, min(15, int(limit)))]
+
+    def _enrich_run(run: dict) -> dict:
+        run_id = run["id"]
+        path = str(run.get("path") or "")
+        is_remotion = path.endswith("produce-remotion-episode.yml")
+        workflow_file = "produce-remotion-episode.yml" if is_remotion else "produce-cartoon-episode.yml"
+        gh_status = run.get("status") or "queued"
+        conclusion = run.get("conclusion")
+        html_url = run.get("html_url") or f"https://github.com/{repo}/actions/runs/{run_id}"
+
+        progress = 100 if (gh_status == "completed" and conclusion == "success") else (8 if gh_status != "in_progress" else 20)
+        current_step = ""
+        jobs_summary = ""
+        artifact_download_url = None
+        artifact_name = None
+        artifact_size_mb = None
+
+        if gh_status in ("queued", "in_progress", "waiting"):
+            try:
+                j_resp = _requests.get(
+                    f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs",
+                    headers=headers,
+                    timeout=10,
+                )
+                if j_resp.status_code == 200:
+                    jobs = j_resp.json().get("jobs") or []
+                    total_steps = 0
+                    done_steps = 0
+                    active_steps = []
+                    done_jobs = sum(1 for jb in jobs if jb.get("status") == "completed")
+                    for jb in jobs:
+                        for st in jb.get("steps") or []:
+                            total_steps += 1
+                            if st.get("status") == "completed":
+                                done_steps += 1
+                            elif st.get("status") == "in_progress":
+                                active_steps.append(str(st.get("name") or ""))
+                    if total_steps > 0:
+                        progress = max(12, min(95, int((done_steps / total_steps) * 85) + 10))
+                    current_step = active_steps[0] if active_steps else ("ממתין לשרת..." if gh_status != "in_progress" else "מעבד...")
+                    if len(jobs) > 1:
+                        jobs_summary = f"{done_jobs}/{len(jobs)} Jobs"
+            except Exception:
+                pass
+        elif gh_status == "completed" and conclusion == "success":
+            try:
+                a_resp = _requests.get(
+                    f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/artifacts",
+                    headers=headers,
+                    timeout=10,
+                )
+                if a_resp.status_code == 200:
+                    artifacts = [
+                        a for a in (a_resp.json().get("artifacts") or [])
+                        if not a.get("expired") and not str(a.get("name", "")).startswith(("remotion-prepared-", "remotion-chunk-"))
+                    ]
+                    if artifacts:
+                        art = artifacts[0]
+                        artifact_download_url = f"/api/github/download-artifact/{art['id']}"
+                        artifact_name = art.get("name")
+                        artifact_size_mb = round((art.get("size_in_bytes") or 0) / (1024 * 1024), 2)
+            except Exception:
+                pass
+
+        if gh_status == "completed":
+            studio_status = "completed" if conclusion == "success" else ("cancelled" if conclusion == "cancelled" else "failed")
+        elif gh_status == "in_progress":
+            studio_status = "running"
+        else:
+            studio_status = "queued"
+
+        return {
+            "run_id": run_id,
+            "run_number": run.get("run_number"),
+            "engine": "remotion" if is_remotion else "cartoon",
+            "engine_label": "🚀 Remotion 1080p" if is_remotion else "⚡ 2D Cartoon 24fps",
+            "workflow_file": workflow_file,
+            "title": run.get("display_title") or ("הפקת Remotion" if is_remotion else "הפקת 2D"),
+            "status": studio_status,
+            "conclusion": conclusion,
+            "progress": progress,
+            "current_step": current_step,
+            "jobs_summary": jobs_summary,
+            "created_at": run.get("created_at") or "",
+            "updated_at": run.get("updated_at") or "",
+            "html_url": html_url,
+            "artifact_download_url": artifact_download_url,
+            "artifact_name": artifact_name,
+            "artifact_size_mb": artifact_size_mb,
+        }
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        enriched = list(pool.map(_enrich_run, raw_runs))
+
+    active_count = sum(1 for r in enriched if r["status"] in ("queued", "running"))
+    return {
+        "configured": True,
+        "repo": repo,
+        "actions_url": actions_url,
+        "active_count": active_count,
+        "updated_at": _now_24h(),
+        "runs": enriched,
+    }
+
+
+@app.post("/api/github/cancel-run/{run_id}", dependencies=[Depends(require_studio_auth)])
+async def cancel_github_run(run_id: int):
+    """Cancel an active GitHub Actions workflow run directly from the Studio."""
+    import requests as _requests
+
+    token = os.getenv("GITHUB_ACTIONS_TOKEN", "").strip()
+    if not token:
+        raise HTTPException(status_code=503, detail="GITHUB_ACTIONS_TOKEN אינו מוגדר ב-Render.")
+    repo = os.getenv("GITHUB_REPO", "mv89-heb/kids-youtube-studio").strip() or "mv89-heb/kids-youtube-studio"
+
+    resp = _requests.post(
+        f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/cancel",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+        timeout=15,
+    )
+    if resp.status_code not in (200, 202, 204):
+        raise HTTPException(status_code=502, detail=f"לא ניתן לבטל את הריצה ({resp.status_code}).")
+    return {"cancelled": True, "run_id": run_id, "message": f"נשלחה בקשת ביטול לריצה #{run_id}."}
+
+
 @app.get("/api/github/run-status", dependencies=[Depends(require_studio_auth)])
-async def github_run_status(workflow_file: str, since: str = ""):
-    """Poll the latest GitHub Actions run for a workflow and return live progress + artifact download URL."""
+async def github_run_status(workflow_file: str, since: str = "", run_id: int | None = None):
+    """Poll a specific or latest GitHub Actions run for a workflow and return live progress + artifact download URL."""
     import requests as _requests
 
     allowed_workflows = {"produce-remotion-episode.yml", "produce-cartoon-episode.yml"}
@@ -849,23 +1017,32 @@ async def github_run_status(workflow_file: str, since: str = ""):
         "X-GitHub-Api-Version": "2022-11-28",
     }
 
-    runs_resp = _requests.get(
-        f"https://api.github.com/repos/{repo}/actions/workflows/{workflow_file}/runs?event=workflow_dispatch&per_page=5",
-        headers=headers,
-        timeout=15,
-    )
-    if runs_resp.status_code != 200:
-        raise HTTPException(status_code=502, detail=f"שגיאה בקריאת ריצות GitHub ({runs_resp.status_code}).")
-
-    runs = runs_resp.json().get("workflow_runs") or []
     target_run = None
-    for run in runs:
-        created = run.get("created_at") or ""
-        if not since or created >= since[:19]:
-            target_run = run
-            break
-    if target_run is None and runs:
-        target_run = runs[0]
+    if run_id is not None:
+        one_resp = _requests.get(
+            f"https://api.github.com/repos/{repo}/actions/runs/{run_id}",
+            headers=headers,
+            timeout=15,
+        )
+        if one_resp.status_code == 200:
+            target_run = one_resp.json()
+    if target_run is None:
+        runs_resp = _requests.get(
+            f"https://api.github.com/repos/{repo}/actions/workflows/{workflow_file}/runs?event=workflow_dispatch&per_page=5",
+            headers=headers,
+            timeout=15,
+        )
+        if runs_resp.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"שגיאה בקריאת ריצות GitHub ({runs_resp.status_code}).")
+
+        runs = runs_resp.json().get("workflow_runs") or []
+        for run in runs:
+            created = run.get("created_at") or ""
+            if not since or created >= since[:19]:
+                target_run = run
+                break
+        if target_run is None and runs:
+            target_run = runs[0]
 
     if target_run is None:
         return {

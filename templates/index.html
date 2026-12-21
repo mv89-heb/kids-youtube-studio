@@ -1004,6 +1004,22 @@
             <div class="result-box" id="resultBox"></div>
             <div class="inline-notice err" id="jobErrorBox"></div>
           </div>
+
+          <div id="ghRunsPanel" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <strong style="font-size:0.95rem;">⚡ ריצות GitHub Actions פעילות ואחרונות</strong>
+                <span class="badge queued" id="ghActiveBadge" style="display:none;">0 פעילות</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="clock" id="ghRunsUpdated" style="font-size:0.75rem;"></span>
+                <button type="button" class="secondary" id="refreshGhRunsBtn" style="padding:4px 10px;font-size:0.76rem;">רענן</button>
+              </div>
+            </div>
+            <div id="ghRunsList" style="display:flex;flex-direction:column;gap:8px;">
+              <div class="hint" style="margin:0;">טוען ריצות מ-GitHub Actions...</div>
+            </div>
+          </div>
         </section>
       </div>
     </div>
@@ -1713,30 +1729,245 @@
 
     const dispatchRemotionBtn = document.getElementById("dispatchRemotionBtn");
     const dispatchGithubBtn = document.getElementById("dispatchGithubBtn");
+    const ghRunsList = document.getElementById("ghRunsList");
+    const ghActiveBadge = document.getElementById("ghActiveBadge");
+    const ghRunsUpdated = document.getElementById("ghRunsUpdated");
+    const refreshGhRunsBtn = document.getElementById("refreshGhRunsBtn");
+    let ghRunsTimer = null;
+    const seenActiveGhRunIds = new Set();
 
-    async function pollGithubRun(workflowFile, sinceIso, startedLabel) {
+    function getDownloadedGhRuns() {
       try {
-        const url = `/api/github/run-status?workflow_file=${encodeURIComponent(workflowFile)}&since=${encodeURIComponent(sinceIso || "")}`;
+        return new Set(JSON.parse(localStorage.getItem("studio_downloaded_gh_runs") || "[]"));
+      } catch (_) {
+        return new Set();
+      }
+    }
+    function markGhRunDownloaded(runId) {
+      try {
+        const set = getDownloadedGhRuns();
+        set.add(String(runId));
+        localStorage.setItem("studio_downloaded_gh_runs", JSON.stringify(Array.from(set).slice(-40)));
+      } catch (_) {}
+    }
+
+    function formatIsoTime24h(isoStr) {
+      if (!isoStr) return "—";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return "—";
+      return d.toLocaleTimeString("he-IL", { hour12: false, hour: "2-digit", minute: "2-digit" });
+    }
+
+    function formatElapsedMinutes(isoStr) {
+      if (!isoStr) return "";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return "";
+      const mins = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
+      if (mins < 1) return "פחות מדקה";
+      if (mins < 60) return `${mins} דק׳`;
+      const hrs = Math.floor(mins / 60);
+      const rem = mins % 60;
+      return `${hrs} ש׳ ${rem} דק׳`;
+    }
+
+    async function pollGithubRun(workflowFile, sinceIso, startedLabel, specificRunId = null) {
+      try {
+        let url = `/api/github/run-status?workflow_file=${encodeURIComponent(workflowFile)}&since=${encodeURIComponent(sinceIso || "")}`;
+        if (specificRunId) url += `&run_id=${encodeURIComponent(specificRunId)}`;
         const res = await fetch(url, { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         data.started_time = startedLabel || format24h(new Date());
         renderJobState(data);
-        // Hide Render-only cancel button during GitHub Actions polling
         cancelJobBtn.style.display = "none";
       } catch (_) {
         statusMessage.textContent = "בודק סטטוס ריצה מול GitHub Actions...";
       }
     }
 
-    function startGithubPolling(workflowFile, sinceIso, startedLabel) {
+    function startGithubPolling(workflowFile, sinceIso, startedLabel, specificRunId = null) {
       stopPolling();
       try {
-        localStorage.setItem("studio_active_gh_run", JSON.stringify({ workflowFile, sinceIso, startedLabel }));
+        localStorage.setItem("studio_active_gh_run", JSON.stringify({ workflowFile, sinceIso, startedLabel, specificRunId }));
       } catch (_) {}
-      pollGithubRun(workflowFile, sinceIso, startedLabel);
-      pollTimer = setInterval(() => pollGithubRun(workflowFile, sinceIso, startedLabel), 5000);
+      pollGithubRun(workflowFile, sinceIso, startedLabel, specificRunId);
+      pollTimer = setInterval(() => pollGithubRun(workflowFile, sinceIso, startedLabel, specificRunId), 5000);
     }
+
+    function renderGhRunsList(payload) {
+      if (!ghRunsList) return;
+      if (!payload || !payload.configured) {
+        ghRunsList.innerHTML = `<div class="hint" style="margin:0;">להצגת כל ריצות GitHub Actions בסטודיו יש להגדיר <code>GITHUB_ACTIONS_TOKEN</code> ב-Render.</div>`;
+        ghActiveBadge.style.display = "none";
+        return;
+      }
+
+      const runs = Array.isArray(payload.runs) ? payload.runs : [];
+      const activeCount = Number(payload.active_count || 0);
+      ghRunsUpdated.textContent = payload.updated_at ? `עודכן ${payload.updated_at}` : "";
+      if (activeCount > 0) {
+        ghActiveBadge.style.display = "inline-flex";
+        ghActiveBadge.className = "badge running";
+        ghActiveBadge.textContent = `${activeCount} פעילות כעת`;
+      } else {
+        ghActiveBadge.style.display = "none";
+      }
+
+      if (!runs.length) {
+        ghRunsList.innerHTML = `<div class="hint" style="margin:0;">עדיין אין ריצות הפקה ב-GitHub Actions. לחץ על אחד מכפתורי GitHub כדי להתחיל.</div>`;
+        return;
+      }
+
+      const downloadedSet = getDownloadedGhRuns();
+      const statusHe = { queued: "בתור", running: "בעיבוד", completed: "הושלם", failed: "נכשל", cancelled: "בוטל" };
+      ghRunsList.innerHTML = "";
+
+      runs.forEach((run) => {
+        const isActive = run.status === "queued" || run.status === "running";
+        if (isActive) {
+          seenActiveGhRunIds.add(String(run.run_id));
+        } else if (
+          run.status === "completed" &&
+          run.artifact_download_url &&
+          seenActiveGhRunIds.has(String(run.run_id)) &&
+          !downloadedSet.has(String(run.run_id)) &&
+          autoDownloadCheckbox &&
+          autoDownloadCheckbox.checked
+        ) {
+          markGhRunDownloaded(run.run_id);
+          triggerBrowserDownload(run.artifact_download_url);
+          showNotice("ok", `ריצה #${run.run_number || run.run_id} הסתיימה — ההורדה האוטומטית התחילה!`);
+        }
+
+        const card = document.createElement("div");
+        card.style.cssText =
+          "padding:10px 12px;background:var(--surface-2);border:1px solid " +
+          (isActive ? "rgba(56,189,248,0.45)" : "var(--border)") +
+          ";border-radius:10px;display:flex;flex-direction:column;gap:6px;";
+
+        const top = document.createElement("div");
+        top.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
+
+        const leftInfo = document.createElement("div");
+        leftInfo.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:0.82rem;";
+        const eng = document.createElement("strong");
+        eng.textContent = `${run.engine_label} #${run.run_number || run.run_id}`;
+        const timeSpan = document.createElement("span");
+        timeSpan.style.color = "var(--muted)";
+        timeSpan.textContent = `התחלה ${formatIsoTime24h(run.created_at)}` + (isActive ? ` • רץ ${formatElapsedMinutes(run.created_at)}` : "");
+        leftInfo.appendChild(eng);
+        leftInfo.appendChild(timeSpan);
+
+        const badge = document.createElement("span");
+        badge.className = "badge " + (run.status === "cancelled" ? "failed" : run.status);
+        badge.textContent = statusHe[run.status] || run.status;
+
+        top.appendChild(leftInfo);
+        top.appendChild(badge);
+        card.appendChild(top);
+
+        if (isActive) {
+          const track = document.createElement("div");
+          track.className = "bar-track";
+          track.style.height = "6px";
+          const fill = document.createElement("div");
+          fill.className = "bar-fill";
+          fill.style.width = Math.max(8, Math.min(98, Number(run.progress || 10))) + "%";
+          track.appendChild(fill);
+          card.appendChild(track);
+
+          const stepLine = document.createElement("div");
+          stepLine.style.cssText = "font-size:0.76rem;color:#bae6fd;display:flex;justify-content:space-between;gap:8px;";
+          stepLine.textContent =
+            (run.current_step ? `שלב: ${run.current_step}` : "מעבד ב-GitHub Actions...") +
+            (run.jobs_summary ? ` (${run.jobs_summary})` : "");
+          card.appendChild(stepLine);
+        }
+
+        const actionsRow = document.createElement("div");
+        actionsRow.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px;";
+
+        const watchBtn = document.createElement("button");
+        watchBtn.type = "button";
+        watchBtn.className = "secondary";
+        watchBtn.style.cssText = "padding:3px 9px;font-size:0.75rem;";
+        watchBtn.textContent = "הצג במוניטור";
+        watchBtn.addEventListener("click", () => {
+          startGithubPolling(run.workflow_file, "", formatIsoTime24h(run.created_at), run.run_id);
+        });
+        actionsRow.appendChild(watchBtn);
+
+        if (run.artifact_download_url) {
+          const dl = document.createElement("a");
+          dl.href = run.artifact_download_url;
+          dl.setAttribute("download", "");
+          dl.className = "dl-btn";
+          dl.style.cssText = "padding:3px 10px;font-size:0.75rem;";
+          dl.textContent = `⬇ הורד ZIP${run.artifact_size_mb ? ` (${run.artifact_size_mb} MB)` : ""}`;
+          actionsRow.appendChild(dl);
+        }
+
+        if (isActive) {
+          const cancelBtn = document.createElement("button");
+          cancelBtn.type = "button";
+          cancelBtn.className = "secondary";
+          cancelBtn.style.cssText = "padding:3px 9px;font-size:0.75rem;border-color:rgba(239,68,68,0.45);color:#fca5a5;";
+          cancelBtn.textContent = "בטל ריצה";
+          cancelBtn.addEventListener("click", async () => {
+            cancelBtn.disabled = true;
+            cancelBtn.textContent = "מבטל...";
+            try {
+              const res = await fetch(`/api/github/cancel-run/${encodeURIComponent(run.run_id)}`, { method: "POST" });
+              if (res.ok) {
+                showNotice("info", `נשלחה בקשת ביטול לריצה #${run.run_number || run.run_id}.`);
+                setTimeout(loadGithubRuns, 1500);
+              } else {
+                cancelBtn.disabled = false;
+                cancelBtn.textContent = "בטל ריצה";
+              }
+            } catch (_) {
+              cancelBtn.disabled = false;
+              cancelBtn.textContent = "בטל ריצה";
+            }
+          });
+          actionsRow.appendChild(cancelBtn);
+        }
+
+        const ghLink = document.createElement("a");
+        ghLink.href = run.html_url;
+        ghLink.target = "_blank";
+        ghLink.rel = "noopener noreferrer";
+        ghLink.style.cssText = "font-size:0.75rem;color:#93c5fd;margin-inline-start:auto;text-decoration:none;";
+        ghLink.textContent = "לוגים בגיטהאב ↗";
+        actionsRow.appendChild(ghLink);
+
+        card.appendChild(actionsRow);
+        ghRunsList.appendChild(card);
+      });
+    }
+
+    async function loadGithubRuns() {
+      if (!ghRunsList) return;
+      try {
+        const res = await fetch("/api/github/runs?limit=8", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        renderGhRunsList(data);
+        if (data.active_count > 0) {
+          if (!ghRunsTimer) {
+            ghRunsTimer = setInterval(loadGithubRuns, 8000);
+          }
+        } else if (ghRunsTimer) {
+          clearInterval(ghRunsTimer);
+          ghRunsTimer = null;
+        }
+      } catch (_) {}
+    }
+
+    if (refreshGhRunsBtn) {
+      refreshGhRunsBtn.addEventListener("click", () => loadGithubRuns());
+    }
+    loadGithubRuns();
 
     async function dispatchToGithub(btn, engine, defaultLabel) {
       clearNotice();
@@ -1767,6 +1998,8 @@
           resultBox.classList.remove("show");
           jobErrorBox.classList.remove("show");
           startGithubPolling(data.workflow_file, data.dispatched_at || "", format24h(new Date()));
+          setTimeout(loadGithubRuns, 2500);
+          if (!ghRunsTimer) ghRunsTimer = setInterval(loadGithubRuns, 8000);
         }
       } catch (err) {
         showNotice("err", err.message || "שגיאה בשליחה ל-GitHub Actions.");
@@ -2127,7 +2360,7 @@
       if (savedGh) {
         const parsed = JSON.parse(savedGh);
         if (parsed && parsed.workflowFile) {
-          startGithubPolling(parsed.workflowFile, parsed.sinceIso || "", parsed.startedLabel || format24h(new Date()));
+          startGithubPolling(parsed.workflowFile, parsed.sinceIso || "", parsed.startedLabel || format24h(new Date()), parsed.specificRunId || null);
         }
       } else {
         const savedJobId = localStorage.getItem("studio_active_job_id");
