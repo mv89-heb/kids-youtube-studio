@@ -15,7 +15,8 @@ export type CharacterAction =
   | "point"
   | "reach"
   | "breathe"
-  | "inspect";
+  | "inspect"
+  | "sit";
 
 export type CharacterEmotion =
   | "happy"

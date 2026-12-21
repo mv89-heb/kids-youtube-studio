@@ -21,6 +21,8 @@ const smooth = (n: number) => { const t = Math.max(0, Math.min(1, n)); return t*
 const clampX = (n: number) => Math.max(0.15, Math.min(0.85, n));
 type Cast = "numi" | "mom" | "dad" | "friend";
 const castOf = (d: DialogueItem): Cast => d.speaker === "narrator" ? "numi" : d.speaker;
+const sittingLine = (text: string) => /נשב|לשבת|יושבים|יושבת|יושב/.test(text.normalize("NFD").replace(/[\u0591-\u05C7]/g, ""));
+const hasRest = (s?: EpisodeScene) => Boolean(s?.dialogues.some(d => d.action === "breathe" || d.action === "sit" || sittingLine(d.text)));
 
 export const Scene: React.FC<{
   scene: EpisodeScene;
@@ -42,6 +44,11 @@ export const Scene: React.FC<{
     return {...d, startFrame: Math.round(startMs / 1000 * fps), endFrame: Math.round((startMs + durMs) / 1000 * fps)};
   });
   const active = dialogues.find(d => frame >= d.startFrame && frame <= d.endFrame);
+  const sitCue = dialogues.find(d => d.action === "sit" || sittingLine(d.text));
+  const breathScene = dialogues.some(d => d.action === "breathe");
+  const sitStart = sitCue ? (sitCue.action === "walk" ? sitCue.endFrame - fps * 1.25 : sitCue.startFrame) : 0;
+  const seated = sitCue ? smooth((frame - sitStart) / Math.max(1, fps * 1.25))
+    : breathScene ? 1 : hasRest(previousScene) ? 1 - smooth(frame / Math.max(1, fps * 1.1)) : 0;
   const cast: Cast[] = ["numi"];
   for (const d of dialogues) if (!cast.includes(castOf(d))) cast.push(castOf(d));
   const prop = scene.story_object?.kind !== "none" ? scene.story_object : undefined;
@@ -53,11 +60,12 @@ export const Scene: React.FC<{
       ? two ? [clampX(propX - 0.22), clampX(propX + 0.22)] : [clampX(propX + (propX >= 0.5 ? -0.19 : 0.19))]
       : two ? [0.32, 0.69] : [0.5];
   const actionProgress = prop ? storyProgress(progress, prop.start, prop.end) : 0;
-  const zoomFrom = Math.max(1, scene.camera.zoom_from ?? 1);
+  const zoomFrom = Math.min(1.22, Math.max(1, scene.camera.zoom_from ?? 1));
   const zoomTo = Math.min(1.22, Math.max(1, scene.camera.zoom_to ?? 1.06));
-  const zoom = zoomFrom + (zoomTo - zoomFrom) * smooth(progress) + (prop && prop.motion !== "still" ? 0.035 * Math.sin(actionProgress * Math.PI) : 0);
+  const actionZoom = prop?.motion === "fall" ? -0.065 : prop && prop.motion !== "still" ? 0.035 : 0;
+  const zoom = Math.max(1, zoomFrom + (zoomTo - zoomFrom) * smooth(progress) + actionZoom * Math.sin(actionProgress * Math.PI));
   const focusX = prop ? (propX + positions[0]) / 2 : (scene.camera.focus_x ?? 0.5);
-  const focusY = scene.camera.focus_y ?? 0.65;
+  const focusY = scene.camera.focus_y ?? (breathScene ? 0.73 : 0.65);
   const transitionFrames = Math.max(1, Math.round(fps * 0.45));
   const previousOpacity = previousScene && localFrame < transitionFrames ? 1 - smooth(localFrame / transitionFrames) : 0;
   return <AbsoluteFill style={{backgroundColor:"#0F172A", overflow:"hidden"}}>
@@ -79,14 +87,19 @@ export const Scene: React.FC<{
         }
         const reach = prop && i === 0 && ["place","build","open","close","water","roll"].includes(prop.motion)
           ? Math.sin(actionProgress * Math.PI) : 0;
+        const walk = dialogues.find(d => castOf(d) === c && d.action === "walk");
+        const walkEnd = walk && walk === sitCue ? sitStart : walk?.endFrame;
+        const walkProgress = walk ? smooth((frame-walk.startFrame)/Math.max(1,(walkEnd ?? walk.endFrame)-walk.startFrame)) : 1;
+        const travel = walk ? Math.max(-0.13, Math.min(0.13, walk.from_x-walk.to_x)) * (1-walkProgress) : 0;
+        const walking = Boolean(walk && frame >= walk.startFrame && frame <= (walkEnd ?? walk.endFrame));
         const baseX = positions[i];
-        const x = baseX + (prop ? Math.sign(propX - baseX) * 0.055 * reach : 0);
+        const x = clampX(baseX + travel + (prop ? Math.sign(propX - baseX) * 0.055 * reach : 0));
         return <NumiRig key={c} xRatio={x} speaker={c}
-          action={speaking ? active.action : prop ? "inspect" : "idle"}
+          action={walking ? "walk" : speaking && active.action !== "walk" ? active.action : breathScene ? "breathe" : prop ? "inspect" : "idle"}
           emotion={speaking ? active.emotion : prop?.motion === "fall" && actionProgress > 0.2 ? "surprised" : "curious"}
           lipSync={lip} windStrength={scene.environment.wind_strength}
-          facingLeft={prop ? x > propX : two && i === 1}
-          reachStrength={reach}/>;
+          facingLeft={walking && walk ? walk.to_x < walk.from_x : prop ? x > propX : two && i === 1}
+          reachStrength={reach} seated={seated}/>;
       })}
       <ForegroundParticles environment={scene.environment}/>
       <AtmosphereOverlay environment={scene.environment} sceneDurationFrames={sceneFrames}/>

@@ -31,6 +31,8 @@ export const StoryObject: React.FC<{spec?: StorySpec; progress: number}> = ({spe
   const building = spec.motion === "build" || (spec.state_from === "scattered" && spec.state_to === "stacked");
   const stack = falling ? p : building ? 1 - p : spec.state_from === "scattered" ? 1 : 0;
   const opening = spec.motion === "close" ? 1 - p : spec.motion === "open" ? p : spec.state_from === "open" ? 1 : 0;
+  const anticipation = falling ? clamp((progress - Math.max(0, spec.start - 0.12)) / Math.max(0.01, Math.min(0.12, spec.start))) : 0;
+  const wobble = anticipation < 1 ? Math.sin(anticipation * Math.PI * 4) * anticipation * 4 : 0;
   return (
     <svg viewBox="0 0 1920 1080" style={{position:"absolute", inset:0, width:"100%", height:"100%", pointerEvents:"none"}}>
       <defs>
@@ -41,15 +43,19 @@ export const StoryObject: React.FC<{spec?: StorySpec; progress: number}> = ({spe
       </defs>
       <g transform={`translate(${x} 920)`}>
         <ellipse cx={0} cy={2} rx={spec.kind === "blocks" ? 105 + stack * 100 : 100} ry={17} fill="#382416" opacity={0.22}/>
-        {spec.kind === "blocks" && colors.map((color, i) => {
-          const local = clamp((stack * 1.55) - (5 - i) * 0.105);
+        {spec.kind === "blocks" && <g transform={`rotate(${wobble})`}>{colors.map((color, i) => {
+          const local = building ? clamp(p * 1.65 - i * 0.13) : clamp((stack * 1.55) - (5 - i) * 0.105);
           const eased = local * local * (3 - 2 * local);
           const targetX = [-133, 113, -79, 162, -177, 65][i];
-          const groundY = [-33,-33,-33,-33,-33,-33][i];
-          const y = (-34 - i * 65) * (1-eased) + groundY * eased - Math.sin(eased * Math.PI) * 34;
+          const groundY = -33;
+          const y = building
+            ? groundY * (1-eased) + (-34-i*65) * eased - Math.sin(eased*Math.PI)*65
+            : (-34-i*65) * (1-eased) + groundY * eased - Math.sin(eased*Math.PI)*34;
+          const dx = building ? targetX * (1-eased) : targetX * eased;
+          const rotation = [-18,14,22,-13,28,-20][i] * (building ? 1-eased : eased);
           const place = spec.motion === "place" && i === 5 ? (1-p) * 155 : 0;
-          return <Block key={i} x={targetX * eased} y={y-place} angle={[-18,14,22,-13,28,-20][i]*eased} color={color}/>;
-        })}
+          return <Block key={i} x={dx} y={y-place} angle={rotation} color={color}/>;
+        })}</g>}
         {spec.kind === "ball" && <g transform={`translate(${spec.motion === "roll" ? (p-.5)*190 : 0} -63) rotate(${spec.motion === "roll" ? p*170 : 0})`}>
           <circle r={63} fill={`url(#ball-${id})`} stroke="#A94E3B" strokeWidth={4}/>
           <path d="M-50,-38 Q0,-8 50,38 M-53,34 Q0,10 53,-34" fill="none" stroke="#FFF1BD" strokeWidth={7} opacity={0.85}/>
