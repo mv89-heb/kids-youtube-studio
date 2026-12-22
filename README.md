@@ -38,16 +38,31 @@
 
 הפקת טקסט, תמונות, קריינות, מוזיקה ווידאו דרך ספק חיצוני חסומה כברירת מחדל עד לאימות מכסה חינמית בחשבון. עצם קיומו של `GEMINI_API_KEY` אינו אישור שהפעולה חינמית. Fallback אוטומטי למודל אחר או לספק אחר מושבת כדי למנוע חיוב או צריכת מכסה לא מתוכננת.
 
-לאחר בדיקה ידנית של המסוף הרשמי והעלות עבור המודל המדויק, אפשר להגדיר לכל פעולה את משתני האימות הבאים ב-Render:
+כדי למנוע עשרות משתני סביבה, המערכת תומכת במשתנה יחיד `MEDIA_FREE_QUOTA_EVIDENCE_JSON` ב-Render וב-GitHub Secret באותו שם. הוא מכיל רשומות נפרדות לפי ספק/פעולה: `GEMINI_TEXT`, `GEMINI_IMAGE`, `GEMINI_TTS`, `GEMINI_LYRIA`, `GEMINI_OMNI`, `POLLINATIONS_IMAGE`, `KAGGLE_GPU`, `GITHUB_ACTIONS`. אפשר להשאיר ספק ללא רשומה — הוא יישאר חסום. גם משתנים נפרדים לפי קידומת נתמכים לצורך תאימות.
 
-- `GEMINI_TEXT_FREE_QUOTA_*` — מודל הטקסט המדויק.
-- `GEMINI_IMAGE_FREE_QUOTA_*` — מודל התמונות המדויק.
-- `GEMINI_TTS_FREE_QUOTA_*` — מודל הקריינות המדויק.
-- `GEMINI_LYRIA_FREE_QUOTA_*` — יצירת מוזיקה.
-- `GEMINI_OMNI_FREE_QUOTA_*` — יצירת וידאו.
-- `POLLINATIONS_IMAGE_FREE_QUOTA_*` — יצירת תמונות ב-Pollinations.
+מבנה לדוגמה בלבד (המספרים והתאריך אינם נתוני חשבון אמיתיים ואין להעתיק אותם כאישור):
+```json
+{
+  "GEMINI_TEXT": {
+    "verified": true,
+    "remaining_units": 10,
+    "cost_usd": 0,
+    "checked_at": "2026-12-22T14:00:00Z",
+    "source": "https://aistudio.google.com/",
+    "models": ["gemini-4-hydrogen"]
+  },
+  "GITHUB_ACTIONS": {
+    "verified": true,
+    "remaining_units": 100,
+    "cost_usd": 0,
+    "checked_at": "2026-12-22T14:00:00Z",
+    "source": "https://github.com/settings/billing",
+    "models": ["github-hosted-runners"]
+  }
+}
+```
 
-לכל קידומת נדרשים: `FREE_QUOTA_VERIFIED=true`, `FREE_QUOTA_REMAINING` חיובי, `FREE_QUOTA_COST_USD=0`, `FREE_QUOTA_CHECKED_AT` בפורמט ISO-8601 UTC, `FREE_QUOTA_SOURCE` כקישור HTTPS רשמי, ו-`FREE_QUOTA_MODELS` עם מזהה המודל המדויק. בדיקת המכסה תקפה ל-30 דקות בלבד. אין להזין ערכים משוערים. אם אין דרך לאמת את המכסה והעלות בחשבון, משאירים את המשתנים ריקים והמערכת חוסמת את הבקשה.
+לכל רשומה נדרשים: `verified=true`, יתרה חיובית, `cost_usd=0`, `checked_at` בפורמט ISO-8601 UTC, קישור HTTPS לדומיין הרשמי של הספק, ורשימת `models` עם מזהה מדויק. בדיקת המכסה תקפה ל-30 דקות בלבד. אין להזין ערכים משוערים. אם אין דרך לאמת את המכסה והעלות בחשבון, משאירים את הרשומה חסרה והמערכת חוסמת את הפעולה.
 
 זהו אישור תפעולי ידני המבוסס על בדיקת בעל החשבון, לא חיבור אוטומטי למערכת חיוב של הספק. לעולם אין להגדיר `VERIFIED=true` ללא ראיה ממשית. אין ניסיון חוזר אוטומטי לאחר בקשה שתוצאתה אינה ידועה.
 
