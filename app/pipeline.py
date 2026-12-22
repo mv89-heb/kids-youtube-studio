@@ -2533,12 +2533,14 @@ def run_animation_kit_pipeline(
             "kit_id": job_id,
             "mode": "animation_kit",
             "youtube_title": storyboard.youtube_title,
+            "youtube_description": youtube_description,
             "scene_count": total_scenes,
             "image_providers": sorted(image_providers_used),
-            "tts_provider": "gemini-tts",
+            "tts_provider": "gemini-tts" if selected_tts_provider == "gemini" else "piper-he-noa",
             "video_engine": video_engine,
             "video_providers_planned": sorted({entry["video_provider"] for entry in scene_entries}),
-            "voice": selected_voice,
+            "voice": actual_voice_label,
+            "requested_voice": selected_voice,
             "scenes": [
                 {
                     "scene_number": e["scene_number"],
