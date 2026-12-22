@@ -2345,8 +2345,12 @@ def _create_procedural_environment_keyframe(
         draw.rectangle((x - trunk_w // 2, base_y - trunk_h, x + trunk_w // 2, base_y), fill=trunk)
         for dx, dy, r in ((0, -trunk_h, 40), (-23, -trunk_h + 18, 29), (24, -trunk_h + 16, 31)):
             radius = int(r * scale)
-            draw.ellipse((x + dx * scale - radius, base_y - trunk_h + dy * scale - radius,
-                          x + dx * scale + radius, base_y - trunk_h + dy * scale + radius), fill=canopy)
+            center_x = int(x + dx * scale)
+            center_y = int(base_y - trunk_h + dy * scale)
+            draw.ellipse(
+                (center_x - radius, center_y - radius, center_x + radius, center_y + radius),
+                fill=canopy,
+            )
 
     # Grass strokes, fireflies and flowers are deterministic per scene.
     grass_color = (83, 121, 77) if is_night else (107, 142, 79)
