@@ -2449,7 +2449,7 @@ def run_animation_kit_pipeline(
 
             report(
                 min(91, base_pct + 2),
-                f"סצנה {idx}/{total_scenes}: מפיק קריינות בעברית ({selected_voice})...",
+                f"סצנה {idx}/{total_scenes}: מפיק קריינות בעברית ({actual_voice_label})...",
                 {"current_scene": idx, "total_scenes": total_scenes},
             )
             scene_audio_path = work_dir / f"scene_{idx:03d}.wav"
