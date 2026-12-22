@@ -35,7 +35,19 @@ def test_normalize_voice_maps_legacy_and_defaults():
     assert pipeline.normalize_voice("unknown-voice") == "Sulafat"
 
 
+def _attest_free_tts_quota(monkeypatch):
+    from datetime import datetime, timezone
+
+    monkeypatch.setenv("GEMINI_TTS_FREE_QUOTA_VERIFIED", "true")
+    monkeypatch.setenv("GEMINI_TTS_FREE_QUOTA_REMAINING", "20")
+    monkeypatch.setenv("GEMINI_TTS_FREE_QUOTA_COST_USD", "0")
+    monkeypatch.setenv("GEMINI_TTS_FREE_QUOTA_CHECKED_AT", datetime.now(timezone.utc).isoformat())
+    monkeypatch.setenv("GEMINI_TTS_FREE_QUOTA_SOURCE", "https://aistudio.google.com/")
+    monkeypatch.setenv("GEMINI_TTS_FREE_QUOTA_MODELS", pipeline.DEFAULT_TTS_MODEL)
+
+
 def test_generate_scene_narration_uses_gemini_tts_and_writes_wav(monkeypatch, tmp_path):
+    _attest_free_tts_quota(monkeypatch)
     wav_data = _fake_wav_bytes()
     fake_interaction = SimpleNamespace(
         output_audio=SimpleNamespace(data=base64.b64encode(wav_data).decode("ascii"))
@@ -65,33 +77,21 @@ def test_generate_scene_narration_uses_gemini_tts_and_writes_wav(monkeypatch, tm
     assert content_item["annotations"][0]["type"] == "speech_metadata"
 
 
-def test_generate_scene_narration_falls_back_to_flash_tts_on_unavailable(monkeypatch, tmp_path):
-    wav_data = _fake_wav_bytes()
-    fake_interaction = SimpleNamespace(
-        output_audio=SimpleNamespace(data=base64.b64encode(wav_data).decode("ascii"))
-    )
-    fake_interactions = _FakeInteractions(
-        [
-            RuntimeError("404 model not found: gemini-3.8-flash-lite-tts"),
-            fake_interaction,
-        ]
-    )
+def test_generate_scene_narration_does_not_fallback_to_an_unverified_model(monkeypatch, tmp_path):
+    _attest_free_tts_quota(monkeypatch)
+    fake_interactions = _FakeInteractions([RuntimeError("404 model not found")])
     fake_client = SimpleNamespace(interactions=fake_interactions)
-    monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 3.5)
-
     out_path = tmp_path / "scene_002.wav"
-    duration = pipeline.generate_scene_narration(
-        text_he="החבר הקטן מביט בכוכבים.",
-        voice="Vindemiatrix",
-        output_path=out_path,
-        client=fake_client,
-    )
 
-    assert duration == 3.5
-    assert [c["model"] for c in fake_interactions.calls] == [
-        "gemini-3.8-flash-lite-tts",
-        "gemini-3.8-flash-tts",
-    ]
+    with pytest.raises(RuntimeError):
+        pipeline.generate_scene_narration(
+            text_he="החבר הקטן מביט בכוכבים.",
+            voice="Vindemiatrix",
+            output_path=out_path,
+            client=fake_client,
+        )
+
+    assert [call["model"] for call in fake_interactions.calls] == [pipeline.DEFAULT_TTS_MODEL]
 
 
 def test_bg_music_readiness_is_evaluated_dynamically(monkeypatch, tmp_path):
