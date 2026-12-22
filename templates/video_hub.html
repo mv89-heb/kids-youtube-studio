@@ -44,6 +44,12 @@ footer{color:var(--muted);font-size:.8rem;margin:22px 0}
 <select id="type" aria-label="סינון לפי סוג"><option value="">כל סוגי הכלים</option><option value="api">API</option><option value="kaggle">Kaggle / GPU</option><option value="local">מקומי</option><option value="manual">ידני</option><option value="utility">כלי עריכה</option></select>
 </div>
 <div class="grid" id="providers"><div class="empty">טוען את קטלוג הספקים…</div></div>
+<section class="notice" style="margin-top:24px">
+<h2>מתכנן פרקים ארוכים — 1 עד 30 דקות</h2>
+<p class="sub">בונה חלוקה לסצנות ולמקטעים של עד 5 דקות. זהו תכנון CPU בלבד — לא נשלחת בקשת יצירה ולא נצרכים קרדיטים.</p>
+<div class="toolbar"><label for="duration">משך הפרק בדקות</label><input id="duration" type="number" min="1" max="30" value="10" style="max-width:130px;flex:0 0 130px"><button id="makePlan" type="button">בנה תוכנית סצנות</button></div>
+<div id="planResult" class="result" aria-live="polite">עדיין לא נוצרה תוכנית.</div>
+</section>
 <footer>הקטלוג הוא מפת דרכים טכנית, לא הבטחה שכל כלי זמין בחינם או דרך API. כל שינוי סטטוס מחייב ראיות רשמיות ועדכניות.</footer>
 </main>
 <script>
@@ -87,6 +93,22 @@ async function load(){
   render();
  }catch(e){$("providers").textContent="לא ניתן לטעון את הקטלוג. יש להתחבר מחדש לסטודיו."}
 }
+async function makePlan(){
+ const button=$("makePlan"),out=$("planResult"),duration=Number($("duration").value);
+ button.disabled=true;button.textContent="בונה תוכנית…";
+ try{
+  const response=await fetch("/api/video-hub/plan",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({duration_minutes:duration})});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||"שגיאה");
+  out.replaceChildren();
+  const summary=document.createElement("strong");summary.textContent=data.duration_minutes+" דקות · "+data.scene_count+" סצנות · "+data.segment_count+" מקטעים";out.append(summary);
+  const list=document.createElement("ul");
+  data.segments.forEach(segment=>{const li=document.createElement("li");li.textContent="מקטע "+segment.segment_number+": סצנות "+segment.first_scene+"–"+segment.last_scene+" · "+Math.floor(segment.duration_seconds/60)+" דקות";list.append(li)});
+  out.append(list);
+  const note=document.createElement("p");note.textContent=data.note;out.append(note);
+ }catch(e){out.textContent=e.message||"לא ניתן לבנות תוכנית."}
+ finally{button.disabled=false;button.textContent="בנה תוכנית סצנות"}
+}
+$("makePlan").addEventListener("click",makePlan);
 $("search").addEventListener("input",render);$("status").addEventListener("change",render);$("type").addEventListener("change",render);load();
 </script>
 </body>
