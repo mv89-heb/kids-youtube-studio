@@ -148,7 +148,26 @@ def test_expired_worker_lease_is_quarantined_not_requeued(monkeypatch):
     sql, params = conn.calls[0]
     assert "status = 'submission_unknown'" in sql
     assert "submission_state = 'unknown'" in sql
+    assert "updated_at < NOW() - make_interval(secs => %s)" in sql
     assert params == ("job-1", 900)
+
+
+def test_worker_heartbeat_renews_only_the_current_lease_owner(monkeypatch):
+    conn = FakeConnection(rows=[{"scene_number": 1}])
+    monkeypatch.setattr(video_hub_store, "_connect", lambda: conn)
+    renewed = video_hub_store.renew_scene_lease("job-1", 1, "worker-a")
+    assert renewed is True
+    sql, params = conn.calls[0]
+    assert "SET updated_at = NOW()" in sql
+    assert "status = 'running' AND worker_id = %s" in sql
+    assert params == ("job-1", 1, "worker-a")
+
+
+def test_worker_heartbeat_rejects_empty_worker_id(monkeypatch):
+    import pytest
+    monkeypatch.setattr(video_hub_store, "_connect", lambda: (_ for _ in ()).throw(AssertionError("DB must not be touched")))
+    with pytest.raises(ValueError):
+        video_hub_store.renew_scene_lease("job-1", 1, "")
 
 
 def test_expired_lease_rejects_unsafe_timeout(monkeypatch):
