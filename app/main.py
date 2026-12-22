@@ -498,7 +498,9 @@ def _now_full_24h() -> str:
 
 
 def _env_readiness() -> dict:
-    gemini_ready = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    gemini_key_configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    ai_media = get_ai_media_readiness()
+    gemini_ready = gemini_key_configured and ai_media.get("free_quota_ready", False)
     youtube_ready = (
         all(bool(os.getenv(key, "").strip()) for key in (
             "YOUTUBE_UPLOAD_CLIENT_ID",
@@ -509,11 +511,11 @@ def _env_readiness() -> dict:
     )
     bg_music_ready = is_bg_music_ready()
     canva = get_canva_readiness()
-    ai_media = get_ai_media_readiness()
     github_cloud_ready = bool(os.getenv("GITHUB_ACTIONS_TOKEN", "").strip())
     rights = publication_rights_readiness()
     return {
         "gemini_ready": gemini_ready,
+        "gemini_key_configured": gemini_key_configured,
         "youtube_ready": youtube_ready,
         "bg_music_ready": bg_music_ready,
         "github_cloud_ready": github_cloud_ready,
