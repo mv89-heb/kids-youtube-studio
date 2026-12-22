@@ -870,5 +870,5 @@ def test_generate_piper_he_noa_uses_documented_cli_and_writes_audio(monkeypatch,
         "--output_file",
         str(output_path),
     ]
-    assert captured["kwargs"]["input"] == "שלום ילדים\\n"
+    assert captured["kwargs"]["input"] == "שלום ילדים\n"
     assert output_path.is_file()
