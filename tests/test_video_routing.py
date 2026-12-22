@@ -27,12 +27,13 @@ def test_environment_broll_is_planned_for_cogvideox():
     assert planned_video_provider({"visual_role": "environment_broll"}) == COGVIDEOX_PROVIDER
 
 
-def test_cogvideox_hardware_gate_accepts_int8_t4_and_ampere_but_rejects_p100():
-    assert supports_cogvideox("Tesla T4", (7, 5), 15.0, quantization="int8")
+def test_cogvideox_hardware_gate_requires_ampere_or_newer_even_with_int8():
+    # Kaggle T4 is Turing (7.5); INT8 weights do not change its architecture.
+    assert not supports_cogvideox("Tesla T4", (7, 5), 15.0, quantization="int8")
     assert not supports_cogvideox("Tesla T4", (7, 5), 15.0, quantization="none")
     assert supports_cogvideox("NVIDIA L4", (8, 9), 22.0)
     assert not supports_cogvideox("Tesla P100", (6, 0), 16.0)
-    assert not supports_cogvideox("Tesla T4", (7, 5), 8.0)
+    assert not supports_cogvideox("NVIDIA L4", (8, 9), 8.0)
 
 
 def test_hybrid_routes_only_environment_cutaways_to_cogvideox():
