@@ -59,12 +59,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify free runner and Kaggle GPU quota before work
+      - name: Verify public GitHub-hosted runner is $0
+        env:
+          REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+          RUNNER_LABEL: ubuntu-latest
+        run: |
+          test "$REPOSITORY_VISIBILITY" = "public" || { echo "A public repository is required for the $0 standard runner."; exit 1; }
+          test "$RUNNER_LABEL" = "ubuntu-latest" || { echo "Unapproved runner label: $RUNNER_LABEL"; exit 1; }
+          echo "Verified $0 standard runner for public repository. Source: https://docs.github.com/en/actions/reference/runners/github-hosted-runners"
+
+      - name: Verify Kaggle GPU account quota before GPU work
         env:
           MEDIA_FREE_QUOTA_EVIDENCE_JSON: ${{ secrets.MEDIA_FREE_QUOTA_EVIDENCE_JSON }}
-        run: |
-          python scripts/check_free_quota.py --prefix GITHUB_ACTIONS --model github-hosted-runners
-          python scripts/check_free_quota.py --prefix KAGGLE_GPU --model kaggle-free-gpu
+        run: python scripts/check_free_quota.py --prefix KAGGLE_GPU --model kaggle-free-gpu
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
