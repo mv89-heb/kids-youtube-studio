@@ -4,6 +4,7 @@ import logging, os, random
 from typing import Literal
 from google import genai
 from pydantic import BaseModel, Field
+from app.provider_entitlements import require_free_quota
 logger = logging.getLogger(__name__)
 SERIES_NAME_HE = "עולם הקטנטנים"
 SERIES_TAGLINE_HE = "סיפורים מקוריים, רגשות והרגלים טובים לילדים בגילאי 3–6"
@@ -124,20 +125,19 @@ def suggest_new_episodes(count: int = 5, existing_titles: list[str] | None = Non
     excluded = set(existing_titles or [])
     if api_key:
         primary = os.getenv("GEMINI_TEXT_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
-        models = list(dict.fromkeys([primary, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]))
-        client = genai.Client(api_key=api_key)
         prompt = f"צור בדיוק {count} רעיונות מקוריים לערוץ {SERIES_NAME_HE}. אל תחזור על: {sorted(excluded)}. השתמש בדמות מקורית בלבד; אין לחקות דמויות, מותגים או זיכיונות. החזר JSON לפי הסכמה."
-        for model in models:
-            try:
-                response = client.interactions.create(model=model, input=prompt, response_format={"type":"text","mime_type":"application/json","schema":EpisodeIdeaList.model_json_schema()})
-                raw = getattr(response, "output_text", None)
-                if raw:
-                    parsed = EpisodeIdeaList.model_validate_json(raw)
-                    items = [episode.model_dump() for episode in parsed.episodes[:count]]
-                    for index, episode in enumerate(items, start=11): episode["episode_number"] = index
-                    return items, "gemini"
-            except Exception as exc:
-                logger.warning("Gemini episode suggestion with %s failed: %s", model, exc)
+        try:
+            require_free_quota("GEMINI_TEXT", primary)
+            client = genai.Client(api_key=api_key)
+            response = client.interactions.create(model=primary, input=prompt, response_format={"type":"text","mime_type":"application/json","schema":EpisodeIdeaList.model_json_schema()})
+            raw = getattr(response, "output_text", None)
+            if raw:
+                parsed = EpisodeIdeaList.model_validate_json(raw)
+                items = [episode.model_dump() for episode in parsed.episodes[:count]]
+                for index, episode in enumerate(items, start=11): episode["episode_number"] = index
+                return items, "gemini"
+        except Exception as exc:
+            logger.warning("Gemini episode suggestions blocked or failed; using curated ideas (%s).", type(exc).__name__)
     candidates = [item for item in BONUS_CURATED_EPISODES if item["title"] not in excluded]
     if len(candidates) < count: candidates = list(BONUS_CURATED_EPISODES)
     return [dict(item) for item in random.sample(candidates, k=min(count, len(candidates)))], "curated"
