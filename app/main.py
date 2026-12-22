@@ -1442,8 +1442,10 @@ async def preview_storyboard(payload: GenerateRequest):
     import asyncio
 
     readiness = _env_readiness()
-    if not readiness["gemini_ready"]:
+    if not readiness["gemini_key_configured"]:
         raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
+    if not readiness["gemini_ready"]:
+        raise HTTPException(status_code=503, detail="תצוגת התסריט חסומה: לא אומתה מכסה חינמית עדכנית ל-Gemini Text.")
     use_cartoon_tv = payload.animation_mode == "cartoon_tv"
     use_bg_only = use_cartoon_tv or payload.animation_mode == "puppet_2d"
     try:
@@ -1465,7 +1467,7 @@ async def preview_storyboard(payload: GenerateRequest):
 @app.post("/api/generate", dependencies=[Depends(require_studio_auth)])
 async def start_generation(payload: GenerateRequest):
     readiness = _env_readiness()
-    if not readiness["gemini_ready"]:
+    if not readiness["gemini_key_configured"]:
         raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
     if payload.auto_upload and not readiness["youtube_ready"]:
         raise HTTPException(
@@ -1525,6 +1527,11 @@ async def start_generation(payload: GenerateRequest):
                 status_code=429,
                 detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.",
             )
+        if not readiness["gemini_ready"]:
+            raise HTTPException(
+                status_code=503,
+                detail="יצירת מדיה חסומה: לא אומתה מכסה חינמית עדכנית בעלות $0 לכל מודלי הטקסט, התמונות והקריינות.",
+            )
         _JOBS[job_id] = job_record
         if len(_JOBS) > MAX_STORED_JOBS:
             oldest_key = next(iter(_JOBS))
@@ -1550,7 +1557,7 @@ async def start_generation(payload: GenerateRequest):
 async def start_animation_kit(payload: GenerateRequest):
     """Generate a downloadable Animation Kit (images + Hebrew WAV narration + I2V motion prompts)."""
     readiness = _env_readiness()
-    if not readiness["gemini_ready"]:
+    if not readiness["gemini_key_configured"]:
         raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
 
     job_id = uuid.uuid4().hex[:12]
@@ -1593,6 +1600,11 @@ async def start_animation_kit(payload: GenerateRequest):
             raise HTTPException(
                 status_code=429,
                 detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.",
+            )
+        if not readiness["gemini_ready"]:
+            raise HTTPException(
+                status_code=503,
+                detail="יצירת מדיה חסומה: לא אומתה מכסה חינמית עדכנית בעלות $0 לכל מודלי הטקסט, התמונות והקריינות.",
             )
         _JOBS[job_id] = job_record
         if len(_JOBS) > MAX_STORED_JOBS:
