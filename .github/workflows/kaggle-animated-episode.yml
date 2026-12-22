@@ -84,6 +84,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           KAGGLE_TTS_PROVIDER: piper-he-noa
+          KAGGLE_IMAGE_PROVIDER: local_reuse
           MEDIA_FREE_QUOTA_EVIDENCE_JSON: ${{ secrets.MEDIA_FREE_QUOTA_EVIDENCE_JSON }}
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
