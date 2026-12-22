@@ -43,6 +43,7 @@ from app.pipeline import (
 from app.youtube_uploader import check_youtube_oauth
 from app.rights import publication_rights_readiness
 from app.video_hub import evaluate_execution, list_providers
+from app.video_hub_planner import build_episode_plan
 from app import automation_store
 from app.series import (
     LAUNCH_EPISODES,
@@ -184,6 +185,24 @@ async def video_hub_preflight(payload: dict):
         license_approved=False,
     )
     return decision.public_dict()
+
+
+@app.post("/api/video-hub/plan", dependencies=[Depends(require_studio_auth)])
+async def video_hub_plan(payload: dict):
+    """Create a CPU-only long-form scene plan; this endpoint never renders media."""
+    duration = payload.get("duration_minutes", 5)
+    scene_duration = payload.get("scene_duration_seconds", 10)
+    segment_minutes = payload.get("segment_minutes", 5)
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in (duration, scene_duration, segment_minutes)):
+        raise HTTPException(status_code=422, detail="משך הפרק ומשך הסצנה חייבים להיות מספרים שלמים.")
+    try:
+        return build_episode_plan(
+            duration,
+            scene_duration_seconds=scene_duration,
+            segment_minutes=segment_minutes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @app.exception_handler(StarletteHTTPException)
