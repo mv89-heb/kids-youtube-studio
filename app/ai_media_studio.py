@@ -219,6 +219,18 @@ def get_ai_media_readiness() -> dict:
     """Return non-secret AI Studio media feature flags for the authenticated UI."""
     gemini_ready = bool(os.getenv("GEMINI_API_KEY", "").strip())
     quota_status = {
+        "text": free_quota_status(
+            "GEMINI_TEXT",
+            os.getenv("GEMINI_TEXT_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen",
+        ),
+        "image": free_quota_status(
+            "GEMINI_IMAGE",
+            os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-lite-image").strip() or "gemini-3.1-flash-lite-image",
+        ),
+        "tts": free_quota_status(
+            "GEMINI_TTS",
+            os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts").strip() or "gemini-3.8-flash-lite-tts",
+        ),
         "lyria": free_quota_status("GEMINI_LYRIA", LYRIA_MODEL),
         "omni": free_quota_status("GEMINI_OMNI", OMNI_VIDEO_MODEL),
     }
