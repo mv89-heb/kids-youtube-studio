@@ -2205,7 +2205,7 @@ def run_video_pipeline(
             "animation_mode": animation_mode,
             "cinematic_motion": cinematic_motion,
             "youtube_title": storyboard.youtube_title,
-            "youtube_description": storyboard.youtube_description,
+            "youtube_description": youtube_description,
             "tags": storyboard.tags,
             "scene_count": total_scenes,
             "duration_seconds": round(final_duration, 2),
@@ -2486,10 +2486,20 @@ def run_animation_kit_pipeline(
                 ]
             )
 
+        youtube_description = storyboard.youtube_description.strip()
+        if selected_tts_provider == "piper-he-noa":
+            piper_attribution = (
+                "קריינות בעברית: קול Noa מאת thewh1teagle (CC BY 4.0). "
+                "מקור: https://huggingface.co/thewh1teagle/piper-he-noa | "
+                "רישיון: https://creativecommons.org/licenses/by/4.0/."
+            )
+            if piper_attribution not in youtube_description:
+                youtube_description = f"{youtube_description}\n\n{piper_attribution}"
+
         manifest = {
             "kit_id": job_id,
             "youtube_title": storyboard.youtube_title,
-            "youtube_description": storyboard.youtube_description,
+            "youtube_description": youtube_description,
             "tags": storyboard.tags,
             "voice": actual_voice_label,
             "requested_voice": selected_voice,
