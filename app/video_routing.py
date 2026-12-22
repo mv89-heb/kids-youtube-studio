@@ -26,14 +26,15 @@ def supports_cogvideox(
     device_name: str,
     compute_capability: Sequence[int],
     total_memory_gb: float,
+    quantization: str = "int8",
 ) -> bool:
     """Conservative Kaggle GPU gate for CogVideoX-2B Diffusers inference."""
     name = (device_name or "").lower()
     if total_memory_gb < 14.0:
         return False
-    # T4 is explicitly used in free-tier examples; P100 and older cards are excluded.
+    # T4 is allowed only with INT8 weights; Pascal/P100 and older cards are excluded.
     if "t4" in name:
-        return True
+        return (quantization or "").lower() in ("int8", "qint8")
     major = int(compute_capability[0]) if compute_capability else 0
     return major >= 8 and any(token in name for token in ("l4", "a10", "a100", "h100", "rtx"))
 
@@ -44,6 +45,7 @@ def resolve_video_provider(
     device_name: str,
     compute_capability: Sequence[int],
     total_memory_gb: float,
+    quantization: str = "int8",
 ) -> str:
     """Resolve a requested engine to an available local model; never uses paid APIs."""
     selected = (engine or "hybrid").strip().lower()
@@ -54,6 +56,7 @@ def resolve_video_provider(
         device_name=device_name,
         compute_capability=compute_capability,
         total_memory_gb=total_memory_gb,
+        quantization=quantization,
     )
     if selected == "ltx":
         return LTX_PROVIDER
