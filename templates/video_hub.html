@@ -38,6 +38,7 @@ footer{color:var(--muted);font-size:.8rem;margin:22px 0}
 </header>
 <section class="notice"><strong>הגנת תקציב פעילה — $0.00</strong><br>המערכת מציגה ספקים ומצב אימות בלבד. אין כרגע הפעלת יצירה דרך המסך הזה. ספק ללא מכסה עדכנית ורישיון מאומת נשאר חסום. קרדיטים באתר אינם קרדיטים ל־API.</section>
 <section class="stats" id="stats"><div class="stat"><strong>—</strong><span>ספקים בקטלוג</span></div><div class="stat"><strong>—</strong><span>חסומים / לא מאומתים</span></div><div class="stat"><strong>—</strong><span>ידניים בלבד</span></div><div class="stat"><strong>$0</strong><span>תקרת עלות</span></div></section>
+<section class="notice" id="quotaChecks"><strong>מצב אימות מכסות</strong><div id="quotaRows" class="meta">טוען בדיקות מכסה…</div></section>
 <div class="toolbar">
 <input id="search" type="search" placeholder="חיפוש ספק או מודל..." aria-label="חיפוש ספק">
 <select id="status" aria-label="סינון לפי סטטוס"><option value="">כל הסטטוסים</option><option value="unknown_blocked">לא מאומת</option><option value="paid_blocked">חסום בתשלום</option><option value="manual_only">ידני בלבד</option><option value="ready_free">כלי עזר חינמי</option><option value="license_blocked">חסום רישוי</option></select>
@@ -88,6 +89,14 @@ async function load(){
   if(!response.ok)throw new Error("auth");
   const data=await response.json();items=data.providers||[];
   const counts=data.status_counts||{};const blocked=items.filter(p=>p.status!=="ready_free").length;
+  const quotaRows=$("quotaRows");quotaRows.replaceChildren();
+  const quotaLabels={text:"Gemini טקסט",image:"Gemini תמונות",tts:"Gemini קריינות",lyria:"Lyria מוזיקה",omni:"Gemini וידאו"};
+  Object.entries(data.quota_checks||{}).forEach(([key,check])=>{
+   const line=document.createElement("p");line.style.margin="6px 0";
+   const state=document.createElement("strong");state.textContent=(quotaLabels[key]||key)+": "+(check.verified?"מכסה מאומתת":"חסום");
+   const detail=document.createElement("span");detail.textContent=check.verified?" · יתרה ועלות אפס אומתו":(" · "+(check.reasons||[]).join(" "));
+   line.append(state,detail);quotaRows.append(line);
+  });
   $("stats").innerHTML="";
   [[items.length,"ספקים בקטלוג"],[blocked,"חסומים / לא מאומתים"],[counts.manual_only||0,"ידניים בלבד"],["$0","תקרת עלות"]].forEach(([n,l])=>{const d=document.createElement("div");d.className="stat";const b=document.createElement("strong");b.textContent=n;const s=document.createElement("span");s.textContent=l;d.append(b,s);$("stats").append(d)});
   render();
