@@ -2501,7 +2501,7 @@ def run_animation_kit_pipeline(
         prompt_lines: list[str] = [
             f"Kids YouTube Studio — Animation Kit ({job_id})",
             f"Title: {storyboard.youtube_title}",
-            f"Voice: {selected_voice} (Gemini 3.8 TTS)",
+            f"Voice: {actual_voice_label} ({selected_tts_provider})",
             "=" * 64,
             "Automatic hybrid mode: LTX Image-to-Video for character action + CogVideoX-2B Text-to-Video for environment-only cutaways.",
             "External services such as Invideo and Higgsfield remain manual/credit-gated; no paid generation is started by this kit.",
