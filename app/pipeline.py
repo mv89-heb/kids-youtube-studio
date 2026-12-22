@@ -50,6 +50,7 @@ from app.cartoon_engine import (
 from app.puppet_animator import _escape_ffmpeg_filter_path, _format_ass_time, create_puppet_scene_clip
 from app.cinematic_edit import bridge_clips
 from app.rights import is_provider_approved_for_upload
+from app.provider_entitlements import require_free_quota
 from app.series import (
     CHARACTER_ANCHOR_2D_TV_EN,
     CHARACTER_ANCHOR_EN,
@@ -350,7 +351,7 @@ def _build_text_model_candidates() -> list[str]:
     """Return ordered deduplicated text model candidates with automatic fallback."""
     primary = os.getenv("GEMINI_TEXT_MODEL", DEFAULT_TEXT_MODEL).strip() or DEFAULT_TEXT_MODEL
     candidates: list[str] = []
-    for model_name in (primary, *TEXT_MODEL_FALLBACKS):
+    for model_name in (primary,):
         if model_name and model_name not in candidates:
             candidates.append(model_name)
     return candidates
@@ -366,9 +367,7 @@ def _build_tts_model_candidates(studio_override: Optional[bool] = None) -> list[
     configured = os.getenv("GEMINI_TTS_MODEL", "").strip()
     primary = configured or (STUDIO_TTS_MODEL if studio_mode else DEFAULT_TTS_MODEL)
     order = (
-        (primary, DEFAULT_TTS_MODEL, *TTS_MODEL_FALLBACKS)
-        if studio_mode
-        else (primary, *TTS_MODEL_FALLBACKS)
+        (primary,)
     )
     candidates: list[str] = []
     for model_name in order:
@@ -517,6 +516,7 @@ def generate_storyboard(
 
     for idx, candidate_model in enumerate(candidate_models):
         try:
+            require_free_quota("GEMINI_TEXT", candidate_model)
             interaction = genai_client.interactions.create(
                 model=candidate_model,
                 input=prompt,
@@ -575,11 +575,8 @@ def _download_pollinations_image(
     width: int = VIDEO_WIDTH,
     height: int = VIDEO_HEIGHT,
 ) -> Path:
-    """Download an illustration from Pollinations ($0 fallback).
-
-    Supports optional `POLLINATIONS_API_KEY` for higher rate limits and
-    automatically respects Pollinations free-tier `Retry after Xs` cooldowns.
-    """
+    """Download one illustration only after a fresh, account-attested $0 quota check."""
+    require_free_quota("POLLINATIONS_IMAGE", "pollinations-image")
     encoded_prompt = quote(prompt, safe="")
     url = (
         f"https://image.pollinations.ai/prompt/{encoded_prompt}"
@@ -592,7 +589,7 @@ def _download_pollinations_image(
         headers["Authorization"] = f"Bearer {pollinations_key}"
 
     last_error: Optional[Exception] = None
-    for attempt in range(1, 5):
+    for attempt in range(1, 2):
         try:
             resp = requests.get(url, timeout=90, headers=headers)
             if resp.status_code in (402, 429, 503):
@@ -672,6 +669,7 @@ def generate_image_with_fallback(
             else:
                 input_payload = full_prompt
 
+            require_free_quota("GEMINI_IMAGE", image_model)
             interaction = genai_client.interactions.create(
                 model=image_model,
                 input=input_payload,
@@ -690,16 +688,10 @@ def generate_image_with_fallback(
 
             raise RuntimeError("מודל התמונות של Gemini לא החזיר נתוני תמונה.")
         except Exception as exc:
-            if _is_quota_or_payment_error(exc):
-                logger.warning(
-                    "Gemini image quota/payment error (%s). Falling back to Pollinations.",
-                    exc,
-                )
-            else:
-                logger.warning(
-                    "Gemini image generation failed (%s). Falling back to Pollinations.",
-                    exc,
-                )
+            logger.error("Gemini image generation failed; automatic fallback is disabled (%s).", type(exc).__name__)
+            raise RuntimeError(
+                "יצירת התמונה הופסקה. לא בוצע מעבר אוטומטי לספק אחר כדי למנוע שימוש במכסה או חיוב לא מאומת."
+            ) from exc
 
     _download_pollinations_image(
         prompt=full_prompt,
@@ -780,10 +772,11 @@ def generate_scene_narration(
 
     for idx, candidate_model in enumerate(candidate_models):
         has_next = idx < len(candidate_models) - 1
-        max_attempts = 2 if has_next else 4
+        max_attempts = 1
         for attempt in range(1, max_attempts + 1):
             try:
                 _pace_tts_request()
+                require_free_quota("GEMINI_TTS", candidate_model)
                 interaction = tts_client.interactions.create(
                     model=candidate_model,
                     timeout=45.0,
