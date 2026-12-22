@@ -42,6 +42,7 @@ from app.pipeline import (
 )
 from app.youtube_uploader import check_youtube_oauth
 from app.rights import publication_rights_readiness
+from app.video_hub import evaluate_execution, list_providers
 from app import automation_store
 from app.series import (
     LAUNCH_EPISODES,
@@ -144,6 +145,45 @@ def require_studio_auth(
             detail="נדרשת הזדהות כדי לגשת לסטודיו.",
             headers={"WWW-Authenticate": 'Basic realm="Kids YouTube Studio", charset="UTF-8"'},
         )
+
+
+@app.get("/api/video-hub/providers", dependencies=[Depends(require_studio_auth)])
+async def video_hub_providers():
+    """Return the provider catalog without exposing secrets or claiming unverified free access."""
+    providers = list_providers()
+    counts = {}
+    for provider in providers:
+        status = provider["status"]
+        counts[status] = counts.get(status, 0) + 1
+    return {
+        "monetary_ceiling_usd": 0.0,
+        "generation_enabled": False,
+        "provider_count": len(providers),
+        "status_counts": counts,
+        "providers": providers,
+        "policy": [
+            "Unknown or stale quota blocks execution.",
+            "Website credits never imply API credits.",
+            "No paid fallback, trials, purchases or card entry.",
+            "Provider execution remains disabled until trusted server-side quota and license evidence are configured.",
+        ],
+    }
+
+
+@app.post("/api/video-hub/preflight", dependencies=[Depends(require_studio_auth)])
+async def video_hub_preflight(payload: dict):
+    """Evaluate a proposed operation without accepting client-supplied quota/license evidence."""
+    provider_id = str(payload.get("provider_id", "")).strip()
+    task = str(payload.get("task", "")).strip()
+    if not provider_id or len(provider_id) > 80 or not task or len(task) > 80:
+        raise HTTPException(status_code=422, detail="נדרש provider_id ו-task תקינים.")
+    decision = evaluate_execution(
+        provider_id,
+        task,
+        quota=None,
+        license_approved=False,
+    )
+    return decision.public_dict()
 
 
 @app.exception_handler(StarletteHTTPException)
