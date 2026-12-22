@@ -328,7 +328,14 @@ def main() -> int:
         result["video_engine"] = args.video_engine
         result["video_providers"] = video_manifest.get("provider_counts", {})
         result["video_provider_per_scene"] = video_manifest.get("providers", {})
-        logger.info("Finished! Output saved to %s (animated scenes: %d/%d)", final_dest, result["animated_scene_count"], result["scene_count"])
+        logger.info(
+            "Finished! Output saved to %s (animated scenes: %d/%d; video providers=%s; TTS=%s)",
+            final_dest,
+            result["animated_scene_count"],
+            result["scene_count"],
+            result.get("video_providers", {}),
+            result.get("tts_provider", "unknown"),
+        )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     finally:
