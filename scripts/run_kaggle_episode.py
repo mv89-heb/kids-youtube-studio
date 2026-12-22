@@ -216,7 +216,7 @@ def main() -> int:
     if not username or not kaggle_key:
         raise RuntimeError("Missing KAGGLE_USERNAME or KAGGLE_KEY environment variables.")
     gemini_key_present = bool(os.getenv("GEMINI_API_KEY", "").strip())
-    tts_preference = os.getenv("KAGGLE_TTS_PROVIDER", "auto").strip().lower()
+    tts_preference = os.getenv("KAGGLE_TTS_PROVIDER", "piper-he-noa").strip().lower()
     if not gemini_key_present and not args.storyboard_json.strip():
         raise RuntimeError("GEMINI_API_KEY is required for Gemini story generation; provide --storyboard-json to use a prepared script.")
     if not gemini_key_present and tts_preference in ("gemini", "gemini-tts"):
@@ -284,6 +284,7 @@ def main() -> int:
             series_character_lock=True,
             scene_count_override=scene_override,
             video_engine=args.video_engine,
+            tts_provider=tts_preference,
             storyboard_override=storyboard_override,
             on_kit_ready_before_cleanup=preserve_kit,
         )
