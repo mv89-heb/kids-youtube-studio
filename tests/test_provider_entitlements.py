@@ -43,6 +43,14 @@ def test_paid_cost_is_blocked(monkeypatch):
         require_free_quota("GEMINI_TEXT", "gemini-test")
 
 
+@pytest.mark.parametrize("remaining", ["nan", "inf", "-inf"])
+def test_non_finite_quota_is_blocked(monkeypatch, remaining):
+    _set_valid(monkeypatch)
+    monkeypatch.setenv("GEMINI_TEXT_FREE_QUOTA_REMAINING", remaining)
+    with pytest.raises(ProviderExecutionBlocked):
+        require_free_quota("GEMINI_TEXT", "gemini-test")
+
+
 def test_zero_remaining_quota_is_blocked(monkeypatch):
     _set_valid(monkeypatch)
     monkeypatch.setenv("GEMINI_TEXT_FREE_QUOTA_REMAINING", "0")
