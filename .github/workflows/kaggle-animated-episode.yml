@@ -28,7 +28,7 @@ on:
           - "Achird"
           - "Leda"
       video_engine:
-        description: "מנועי וידאו: Hybrid = LTX לדמויות + CogVideoX לשוטי אווירה"
+        description: "Hybrid = LTX לדמויות + CogVideoX לשוטי אווירה; CogVideoX-only עלול לפגוע בעקביות הדמות"
         required: true
         default: "hybrid"
         type: choice
