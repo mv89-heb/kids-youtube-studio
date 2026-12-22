@@ -11,7 +11,7 @@
 ## ממצא תפעולי — מה קיים ומה חסום
 
 - **2D Cartoon Engine / Remotion:** מסלולי רינדור קיימים בפרויקט. הם מרנדרים במעבד (CPU) ומייצרים MP4; הם עדיין תלויים בשירותי AI חיצוניים לתסריט/קריינות/תמונות בהתאם למסלול.
-- **Gemini Text / Image / TTS:** מחוברים בקוד דרך google-genai. כל קריאה דורשת כרגע הוכחת מכסה $0 עדכנית למודל המדויק. API key לבדו אינו הוכחת מכסה. Google מציינת שה-Free Tier תלוי בזכאות הפרויקט; מעבר ל-Paid Tier דורש Cloud Billing. יש לבדוק Dashboard > Usage ו-Rate Limits לפני הפעלה. [Google AI Studio / Gemini API setup](https://ai.google.dev/gemini-api/docs/get-started).
+- **Gemini Text / Image / TTS:** מחוברים בקוד דרך google-genai. כל קריאה דורשת הוכחת מכסה $0 עדכנית למודל המדויק. API key לבדו אינו הוכחת מכסה. במסלול Kaggle ברירת המחדל היא Storyboard מוכן + Piper Noa, ולכן אין צורך ב-Gemini Text/TTS. Google מציינת שה-Free Tier תלוי בזכאות הפרויקט; מעבר ל-Paid Tier דורש Cloud Billing. יש לבדוק Dashboard > Usage ו-Rate Limits לפני הפעלה. [Google AI Studio / Gemini API setup](https://ai.google.dev/gemini-api/docs/get-started).
 - **Kaggle + LTX-Video / CogVideoX-2B:** ב-PR הפתוח נוסף נתב היברידי: LTX לסצנות עם דמות ורפרנס, CogVideoX-2B לשוטי אווירה ללא דמויות. CogVideoX משתמש ב-INT8 quantization על T4. נדרש benchmark אמיתי בחשבון Kaggle לפני סימון Ready; מכסת GPU ורישיון עדיין נבדקים בכל ריצה.
 - **GitHub Actions:** הריפו פרטי. לכן אין להניח שזמן הריצה חינמי ללא בדיקת מכסת החשבון. ריצה קודמת נעצרה בשער המכסה כי `MEDIA_FREE_QUOTA_EVIDENCE_JSON` היה ריק. ניסיונות CI מאוחרים יותר ב-22 בדצמבר נכשלו לפני הקצאת Runner (`runner_id=0`, ללא steps וללא לוגים); עדיין אין אבחנה אם מדובר במכסת חשבון, הגדרת Actions או תקלה זמנית.
 - **AI Video Hub:** המסך עצמו עדיין קטלוג ותכנון בלבד ואינו שולח עבודות. במקביל, ה-Kaggle workflow קיבל נתב היברידי בפיתוח; הוא עדיין לא עבר ריצת GPU אמיתית ולא מוזג ל-main.
@@ -49,8 +49,9 @@
 | דמויות | LivePortrait | הנפשת פנים/דיוקן | ידני/מועמד | רישיון, הרשאה לדמות, איכות תנועה |
 | Lip Sync | MuseTalk | סנכרון שפתיים | ידני/מועמד | בדיקת מודל, רישיון, עברית, GPU |
 | קריינות | Gemini TTS | קריינות בעברית | מחובר, חסום ללא ראיית מכסה | מכסה $0 למודל TTS המדויק ובדיקת איכות |
+| קריינות | Piper Hebrew Noa | קריינות עברית מקומית | משולב במסלול Kaggle כברירת מחדל | קול יחיד; CC BY 4.0 עם ייחוס; בדיקת איכות/הגייה לפני פרסום. [Model card](https://huggingface.co/thewh1teagle/piper-he-noa) |
 | קריינות | Edge TTS | TTS בענן | מועמד | בדיקת תנאי שירות, יציבות ושימוש מסחרי; אין להניח API SLA |
-| קריינות | Piper / Kokoro / XTTS / F5-TTS | TTS מקומי | מועמדים | מודל וקול ספציפיים, רישיון, איכות עברית וחומרה |
+| קריינות | Piper / Kokoro / XTTS / F5-TTS | TTS מקומי | Piper Noa משולב; השאר מועמדים | מודל וקול ספציפיים, רישיון, איכות עברית וחומרה |
 | אודיו | Whisper | תמלול/יישור כתוביות | כלי עזר | רישיון מודל, זמן ריצה ודיוק עברית |
 | מוזיקה | Gemini Lyria | פסקול מקורי | מתאם קיים, חסום | מכסה $0 נפרדת + רישיון/תנאי שימוש |
 | מוזיקה | ספריית מוזיקה מורשית / יצירה מקומית | מוזיקת רקע | כבוי כרגע | רישיון מסחרי מתועד לכל קובץ |
