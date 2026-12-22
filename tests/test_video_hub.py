@@ -29,6 +29,8 @@ def test_catalog_is_descriptive_and_does_not_claim_generators_are_ready():
     assert catalog["wan-22"]["status"] == "unknown_blocked"
     assert catalog["wan-22"]["executable"] is False
     assert catalog["ffmpeg"]["status"] == "ready_free"
+    assert catalog["cartoon-tv-engine"]["status"] == "ready_free"
+    assert catalog["cartoon-tv-engine"]["executable"] is False
 
 
 def test_existing_ltx_is_blocked_without_live_account_quota():
