@@ -12,9 +12,9 @@
 
 - **2D Cartoon Engine / Remotion:** מסלולי רינדור קיימים בפרויקט. הם מרנדרים במעבד (CPU) ומייצרים MP4; הם עדיין תלויים בשירותי AI חיצוניים לתסריט/קריינות/תמונות בהתאם למסלול.
 - **Gemini Text / Image / TTS:** מחוברים בקוד דרך google-genai. כל קריאה דורשת כרגע הוכחת מכסה $0 עדכנית למודל המדויק. API key לבדו אינו הוכחת מכסה. Google מציינת שה-Free Tier תלוי בזכאות הפרויקט; מעבר ל-Paid Tier דורש Cloud Billing. יש לבדוק Dashboard > Usage ו-Rate Limits לפני הפעלה. [Google AI Studio / Gemini API setup](https://ai.google.dev/gemini-api/docs/get-started).
-- **Kaggle + LTX-Video:** מסלול Image-to-Video קיים ב-`scripts/run_kaggle_episode.py`; הוא דורש מכסת GPU חינמית עדכנית, חשבון Kaggle תקין ואימות רישיון המודל.
-- **GitHub Actions:** הריפו פרטי. לכן אין להניח שזמן הריצה חינמי ללא בדיקת מכסת החשבון. ריצת 22 בדצמבר נעצרה בשלב בדיקת GitHub Actions לפני התקנת התלויות או הפקת תוכן, כי `MEDIA_FREE_QUOTA_EVIDENCE_JSON` היה ריק.
-- **AI Video Hub:** כרגע קטלוג ותכנון בלבד; הוא אינו שולח עבודות לספקי וידאו.
+- **Kaggle + LTX-Video / CogVideoX-2B:** ב-PR הפתוח נוסף נתב היברידי: LTX לסצנות עם דמות ורפרנס, CogVideoX-2B לשוטי אווירה ללא דמויות. CogVideoX משתמש ב-INT8 quantization על T4. נדרש benchmark אמיתי בחשבון Kaggle לפני סימון Ready; מכסת GPU ורישיון עדיין נבדקים בכל ריצה.
+- **GitHub Actions:** הריפו פרטי. לכן אין להניח שזמן הריצה חינמי ללא בדיקת מכסת החשבון. ריצה קודמת נעצרה בשער המכסה כי `MEDIA_FREE_QUOTA_EVIDENCE_JSON` היה ריק. ניסיונות CI מאוחרים יותר ב-22 בדצמבר נכשלו לפני הקצאת Runner (`runner_id=0`, ללא steps וללא לוגים); עדיין אין אבחנה אם מדובר במכסת חשבון, הגדרת Actions או תקלה זמנית.
+- **AI Video Hub:** המסך עצמו עדיין קטלוג ותכנון בלבד ואינו שולח עבודות. במקביל, ה-Kaggle workflow קיבל נתב היברידי בפיתוח; הוא עדיין לא עבר ריצת GPU אמיתית ולא מוזג ל-main.
 - **Lyria / Omni:** קיימים מתאמים בקוד, אך דורשים הוכחת מכסה נפרדת לכל פעולה; לא להפעיל כברירת מחדל.
 - **FFmpeg:** כלי עיבוד/הרכבה מקומי, לא מנוע יצירת וידאו ולא ספק AI.
 
@@ -29,10 +29,11 @@
 | תמונות | Stable Diffusion / SDXL | יצירה מקומית/פתוחה | מועמד | GPU זמין בחינם, checkpoint ורישיון מסחרי נבדקים |
 | תמונות | FLUX family | יצירת תמונות | מועמד | לבדוק רישיון checkpoint מדויק, VRAM ומקור משקולות |
 | תמונות | ComfyUI | גרפי עבודה לתמונות/וידאו | ידני/מקומי | Worker מקומי מאובטח, workflow versioned, בדיקת רישוי לכל node/model |
-| וידאו | Kaggle + LTX-Video | Image-to-Video לסצנות | קיים, חסום עד אימות GPU ורישיון | מכסת GPU אמיתית, בדיקת רישיון, benchmark ויציבות |
-| וידאו | Wan 2.2 | Text/Image-to-Video | מועמד בעדיפות benchmark ראשונה אחרי LTX | Checkpoint TI2V-5B הוא מסלול קומפקטי יותר; לבדוק דרישות GPU בפועל. דפי המודל הרשמיים מציגים Apache 2.0 עבור checkpoints מסוימים, אך לא להשליך רישיון בין כל גרסאות/קבצים. [Wan 2.2 model](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B) |
+| וידאו | Kaggle + LTX-Video 0.9.5 | Image-to-Video לסצנות דמות | קיים; משולב בנתב ההיברידי ב-PR | מכסת GPU אמיתית, בדיקת רישיון, benchmark ויציבות |
+| וידאו | Wan 2.2 TI2V-5B | Text/Image-to-Video | חסום ל-Kaggle Free | דרישת היצרן היא GPU עם לפחות 24GB VRAM; Kaggle Free T4/P100 טיפוסי אינו עומד בכך. Apache 2.0 לגרסה המדויקת. [Wan 2.2 model card](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B) |
+| וידאו | LTX-2.5 | Text/Image/Audio-to-Video, multishot | מחקר בלבד; לא מתאים ל-Kaggle Free | משפחת 22B עם encoder Gemma 4 12B וקובצי משקולות גדולים; דורשת סביבת CUDA חדשה וחומרה חזקה. [Official model card](https://huggingface.co/Lightricks/LTX-2.5) |
 | וידאו | HunyuanVideo | יצירת וידאו | מועמד בעדיפות נמוכה יותר | רישיון Tencent Hunyuan Community License, לא להניח Apache/MIT; לבדוק תנאי שימוש מסחרי לכל גרסה. [Tencent license notice](https://github.com/Tencent-Hunyuan/HunyuanVideo/blob/main/Notice) |
-| וידאו | CogVideoX | יצירת וידאו | מועמד | אימות גרסת מודל ורישיון, benchmark |
+| וידאו | CogVideoX-2B | Text-to-Video לשוטי אווירה | משולב ב-PR בנתב ההיברידי; טרם נבדק ב-Kaggle | Apache 2.0; 6 שניות, 8fps, 720×480, פרומפטים באנגלית. T4 דורש INT8 quantization; P100 חסום. [Model card](https://huggingface.co/zai-org/CogVideoX-2b) |
 | וידאו | Mochi | יצירת וידאו | מועמד | אימות משקולות, רישיון ודרישות חומרה |
 | וידאו | SkyReels | יצירת וידאו/דמויות | מועמד | אימות גרסה, רישיון, תמיכה בדמויות עקביות |
 | וידאו | Open-Sora | מחקר/יצירת וידאו | מחקר בלבד | לא לשלב לפני benchmark וסקירת רישיון |
@@ -40,7 +41,8 @@
 | וידאו | Runway, Kling, Luma, Pika, PixVerse | יצירה בענן | חסומים | אין להניח שמכסת אתר חלה על API; נדרשת ראיית $0 ספציפית |
 | וידאו | Hailuo / MiniMax, Seedance | יצירה בענן | לא מאומתים | API רשמי, מחיר, מכסה ותנאי מסחור |
 | וידאו | Sora | יצירת וידאו | לא מאומת לאינטגרציה | לא להניח שיש API או מכסה חינמית |
-| וידאו | InVideo, Higgsfield | הפקת וידאו/כלי משתמש | כלי חיצוני/ידני | חיבור שרת רק דרך API רשמי וחשבון $0; לא לבצע browser automation עוקף |
+| וידאו | InVideo | עריכת Timeline וייצוא | ידני בלבד | בחשבון הנוכחי נראים 50 קרדיטים; יצירת וידאו צורכת קרדיטים. עריכת timeline/ייצוא יכולים לשמש שלב גימור, אך הפרויקט שנבדק כרגע ריק. לא להשתמש בקרדיטים ללא אישור. אין מתאם API לשרת. |
+| וידאו | Higgsfield / Genjutsu | Motion transfer ויצירת וידאו | ידני בלבד | ב-connector נראית הטבת ניסיון אחת ל-Genjutsu; שאר המודלים צורכים קרדיטים. Connector של ChatGPT אינו API לשרת. לא להפעיל יצירה אוטומטית. |
 | אנימציה | Internal Cartoon Engine | אנימציית 2D, תנועות, הבעות | קיים | בדיקות רציפות דמויות, תזמון ותנועה |
 | אנימציה | Remotion | קומפוזיציה ורינדור 2D | קיים | בדיקת ריצות GitHub/CPU, ארטיפקטים וסנכרון |
 | אנימציה | AnimateDiff | תנועה מתוך תמונה | מועמד | התאמת מודל, VRAM, רישיון ויציבות |
@@ -61,7 +63,7 @@
 1. **מנהל פרק:** Gemini Text (או מודל מקומי חלופי מאושר) מייצר תסריט, דיאלוגים, beats, storyboard ומטא-דאטה.
 2. **נעילת עולם ודמויות:** מאסטר דמות, מזהי דמויות, לוח צבעים, תלבושות, מיקומים ופרטי props נשמרים כחלק ממניפסט הפרק.
 3. **Keyframes:** יצירת תמונת פתיחה/סיום לכל סצנה; אפשרות לשימוש חוזר באיורים שכבר עברו אישור.
-4. **תנועה:** נתב בוחר לכל סצנה בין Internal Cartoon Engine/Remotion (2D CPU), LTX (I2V ב-Kaggle), או מודל אחר שאושר. אין ספק ברירת מחדל יחיד.
+4. **תנועה:** נתב בוחר לכל סצנה בין Internal Cartoon Engine/Remotion (2D CPU), LTX (I2V ב-Kaggle) לסצנות דמות, ו-CogVideoX-2B (T2V ב-Kaggle) לשוטי אווירה. מודל אחר יתווסף רק לאחר אימות רישיון, חומרה ומכסה.
 5. **קריינות ודיאלוג:** יצירת WAV לפי דמות/שורה, תזמון כתוביות, Lip Sync אם קיים מודל מאושר.
 6. **עיצוב קול:** אפקטים ומוזיקה רק מתוך מקורות בעלי רישיון מתועד; מוזיקה נשארת כבויה כברירת מחדל.
 7. **עריכה:** FFmpeg מאחד סצנות, מנרמל 24/30fps, רזולוציה, loudness, כתוביות ומעברים.
@@ -96,7 +98,7 @@
 - לא להציג פרופיל ארוך כזמין עד שעבר בדיקות זמן, זיכרון, דיסק, התאוששות ואיכות.
 
 ### שלב 4 — Benchmark והשקה
-- להשוות LTX מול Wan 2.2 תחילה, רק אם יש GPU חינמי מאומת ורישיון מתאים.
+- להריץ benchmark ראשון ל-LTX + CogVideoX-2B במסלול ההיברידי, רק אם יש GPU חינמי מאומת; לא לנסות Wan 2.2 TI2V-5B ב-T4/P100.
 - למדוד: זמן לסצנה, איכות תנועה, consistency, artifact rate, VRAM, הצלחת resume ועלות אמיתית.
 - להתחיל בפרק בדיקה פרטי; להעלות לציבור רק אחרי אישור בעלים.
 
