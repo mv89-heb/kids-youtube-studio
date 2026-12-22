@@ -170,7 +170,7 @@ def generate_omni_hero_clip(
     """
     require_free_quota("GEMINI_OMNI", OMNI_VIDEO_MODEL)
     genai_client = client or _get_client()
-    dur = max(3, min(15, int(duration_seconds))
+    dur = max(3, min(15, int(duration_seconds)))
 
     input_blocks: list[dict] = []
     natural_prefix_parts: list[str] = []
