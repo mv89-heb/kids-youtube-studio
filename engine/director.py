@@ -21,6 +21,7 @@ from app.pipeline import (
     _create_genai_client,
     _is_model_permission_or_unavailable_error,
 )
+from app.provider_entitlements import require_free_quota
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
 logger = logging.getLogger("remotion_director")
@@ -194,6 +195,7 @@ def generate_episode_json(
     schema = build_gemini_episode_schema()
     for idx, model in enumerate(candidates):
         try:
+            require_free_quota("GEMINI_TEXT", model)
             interaction = client.interactions.create(
                 model=model,
                 input=prompt,
