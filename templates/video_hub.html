@@ -56,6 +56,7 @@ footer{color:var(--muted);font-size:.8rem;margin:22px 0}
 <script>
 const labels={ready_free:"כלי עזר חינמי",limited_free:"חינמי במכסה מוגבלת",manual_only:"ידני בלבד",paid_blocked:"חסום — בתשלום",unknown_blocked:"חסום — לא אומת",license_blocked:"חסום — רישוי",unsupported:"לא נתמך"};
 let items=[];
+let planRequestKey=null,planRequestFingerprint=null;
 const $=id=>document.getElementById(id);
 function render(){
  const q=$("search").value.trim().toLowerCase(),s=$("status").value,t=$("type").value;
@@ -104,13 +105,18 @@ async function load(){
 }
 async function makePlan(){
  const button=$("makePlan"),out=$("planResult"),duration=Number($("duration").value);
+ const payload={duration_minutes:duration},fingerprint=JSON.stringify(payload);
+ if(!planRequestKey||planRequestFingerprint!==fingerprint){
+  planRequestKey=crypto.randomUUID();planRequestFingerprint=fingerprint;
+ }
  button.disabled=true;button.textContent="בונה תוכנית…";
  try{
-  const response=await fetch("/api/video-hub/plan",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({duration_minutes:duration})});
+  const response=await fetch("/api/video-hub/plan",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Idempotency-Key":planRequestKey},body:JSON.stringify(payload)});
   const data=await response.json();if(!response.ok)throw new Error(data.detail||"שגיאה");
+  if(data.persistence_status!=="database_unavailable"){planRequestKey=null;planRequestFingerprint=null;}
   out.replaceChildren();
   const summary=document.createElement("strong");summary.textContent=data.duration_minutes+" דקות · "+data.scene_count+" סצנות · "+data.segment_count+" מקטעים";out.append(summary);
-  const persistence=document.createElement("p");persistence.textContent=data.persistence_status==="saved"?"התוכנית נשמרה במסד הנתונים וניתן לחזור אליה בהמשך.":(data.persistence_status==="database_not_configured"?"מסד נתונים לא מוגדר — התוכנית זמינה כרגע בלבד.":"התוכנית נבנתה אך לא נשמרה במסד הנתונים.");out.append(persistence);
+  const persistence=document.createElement("p");persistence.textContent=(data.persistence_status==="saved"||data.persistence_status==="already_saved")?"התוכנית נשמרה במסד הנתונים וניתן לחזור אליה בהמשך.":(data.persistence_status==="database_not_configured"?"מסד נתונים לא מוגדר — התוכנית זמינה כרגע בלבד.":"התוכנית נבנתה אך לא נשמרה במסד הנתונים.");out.append(persistence);
   if(data.job_id){const jobLink=document.createElement("a");jobLink.href="/api/video-hub/jobs/"+data.job_id;jobLink.target="_blank";jobLink.rel="noopener";jobLink.textContent="פתיחת מצב התוכנית · "+data.job_id;out.append(jobLink)}
   const list=document.createElement("ul");
   data.segments.forEach(segment=>{const li=document.createElement("li");li.textContent="מקטע "+segment.segment_number+": סצנות "+segment.first_scene+"–"+segment.last_scene+" · "+Math.floor(segment.duration_seconds/60)+" דקות";list.append(li)});
