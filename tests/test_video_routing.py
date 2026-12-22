@@ -36,13 +36,17 @@ def test_cogvideox_hardware_gate_requires_ampere_or_newer_even_with_int8():
     assert not supports_cogvideox("NVIDIA L4", (8, 9), 8.0)
 
 
-def test_hybrid_routes_only_environment_cutaways_to_cogvideox():
-    device = {"device_name": "Tesla T4", "compute_capability": (7, 5), "total_memory_gb": 15.0}
+def test_hybrid_routes_t4_to_ltx_and_ampere_environment_cutaways_to_cogvideox():
+    t4 = {"device_name": "Tesla T4", "compute_capability": (7, 5), "total_memory_gb": 15.0}
+    l4 = {"device_name": "NVIDIA L4", "compute_capability": (8, 9), "total_memory_gb": 22.0}
     assert resolve_video_provider(
-        {"visual_role": "environment_broll"}, "hybrid", **device
+        {"visual_role": "environment_broll"}, "hybrid", **t4
+    ) == LTX_PROVIDER
+    assert resolve_video_provider(
+        {"visual_role": "environment_broll"}, "hybrid", **l4
     ) == COGVIDEOX_PROVIDER
     assert resolve_video_provider(
-        {"visual_role": "character_action"}, "hybrid", **device
+        {"visual_role": "character_action"}, "hybrid", **l4
     ) == LTX_PROVIDER
 
 
