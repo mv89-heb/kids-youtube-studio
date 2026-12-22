@@ -36,6 +36,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from app.pipeline import assemble_video_from_kit, run_animation_kit_pipeline
 from app.rights import publication_rights_readiness
 from app.series import LAUNCH_EPISODES, suggest_new_episodes
+from app.provider_entitlements import require_free_quota
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
 logger = logging.getLogger("kaggle_runner")
@@ -213,6 +214,12 @@ def main() -> int:
         raise RuntimeError("Missing KAGGLE_USERNAME or KAGGLE_KEY environment variables.")
     if not os.getenv("GEMINI_API_KEY", "").strip():
         raise RuntimeError("Missing GEMINI_API_KEY environment variable.")
+
+    # Stop before creating datasets or launching a GPU kernel unless both compute
+    # and the GitHub-hosted runner are covered by fresh, account-attested $0 quota.
+    require_free_quota("KAGGLE_GPU", "kaggle-free-gpu")
+    if os.getenv("GITHUB_ACTIONS", "").strip().lower() == "true":
+        require_free_quota("GITHUB_ACTIONS", "github-hosted-runners")
 
     if args.auto_upload:
         rights = publication_rights_readiness()
