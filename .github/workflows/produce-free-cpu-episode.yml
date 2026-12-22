@@ -46,7 +46,7 @@ jobs:
           REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
           RUNNER_LABEL: ubuntu-latest
         run: |
-          test "$REPOSITORY_VISIBILITY" = "public" || { echo "Refusing non-public repository: standard runner $0 policy does not apply."; exit 1; }
+          test "$REPOSITORY_VISIBILITY" = "public" || { echo "Refusing non-public repository: standard runner free-use policy does not apply."; exit 1; }
           test "$RUNNER_LABEL" = "ubuntu-latest" || { echo "Unapproved runner label: $RUNNER_LABEL"; exit 1; }
           echo "Runner cost: USD 0.00 (standard GitHub-hosted runner for public repositories)."
           echo "Approved runner model: ubuntu-latest"
