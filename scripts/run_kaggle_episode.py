@@ -208,6 +208,8 @@ def validate_animated_scene_outputs(
     images. The Kaggle episode workflow promises an animated episode, so it must
     verify every scene has a non-empty generated MP4 before assembly or upload.
     """
+    if not expected_scene_numbers:
+        raise RuntimeError("Kaggle animation output is incomplete; the storyboard contains no scenes.")
     missing = sorted(expected_scene_numbers - set(animated_clips))
     unexpected = sorted(set(animated_clips) - expected_scene_numbers)
     empty = sorted(
@@ -227,6 +229,16 @@ def validate_animated_scene_outputs(
             "Kaggle animation output is incomplete; refusing to assemble a partially "
             "static episode or upload it (" + "; ".join(details) + ")."
         )
+
+
+def require_upload_enabled() -> None:
+    """Require a separate explicit opt-in for any YouTube upload, including private."""
+    if os.getenv("AUTO_UPLOAD_ENABLED", "false").strip().lower() != "true":
+        raise RuntimeError(
+            "YouTube upload blocked: AUTO_UPLOAD_ENABLED must be explicitly set to true. "
+            "This gate is required even for private uploads; AUTO_PUBLISH_ENABLED controls public visibility separately."
+        )
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run 100% automated $0 Kaggle GPU animated episode")
@@ -260,6 +272,7 @@ def main() -> int:
         require_free_quota("GITHUB_ACTIONS", "github-hosted-runners")
 
     if args.auto_upload:
+        require_upload_enabled()
         rights = publication_rights_readiness()
         if not rights["ready"]:
             raise RuntimeError("YouTube upload blocked by rights manifest: " + "; ".join(rights["reasons"]))
