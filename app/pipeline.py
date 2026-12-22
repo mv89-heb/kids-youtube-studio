@@ -631,13 +631,13 @@ def generate_image_with_fallback(
     width: int = VIDEO_WIDTH,
     height: int = VIDEO_HEIGHT,
 ) -> Literal["gemini", "pollinations"]:
-    """Generate an illustration only through a provider/model with fresh $0 evidence.
+    """Prefer the independently verified $0 provider; Gemini is a gated last resort.
 
-    A failed Gemini request is not retried or routed to another provider because
-    the first request may already have consumed quota. Pollinations is considered
-    only when Gemini credentials are absent and its own quota is independently attested.
+    Pollinations is always attempted first. Gemini is considered only when
+    Pollinations fails, GEMINI_IMAGE_FALLBACK_ENABLED=true, and fresh $0 quota
+    evidence exists for the exact configured model. Paid usage is never enabled
+    by this fallback flag.
     """
-    genai_client = client if client is not None else _create_genai_client()
     image_model = os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_IMAGE_MODEL).strip() or DEFAULT_IMAGE_MODEL
 
     full_prompt = (
@@ -646,59 +646,73 @@ def generate_image_with_fallback(
         "clean frame, no text, no letters, no watermark."
     ).strip()
 
-    if genai_client is not None:
-        try:
-            if reference_image_path and reference_image_path.exists():
-                ref_bytes = reference_image_path.read_bytes()
-                input_payload = [
-                    {
-                        "type": "text",
-                        "text": (
-                            "Keep the exact same main character design, colors, and storybook "
-                            f"art style shown in the reference image. Draw this new scene: {full_prompt}"
-                        ),
-                    },
-                    {
-                        "type": "image",
-                        "data": base64.b64encode(ref_bytes).decode("utf-8"),
-                        "mime_type": "image/jpeg",
-                    },
-                ]
-            else:
-                input_payload = full_prompt
+    pollinations_error: Optional[Exception] = None
+    try:
+        _download_pollinations_image(
+            prompt=full_prompt,
+            output_path=output_path,
+            seed=seed,
+            width=width,
+            height=height,
+        )
+        return "pollinations"
+    except Exception as exc:
+        pollinations_error = exc
+        logger.warning(
+            "Primary free image provider unavailable; checking explicitly enabled Gemini last resort (%s).",
+            type(exc).__name__,
+        )
 
-            require_free_quota("GEMINI_IMAGE", image_model)
-            interaction = genai_client.interactions.create(
-                model=image_model,
-                input=input_payload,
-                timeout=45.0,
-                response_format={
-                    "type": "image",
-                    "aspect_ratio": "16:9",
-                },
-            )
+    if os.getenv("GEMINI_IMAGE_FALLBACK_ENABLED", "false").strip().lower() != "true":
+        raise RuntimeError(
+            "יצירת התמונה הופסקה: ספק התמונות החינמי אינו זמין, ומעבר ל-Gemini כמוצא אחרון לא הופעל. "
+            "לא נשלחה בקשת Gemini ולא נוצר חיוב."
+        ) from pollinations_error
 
-            output_image = getattr(interaction, "output_image", None)
-            if output_image and getattr(output_image, "data", None):
-                img_bytes = base64.b64decode(output_image.data)
-                _normalize_image_bytes(img_bytes, output_path, width=width, height=height)
-                return "gemini"
+    # The fallback flag does not authorize paid usage. The exact Gemini model
+    # must independently pass the same fresh, account-attested $0 quota gate.
+    require_free_quota("GEMINI_IMAGE", image_model)
+    genai_client = client if client is not None else _create_genai_client()
+    if genai_client is None:
+        raise RuntimeError("Gemini image fallback was enabled but no Gemini client is configured.")
 
-            raise RuntimeError("מודל התמונות של Gemini לא החזיר נתוני תמונה.")
-        except Exception as exc:
-            logger.error("Gemini image generation failed; automatic fallback is disabled (%s).", type(exc).__name__)
-            raise RuntimeError(
-                "יצירת התמונה הופסקה. לא בוצע מעבר אוטומטי לספק אחר כדי למנוע שימוש במכסה או חיוב לא מאומת."
-            ) from exc
+    if reference_image_path and reference_image_path.exists():
+        ref_bytes = reference_image_path.read_bytes()
+        input_payload = [
+            {
+                "type": "text",
+                "text": (
+                    "Keep the exact same main character design, colors, and storybook "
+                    f"art style shown in the reference image. Draw this new scene: {full_prompt}"
+                ),
+            },
+            {
+                "type": "image",
+                "data": base64.b64encode(ref_bytes).decode("utf-8"),
+                "mime_type": "image/jpeg",
+            },
+        ]
+    else:
+        input_payload = full_prompt
 
-    _download_pollinations_image(
-        prompt=full_prompt,
-        output_path=output_path,
-        seed=seed,
-        width=width,
-        height=height,
-    )
-    return "pollinations"
+    try:
+        interaction = genai_client.interactions.create(
+            model=image_model,
+            input=input_payload,
+            timeout=45.0,
+            response_format={"type": "image", "aspect_ratio": "16:9"},
+        )
+        output_image = getattr(interaction, "output_image", None)
+        if output_image and getattr(output_image, "data", None):
+            img_bytes = base64.b64decode(output_image.data)
+            _normalize_image_bytes(img_bytes, output_path, width=width, height=height)
+            return "gemini"
+        raise RuntimeError("מודל התמונות של Gemini לא החזיר נתוני תמונה.")
+    except Exception as exc:
+        logger.error("Gemini last-resort image generation failed (%s).", type(exc).__name__)
+        raise RuntimeError(
+            "יצירת התמונה נכשלה גם במוצא האחרון Gemini. לא יתבצע ניסיון נוסף אוטומטי."
+        ) from exc
 
 
 def probe_media_duration(media_path: Path) -> float:
