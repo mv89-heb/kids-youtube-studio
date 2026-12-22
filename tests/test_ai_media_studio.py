@@ -98,3 +98,99 @@ def test_studio_ui_renders_broadcast_ai_and_invideo_card(monkeypatch):
     assert resp.status_code == 200
     assert "Broadcast AI Studio" in resp.text
     assert "https://invideo.io/@workspace-795584/1080p/tree/main/seq-1.1" in resp.text
+    for toggle_id in ("studio_mastering", "studio_tts_quality", "use_lyria_music", "use_omni_hero_shots"):
+        assert f'id="{toggle_id}"' in resp.text
+
+
+def test_apply_broadcast_mastering_produces_valid_h264_aac_mp4(tmp_path):
+    import json
+    import subprocess
+
+    ffmpeg_bin = pipeline.resolve_binary("ffmpeg")
+    ffprobe_bin = pipeline.resolve_binary("ffprobe")
+    raw_mp4 = tmp_path / "raw.mp4"
+    mastered_mp4 = tmp_path / "mastered.mp4"
+
+    # Build a 1.5s test video with tone audio via FFmpeg
+    subprocess.run(
+        [
+            ffmpeg_bin,
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x264653:s=640x360:r=24:d=1.5",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=44100:duration=1.5",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            str(raw_mp4),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    out = pipeline.apply_broadcast_mastering(raw_mp4, mastered_mp4)
+    assert out == mastered_mp4 and mastered_mp4.is_file() and mastered_mp4.stat().st_size > 1000
+
+    probe = subprocess.run(
+        [
+            ffprobe_bin,
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_type,codec_name",
+            "-of",
+            "json",
+            str(mastered_mp4),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    streams = {s["codec_type"]: s["codec_name"] for s in json.loads(probe.stdout)["streams"]}
+    assert streams["video"] == "h264"
+    assert streams["audio"] == "aac"
+
+
+def test_github_dispatch_forwards_per_episode_studio_toggles(monkeypatch):
+    import requests as _requests
+
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("GITHUB_ACTIONS_TOKEN", "ghp_fake_token")
+    captured: dict = {}
+
+    class FakeResp:
+        status_code = 204
+        text = ""
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["json"] = kwargs.get("json")
+        return FakeResp()
+
+    monkeypatch.setattr(_requests, "post", fake_post)
+    resp = client.post(
+        "/api/github/dispatch-episode",
+        auth=("admin", "test-password-123"),
+        json={
+            "topic": "החבר הקטן ופחד החושך",
+            "github_engine": "remotion",
+            "duration_minutes": 4,
+            "studio_mastering": True,
+            "studio_tts_quality": True,
+            "use_lyria_music": True,
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.json()["dispatched"] is True
+    inputs = captured["json"]["inputs"]
+    assert inputs["studio_mastering"] == "true"
+    assert inputs["studio_tts_quality"] == "true"
+    assert inputs["use_lyria_music"] == "true"

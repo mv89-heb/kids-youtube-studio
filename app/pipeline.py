@@ -34,7 +34,7 @@ from google import genai
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from app.ai_media_studio import STUDIO_TTS_MODEL, generate_omni_hero_clip
+from app.ai_media_studio import STUDIO_TTS_MODEL, generate_lyria_music, generate_omni_hero_clip
 from app.canva_client import generate_thumbnail_via_canva, get_canva_readiness
 from app.cartoon_engine import (
     ActionType,
@@ -356,9 +356,13 @@ def _build_text_model_candidates() -> list[str]:
     return candidates
 
 
-def _build_tts_model_candidates() -> list[str]:
+def _build_tts_model_candidates(studio_override: Optional[bool] = None) -> list[str]:
     """Return ordered deduplicated Gemini TTS model candidates with automatic fallback."""
-    studio_mode = os.getenv("GEMINI_TTS_QUALITY", "standard").strip().lower() == "studio"
+    studio_mode = (
+        studio_override
+        if studio_override is not None
+        else os.getenv("GEMINI_TTS_QUALITY", "standard").strip().lower() == "studio"
+    )
     configured = os.getenv("GEMINI_TTS_MODEL", "").strip()
     primary = configured or (STUDIO_TTS_MODEL if studio_mode else DEFAULT_TTS_MODEL)
     order = (
@@ -751,6 +755,7 @@ def generate_scene_narration(
     output_path: Path,
     client: Optional[genai.Client] = None,
     style_override: Optional[str] = None,
+    studio_tts_quality: Optional[bool] = None,
 ) -> float:
     """Generate Hebrew WAV narration via Gemini 3.8 TTS and return its duration in seconds."""
     tts_client = client if client is not None else _create_genai_tts_client()
@@ -770,7 +775,7 @@ def generate_scene_narration(
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    candidate_models = _build_tts_model_candidates()
+    candidate_models = _build_tts_model_candidates(studio_override=studio_tts_quality)
     last_exc: Optional[Exception] = None
 
     for idx, candidate_model in enumerate(candidate_models):
@@ -1523,6 +1528,56 @@ def create_vertical_short_from_episode(
     return output_path
 
 
+def apply_broadcast_mastering(
+    input_video: Path,
+    output_video: Path,
+) -> Path:
+    """Apply warm Pixar-inspired color polish + YouTube -14 LUFS loudness mastering ($0 FFmpeg)."""
+    ffmpeg_bin = resolve_binary("ffmpeg")
+    vf = (
+        "eq=contrast=1.05:saturation=1.10:gamma=1.02,"
+        "colorbalance=rs=0.02:gs=0.01:bs=-0.015:rm=0.015:bm=-0.01,"
+        "vignette=PI/7,"
+        "format=yuv420p"
+    )
+    af = "loudnorm=I=-14:TP=-1.5:LRA=11"
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-i",
+        str(input_video),
+        "-vf",
+        vf,
+        "-af",
+        af,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "superfast",
+        "-crf",
+        "22",
+        "-pix_fmt",
+        "yuv420p",
+        "-threads",
+        "2",
+        "-c:a",
+        "aac",
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-b:a",
+        "160k",
+        "-movflags",
+        "+faststart",
+        str(output_video),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    if res.returncode != 0:
+        raise RuntimeError(f"שגיאת FFmpeg במאסטרינג אולפן: {res.stderr[-500:]}")
+    return output_video
+
+
 def run_video_pipeline(
     job_id: str,
     topic: str,
@@ -1535,6 +1590,10 @@ def run_video_pipeline(
     animation_mode: Literal["cartoon_tv", "puppet_2d", "storybook"] = "storybook",
     show_subtitles: bool = False,
     use_canva_thumbnail: bool = True,
+    studio_mastering: bool = False,
+    studio_tts_quality: Optional[bool] = None,
+    use_lyria_music: Optional[bool] = None,
+    use_omni_hero_shots: Optional[bool] = None,
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
     on_complete_before_cleanup: Optional[Callable[[Path, Storyboard], Optional[dict]]] = None,
@@ -1697,6 +1756,7 @@ def run_video_pipeline(
                     output_path=b_wav,
                     client=tts_client,
                     style_override=b_style,
+                    studio_tts_quality=studio_tts_quality,
                 )
                 beat_audio_paths.append(b_wav)
                 beat_durations.append(b_dur)
@@ -1845,6 +1905,7 @@ def run_video_pipeline(
                     voice=selected_voice,
                     output_path=scene_audio_path,
                     client=tts_client,
+                    studio_tts_quality=studio_tts_quality,
                 )
 
                 report(
@@ -1865,7 +1926,11 @@ def run_video_pipeline(
                         cinematic_motion=cinematic_motion,
                     )
                 else:
-                    omni_enabled = os.getenv("ENABLE_OMNI_HERO_SHOTS", "false").strip().lower() == "true"
+                    omni_enabled = (
+                        use_omni_hero_shots
+                        if use_omni_hero_shots is not None
+                        else os.getenv("ENABLE_OMNI_HERO_SHOTS", "false").strip().lower() == "true"
+                    )
                     is_hero_scene = idx in (1, max(1, total_scenes - 1))
                     rendered_omni = False
                     if omni_enabled and is_hero_scene:
@@ -1936,14 +2001,34 @@ def run_video_pipeline(
                 )
 
         episode_mood = infer_episode_music_mood(storyboard.youtube_title, topic)
+        lyria_enabled = (
+            use_lyria_music
+            if use_lyria_music is not None
+            else os.getenv("ENABLE_LYRIA_MUSIC", "false").strip().lower() == "true"
+        )
+        effective_bg_music: Optional[Path] = None
+        if lyria_enabled:
+            try:
+                report(85, f"מפיק פסקול מקורי מותאם לפרק ב-Lyria 3.5 ({episode_mood})...", None)
+                effective_bg_music = generate_lyria_music(
+                    output_path=work_dir / "lyria_bg_music.mp3",
+                    mood=episode_mood,
+                    output_format="mp3",
+                    client=genai_client,
+                )
+            except Exception as lyria_exc:
+                logger.warning("Lyria 3.5 episode music failed (%s); falling back to $0 soundtrack.", lyria_exc)
+                effective_bg_music = None
+
         report(86, f"מאחד את כל הסצנות ומוסיף מוזיקת רקע ({episode_mood}) עם הנמכה אוטומטית בדיבור...", None)
         final_video_path = work_dir / "final_video.mp4"
         concat_and_mix_video(
             clip_paths=clip_paths,
             work_dir=work_dir,
             output_path=final_video_path,
-            use_procedural_bed=use_cartoon_tv or cinematic_motion,
-            auto_duck=use_cartoon_tv or cinematic_motion,
+            bg_music_path=effective_bg_music,
+            use_procedural_bed=(use_cartoon_tv or cinematic_motion) and effective_bg_music is None,
+            auto_duck=use_cartoon_tv or cinematic_motion or effective_bg_music is not None,
             intro_clip_override=intro_override,
             outro_clip_override=outro_override,
             music_mood=episode_mood,
@@ -1952,6 +2037,18 @@ def run_video_pipeline(
             cartoon_transitions=False,
             cinematic_transitions=cinematic_motion,
         )
+
+        mastering_applied = False
+        if studio_mastering:
+            try:
+                report(87, "מבצע מאסטרינג אולפן אוטומטי (צבע חמים + סאונד -14 LUFS)...", None)
+                mastered_path = work_dir / "final_video_mastered.mp4"
+                apply_broadcast_mastering(final_video_path, mastered_path)
+                shutil.move(str(mastered_path), str(final_video_path))
+                mastering_applied = True
+            except Exception as master_exc:
+                logger.warning("Studio mastering failed for job %s (%s); keeping raw final MP4.", job_id, master_exc)
+
         final_duration = probe_media_duration(final_video_path)
         final_size_mb = round(final_video_path.stat().st_size / (1024 * 1024), 2)
 
@@ -2016,7 +2113,8 @@ def run_video_pipeline(
             "image_providers": sorted(image_providers_used),
             "tts_provider": "gemini-tts",
             "voice": selected_voice,
-            "bg_music_applied": is_bg_music_ready(),
+            "bg_music_applied": is_bg_music_ready() or effective_bg_music is not None,
+            "studio_mastering_applied": mastering_applied,
             "thumbnail_provider": thumbnail_provider,
             "uploaded": False,
             "upload_blocked_reason": None,

@@ -37,6 +37,21 @@ on:
         required: true
         default: false
         type: boolean
+      studio_mastering:
+        description: "מאסטרינג אולפן אוטומטי ($0 — צבע חמים + סאונד -14 LUFS)?"
+        required: false
+        default: true
+        type: boolean
+      studio_tts_quality:
+        description: "דיבוב אולפן עשיר (Gemini 3.8 Flash TTS)?"
+        required: false
+        default: false
+        type: boolean
+      use_lyria_music:
+        description: "פסקול מקורי לפרק ב-Lyria 3.5?"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -68,6 +83,8 @@ jobs:
       - name: Generate episode.json + Gemini 3.8 TTS + Lip-Sync
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_TTS_QUALITY: ${{ inputs.studio_tts_quality == true && 'studio' || 'standard' }}
+          ENABLE_LYRIA_MUSIC: ${{ inputs.use_lyria_music == true && 'true' || 'false' }}
           TOPIC: ${{ inputs.topic || 'נומי הדובון לומד להירגע אחרי שמגדל קוביות נופל.' }}
           SCENES: ${{ inputs.scenes || '4' }}
           RENDER_MODE: ${{ inputs.render_mode || 'preview' }}
@@ -183,9 +200,11 @@ jobs:
           path: chunks
           merge-multiple: true
       - name: Assemble final lossless MP4 & extract 1080p Thumbnail
+        env:
+          STUDIO_MASTERING: ${{ inputs.studio_mastering == false && 'false' || 'true' }}
         run: |
           mkdir -p outputs
-          bash engine/assemble.sh chunks outputs/numi_episode_final.mp4
+          bash engine/assemble.sh chunks outputs/numi_episode_final.mp4 "$STUDIO_MASTERING"
           ffmpeg -y -loglevel error -ss 2.0 -i outputs/numi_episode_final.mp4 -frames:v 1 -q:v 2 outputs/numi_thumbnail.jpg
           cp prepared/episode.json outputs/episode.json
       - name: Upload finished Remotion episode (14 days)

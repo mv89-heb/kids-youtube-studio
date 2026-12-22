@@ -902,6 +902,52 @@
               </span>
             </label>
 
+            <div class="section-label">שדרוגי איכות אולפן (פר-פרק — ישירות מהסטודיו)</div>
+
+            <label class="toggle-row" for="studio_mastering">
+              <span class="toggle-text">
+                <span class="toggle-title">מאסטרינג אולפן אוטומטי ($0 — צבע חמים + סאונד -14 LUFS)</span>
+                <span class="toggle-sub">גריידינג צבע של סרט אנימציה ונרמול עוצמה לתקן יוטיוב אוטומטית בסיום בלי עורך חיצוני.</span>
+              </span>
+              <span class="switch-wrap">
+                <input type="checkbox" id="studio_mastering" name="studio_mastering" checked />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row" for="studio_tts_quality">
+              <span class="toggle-text">
+                <span class="toggle-title">דיבוב אולפן עשיר (Gemini 3.8 Flash TTS)</span>
+                <span class="toggle-sub">משחק קולי חי ורגשי יותר בין דמויות (עם Fallback אוטומטי למצב מהיר).</span>
+              </span>
+              <span class="switch-wrap">
+                <input type="checkbox" id="studio_tts_quality" name="studio_tts_quality" {{ 'checked' if env.ai_media.studio_tts_enabled else '' }} />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row" for="use_lyria_music">
+              <span class="toggle-text">
+                <span class="toggle-title">פסקול מקורי מותאם לפרק (Lyria 3.5)</span>
+                <span class="toggle-sub">יוצר מוזיקה מקורית ברמת אולפן ללא זכויות יוצרים (Fallback אוטומטי ל-$0 אם לא זמין).</span>
+              </span>
+              <span class="switch-wrap">
+                <input type="checkbox" id="use_lyria_music" name="use_lyria_music" {{ 'checked' if env.ai_media.lyria_enabled else '' }} />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row" for="use_omni_hero_shots">
+              <span class="toggle-text">
+                <span class="toggle-title">הנפשת Hero Shots חיים (Gemini Omni 1.2 Flash)</span>
+                <span class="toggle-sub">מנפיש את סצנת הפתיחה והשיא בווידאו AI חי (מצב ספר איורים, עם Fallback אוטומטי ל-$0).</span>
+              </span>
+              <span class="switch-wrap">
+                <input type="checkbox" id="use_omni_hero_shots" name="use_omni_hero_shots" {{ 'checked' if env.ai_media.omni_hero_enabled else '' }} />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+
             <label class="toggle-row" for="auto_download">
               <span class="toggle-text">
                 <span class="toggle-title">הורדה אוטומטית למחשב בסיום ההפקה</span>
@@ -2064,7 +2110,11 @@
         animation_mode: animationModeSelect.value,
         cinematic_motion: document.getElementById("cinematic_motion").checked,
         show_subtitles: document.getElementById("show_subtitles").checked,
-        use_canva_thumbnail: document.getElementById("use_canva_thumbnail").checked
+        use_canva_thumbnail: document.getElementById("use_canva_thumbnail").checked,
+        studio_mastering: document.getElementById("studio_mastering").checked,
+        studio_tts_quality: document.getElementById("studio_tts_quality").checked,
+        use_lyria_music: document.getElementById("use_lyria_music").checked,
+        use_omni_hero_shots: document.getElementById("use_omni_hero_shots").checked
       };
       if (storyboardOverride) payload.storyboard_override = storyboardOverride;
       return payload;

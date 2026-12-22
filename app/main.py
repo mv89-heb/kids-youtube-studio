@@ -353,6 +353,22 @@ class GenerateRequest(BaseModel):
         default=True,
         description="הפקת Thumbnail אוטומטית דרך תבנית Canva כאשר Canva Connect API מוגדר",
     )
+    studio_mastering: bool = Field(
+        default=True,
+        description="מאסטרינג אולפן אוטומטי ב-FFmpeg ($0): גריידינג צבע חמים + נרמול אודיו -14 LUFS ליוטיוב",
+    )
+    studio_tts_quality: bool = Field(
+        default=False,
+        description="העדפת Gemini 3.8 Flash TTS לדיבוב אולפן עשיר יותר (עם Fallback אוטומטי)",
+    )
+    use_lyria_music: bool = Field(
+        default=False,
+        description="הפקת פסקול מקורי לפרק באמצעות Lyria 3.5 (עם Fallback אוטומטי לפסקול $0)",
+    )
+    use_omni_hero_shots: bool = Field(
+        default=False,
+        description="הנפשת שוטי מפתח חיים באמצעות Gemini Omni 1.2 Flash (עם Fallback אוטומטי ל-$0)",
+    )
     storyboard_override: Optional[Storyboard] = Field(
         default=None,
         description="תסריט ערוך מראש שאושר בסטודיו לפני רינדור",
@@ -423,6 +439,10 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             cinematic_motion=payload.cinematic_motion,
             show_subtitles=payload.show_subtitles,
             use_canva_thumbnail=payload.use_canva_thumbnail,
+            studio_mastering=payload.studio_mastering,
+            studio_tts_quality=payload.studio_tts_quality if payload.studio_tts_quality else None,
+            use_lyria_music=payload.use_lyria_music if payload.use_lyria_music else None,
+            use_omni_hero_shots=payload.use_omni_hero_shots if payload.use_omni_hero_shots else None,
             progress_callback=on_progress,
             storyboard_override=payload.storyboard_override,
             on_complete_before_cleanup=lambda video_path, _storyboard: _preserve_generated_video(job_id, video_path),
@@ -786,6 +806,9 @@ async def dispatch_github_episode(payload: DispatchGithubRequest):
             "scenes": scenes_map.get(int(payload.duration_minutes), "8"),
             "render_mode": payload.render_mode,
             "show_subtitles": "true" if payload.show_subtitles else "false",
+            "studio_mastering": "true" if payload.studio_mastering else "false",
+            "studio_tts_quality": "true" if payload.studio_tts_quality else "false",
+            "use_lyria_music": "true" if payload.use_lyria_music else "false",
         }
         ok_msg = f"הפקת Remotion ({payload.render_mode}, 4 Jobs מקבילים) שוגרה בהצלחה ל-GitHub Actions! הקבצים יחכו ב-Artifacts ל-14 יום."
     else:
@@ -795,6 +818,10 @@ async def dispatch_github_episode(payload: DispatchGithubRequest):
             "target_age": payload.target_age if payload.target_age in ("3-5", "4-6", "5-8") else "4-6",
             "voice": normalize_voice(payload.voice),
             "show_subtitles": "true" if payload.show_subtitles else "false",
+            "studio_mastering": "true" if payload.studio_mastering else "false",
+            "studio_tts_quality": "true" if payload.studio_tts_quality else "false",
+            "use_lyria_music": "true" if payload.use_lyria_music else "false",
+            "use_omni_hero_shots": "true" if payload.use_omni_hero_shots else "false",
             "auto_upload": "true" if payload.auto_upload else "false",
         }
         ok_msg = "הפקת 2D מהירה (4 vCPU, 24fps + Short 9:16 + Thumbnail) שוגרה בהצלחה ל-GitHub Actions!"

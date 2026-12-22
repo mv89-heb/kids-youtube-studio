@@ -42,6 +42,26 @@ on:
         required: true
         default: false
         type: boolean
+      studio_mastering:
+        description: "מאסטרינג אולפן אוטומטי ($0 — צבע חמים + סאונד -14 LUFS)?"
+        required: false
+        default: true
+        type: boolean
+      studio_tts_quality:
+        description: "דיבוב אולפן עשיר (Gemini 3.8 Flash TTS)?"
+        required: false
+        default: false
+        type: boolean
+      use_lyria_music:
+        description: "פסקול מקורי לפרק ב-Lyria 3.5?"
+        required: false
+        default: false
+        type: boolean
+      use_omni_hero_shots:
+        description: "הנפשת Hero Shots חיים ב-Gemini Omni 1.2 Flash?"
+        required: false
+        default: false
+        type: boolean
       auto_upload:
         description: "העלאה אוטומטית ליוטיוב (פרטי, דורש אישור זכויות)"
         required: true
@@ -101,6 +121,22 @@ jobs:
           if [ "${{ inputs.auto_upload }}" = "true" ]; then
             UPLOAD_FLAG="--auto-upload"
           fi
+          MASTER_FLAG=""
+          if [ "${{ inputs.studio_mastering }}" = "false" ]; then
+            MASTER_FLAG="--no-studio-mastering"
+          fi
+          TTS_FLAG=""
+          if [ "${{ inputs.studio_tts_quality }}" = "true" ]; then
+            TTS_FLAG="--studio-tts"
+          fi
+          LYRIA_FLAG=""
+          if [ "${{ inputs.use_lyria_music }}" = "true" ]; then
+            LYRIA_FLAG="--use-lyria-music"
+          fi
+          OMNI_FLAG=""
+          if [ "${{ inputs.use_omni_hero_shots }}" = "true" ]; then
+            OMNI_FLAG="--use-omni-hero-shots"
+          fi
           python scripts/run_cartoon_episode.py \
             --topic "${{ inputs.topic }}" \
             --duration-minutes "${{ inputs.duration_minutes }}" \
@@ -109,6 +145,10 @@ jobs:
             --privacy-status private \
             --output-dir output \
             $SUB_FLAG \
+            $MASTER_FLAG \
+            $TTS_FLAG \
+            $LYRIA_FLAG \
+            $OMNI_FLAG \
             $UPLOAD_FLAG
 
       - name: Upload episode, 9:16 Short, Thumbnail & metadata (14 days)

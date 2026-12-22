@@ -45,6 +45,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--duration-minutes", type=int, default=4, choices=[1, 2, 3, 4, 5], help="Episode length in minutes (1-5).")
     parser.add_argument("--voice", default="Sulafat", help="Primary Gemini 3.8 TTS voice.")
     parser.add_argument("--show-subtitles", action="store_true", help="Burn Hebrew RTL subtitles onto the video.")
+    parser.add_argument("--no-studio-mastering", action="store_true", help="Disable warm color grade + -14 LUFS audio mastering.")
+    parser.add_argument("--studio-tts", action="store_true", help="Prefer Gemini 3.8 Flash TTS studio acting voice.")
+    parser.add_argument("--use-lyria-music", action="store_true", help="Generate episode underscore with Lyria 3.5.")
+    parser.add_argument("--use-omni-hero-shots", action="store_true", help="Animate Hero Shots with Gemini Omni 1.2 Flash.")
     parser.add_argument("--auto-upload", action="store_true", help="Upload finished episode to YouTube (requires approved rights).")
     parser.add_argument("--privacy-status", default="private", choices=["private", "unlisted", "public"])
     parser.add_argument("--output-dir", default="output", help="Directory for finished MP4, Short, Thumbnail, and metadata.")
@@ -128,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
         series_character_lock=True,
         animation_mode="cartoon_tv",
         show_subtitles=bool(args.show_subtitles),
+        studio_mastering=not bool(args.no_studio_mastering),
+        studio_tts_quality=True if args.studio_tts else None,
+        use_lyria_music=True if args.use_lyria_music else None,
+        use_omni_hero_shots=True if args.use_omni_hero_shots else None,
         progress_callback=on_progress,
         on_complete_before_cleanup=copy_outputs,
     )
