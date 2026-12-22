@@ -48,7 +48,7 @@ jobs:
         run: |
           test "$REPOSITORY_VISIBILITY" = "public" || { echo "Refusing non-public repository: standard runner $0 policy does not apply."; exit 1; }
           test "$RUNNER_LABEL" = "ubuntu-latest" || { echo "Unapproved runner label: $RUNNER_LABEL"; exit 1; }
-          echo "Runner cost: $0.00 (standard GitHub-hosted runner for public repositories)."
+          echo "Runner cost: USD 0.00 (standard GitHub-hosted runner for public repositories)."
           echo "Approved runner model: ubuntu-latest"
           echo "Official evidence: https://docs.github.com/en/actions/reference/runners/github-hosted-runners"
 
