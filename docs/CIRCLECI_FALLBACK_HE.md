@@ -20,7 +20,7 @@
    - `KAGGLE_KEY`
    - `MEDIA_FREE_QUOTA_EVIDENCE_JSON`
 5. אין צורך להוסיף Gemini API key או פרטי YouTube למסלול בדיקת העשן המוגדר כאן.
-6. ודא ש-`MEDIA_FREE_QUOTA_EVIDENCE_JSON` מכיל הצהרת מכסה עדכנית (עד 30 דקות) עבור `KAGGLE_GPU`, עם עלות מדויקת 0, יתרה חיובית, מקור רשמי של Kaggle והמודל `kaggle-free-gpu`. אין להעתיק יתרה ישנה או להמציא נתוני מכסה.
+6. לפני **כל הרצת הפקת Kaggle**, עדכן את `MEDIA_FREE_QUOTA_EVIDENCE_JSON` ב-Context עם הצהרת מכסה חדשה שנבדקה באותו רגע (עד 30 דקות לפני תחילת ההפקה) עבור `KAGGLE_GPU`, עם עלות מדויקת 0, יתרה חיובית, מקור רשמי של Kaggle והמודל `kaggle-free-gpu`. הערך ב-Context אינו מתרענן מעצמו: הצהרה שהוזנה היום תהיה חסומה בהרצה עתידית לאחר שתתיישן. אין להעתיק יתרה ישנה או להמציא נתוני מכסה.
 7. פתח CircleCI → Project → Run pipeline. כדי להריץ בדיקות בלבד, השאר `run_kaggle_episode=false`. כדי להפעיל בדיקת הפקת 3 סצנות, הגדר `run_kaggle_episode=true`; ברירות המחדל משתמשות ב-storyboard המוכן בן 3 הסצנות.
 
 ## מה רץ
