@@ -834,3 +834,41 @@ def test_image_generation_gemini_last_resort_requires_free_quota(monkeypatch, tm
     assert len(fake_interactions.calls) == 1
     assert fake_interactions.calls[0]["model"] == pipeline.DEFAULT_IMAGE_MODEL
 
+
+
+def test_generate_piper_he_noa_uses_documented_cli_and_writes_audio(monkeypatch, tmp_path):
+    model_path = tmp_path / "he_IL-noa-medium.onnx"
+    config_path = tmp_path / "he_IL-noa-medium.onnx.json"
+    output_path = tmp_path / "scene_001.wav"
+    model_path.write_bytes(b"model")
+    config_path.write_text("{}", encoding="utf-8")
+    captured = {}
+
+    monkeypatch.setattr(pipeline.shutil, "which", lambda name: "/usr/bin/piper" if name == "piper" else None)
+    monkeypatch.setattr(
+        pipeline,
+        "_ensure_piper_he_noa_assets",
+        lambda: (model_path, config_path),
+    )
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        output_path.write_bytes(b"RIFF" + b"0" * 2048)
+        return SimpleNamespace(returncode=0, stderr="", stdout="")
+
+    monkeypatch.setattr(pipeline.subprocess, "run", fake_run)
+    monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 3.75)
+
+    duration = pipeline._generate_piper_he_noa("שלום ילדים", output_path)
+
+    assert duration == 3.75
+    assert captured["command"] == [
+        "/usr/bin/piper",
+        "--model",
+        str(model_path),
+        "--output_file",
+        str(output_path),
+    ]
+    assert captured["kwargs"]["input"] == "שלום ילדים\\n"
+    assert output_path.is_file()
