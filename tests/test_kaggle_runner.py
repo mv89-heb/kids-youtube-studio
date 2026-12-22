@@ -37,3 +37,24 @@ def test_animation_outputs_reject_unexpected_scene(tmp_path: Path):
 
     with pytest.raises(RuntimeError, match="unexpected scenes: \[2\]"):
         validate_animated_scene_outputs({2: clip}, {1})
+
+
+
+def test_animation_outputs_reject_empty_storyboard():
+    with pytest.raises(RuntimeError, match="storyboard contains no scenes"):
+        validate_animated_scene_outputs({}, set())
+
+
+def test_upload_gate_requires_explicit_environment_opt_in(monkeypatch):
+    from scripts.run_kaggle_episode import require_upload_enabled
+
+    monkeypatch.delenv("AUTO_UPLOAD_ENABLED", raising=False)
+    with pytest.raises(RuntimeError, match="AUTO_UPLOAD_ENABLED"):
+        require_upload_enabled()
+
+    monkeypatch.setenv("AUTO_UPLOAD_ENABLED", "false")
+    with pytest.raises(RuntimeError, match="AUTO_UPLOAD_ENABLED"):
+        require_upload_enabled()
+
+    monkeypatch.setenv("AUTO_UPLOAD_ENABLED", "true")
+    require_upload_enabled()
