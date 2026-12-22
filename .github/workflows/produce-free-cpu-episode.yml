@@ -8,6 +8,7 @@ on:
       - ".github/workflows/produce-free-cpu-episode.yml"
       - "scripts/run_free_cpu_episode.py"
       - "assets/episodes/moonlit_meadow_3_scene_smoke_test.json"
+      - "assets/episodes/moonlit_meadow_18_scene.json"
       - "assets/world_kids_character_master.jpg"
       - "app/pipeline.py"
   workflow_dispatch:
@@ -15,7 +16,7 @@ on:
       storyboard_json:
         description: "Storyboard JSON already in the repository"
         required: true
-        default: "assets/episodes/moonlit_meadow_3_scene_smoke_test.json"
+        default: "assets/episodes/moonlit_meadow_18_scene.json"
         type: string
 
 permissions:
@@ -65,7 +66,7 @@ jobs:
       - name: Produce Hebrew animated-storybook MP4 (no Gemini, no Kaggle)
         run: |
           python scripts/run_free_cpu_episode.py \
-            --storyboard-json "${{ inputs.storyboard_json || 'assets/episodes/moonlit_meadow_3_scene_smoke_test.json' }}" \
+            --storyboard-json "${{ inputs.storyboard_json || 'assets/episodes/moonlit_meadow_18_scene.json' }}" \
             --output-dir output
 
       - name: Verify final MP4 and production manifest
