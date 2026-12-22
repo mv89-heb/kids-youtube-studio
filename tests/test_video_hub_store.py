@@ -137,3 +137,29 @@ def test_ambiguous_submission_cannot_be_requeued(monkeypatch):
     assert "status = 'failed'" in sql
     assert "submission_state IN ('not_submitted', 'rejected')" in sql
     assert "'unknown'" not in sql
+
+
+
+def test_expired_worker_lease_is_quarantined_not_requeued(monkeypatch):
+    conn = FakeConnection(rows=[[{"scene_number": 1}]])
+    monkeypatch.setattr(video_hub_store, "_connect", lambda: conn)
+    changed = video_hub_store.mark_expired_leases_unknown("job-1", lease_seconds=900)
+    assert changed == 1
+    sql, params = conn.calls[0]
+    assert "status = 'submission_unknown'" in sql
+    assert "submission_state = 'unknown'" in sql
+    assert params == ("job-1", 900)
+
+
+def test_expired_lease_rejects_unsafe_timeout(monkeypatch):
+    import pytest
+    monkeypatch.setattr(video_hub_store, "_connect", lambda: (_ for _ in ()).throw(AssertionError("DB must not be touched")))
+    with pytest.raises(ValueError):
+        video_hub_store.mark_expired_leases_unknown("job-1", lease_seconds=1)
+
+
+def test_claim_and_completion_refresh_parent_job_status(monkeypatch):
+    conn = FakeConnection(rows=[{"scene_number": 1, "status": "running"}])
+    monkeypatch.setattr(video_hub_store, "_connect", lambda: conn)
+    video_hub_store.claim_next_scene("job-1", "worker-a")
+    assert any("UPDATE studio_video_hub_jobs AS job" in call[0] for call in conn.calls)
