@@ -105,3 +105,24 @@ def test_ambiguous_submission_is_never_retried():
     assert not may_retry_submission("unknown")
     assert not may_retry_submission("accepted")
     assert not may_retry_submission("rejected")
+
+
+def test_local_compute_keyframe_provider_does_not_need_external_quota():
+    decision = evaluate_execution(
+        "procedural-environment",
+        "environment_keyframe",
+        quota=None,
+        license_approved=True,
+    )
+    assert decision.allowed
+
+
+def test_local_compute_provider_still_requires_license_approval():
+    decision = evaluate_execution(
+        "master-reference-reuse",
+        "character_keyframe",
+        quota=None,
+        license_approved=False,
+    )
+    assert not decision.allowed
+    assert any("רישיון" in reason for reason in decision.reasons)
