@@ -26,7 +26,6 @@ from typing import Any
 from video_routing import (
     COGVIDEOX_PROVIDER,
     LTX_PROVIDER,
-    planned_video_provider,
     resolve_video_provider,
 )
 
