@@ -44,6 +44,7 @@ from app.youtube_uploader import check_youtube_oauth
 from app.rights import publication_rights_readiness
 from app.video_hub import evaluate_execution, list_providers
 from app.video_hub_planner import build_episode_plan
+from app import video_hub_store
 from app.provider_entitlements import ProviderExecutionBlocked, require_free_quota
 from app import automation_store
 from app.series import (
@@ -199,13 +200,54 @@ async def video_hub_plan(payload: dict):
     if any(isinstance(value, bool) or not isinstance(value, int) for value in (duration, scene_duration, segment_minutes)):
         raise HTTPException(status_code=422, detail="משך הפרק ומשך הסצנה חייבים להיות מספרים שלמים.")
     try:
-        return build_episode_plan(
+        plan = build_episode_plan(
             duration,
             scene_duration_seconds=scene_duration,
             segment_minutes=segment_minutes,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
+    if os.getenv("DATABASE_URL", "").strip():
+        job_id = uuid.uuid4().hex[:12]
+        try:
+            video_hub_store.ensure_schema()
+            created = video_hub_store.create_plan(
+                job_id,
+                plan,
+                topic=str(payload.get("topic", "")).strip()[:260] or None,
+            )
+            if created:
+                plan["job_id"] = job_id
+                plan["persistence_status"] = "saved"
+            else:
+                plan["persistence_status"] = "not_saved_duplicate"
+        except Exception as exc:
+            logger.warning("AI Video Hub plan could not be persisted: %s", type(exc).__name__)
+            plan["persistence_status"] = "database_unavailable"
+    else:
+        plan["persistence_status"] = "database_not_configured"
+    return plan
+
+
+@app.get("/api/video-hub/jobs/{job_id}", dependencies=[Depends(require_studio_auth)])
+async def video_hub_get_job(job_id: str):
+    if not re.fullmatch(r"[a-f0-9]{12}", job_id):
+        raise HTTPException(status_code=422, detail="מזהה משימה לא תקין.")
+    if not os.getenv("DATABASE_URL", "").strip():
+        raise HTTPException(status_code=503, detail="מסד הנתונים אינו מוגדר.")
+    try:
+        video_hub_store.ensure_schema()
+        job = video_hub_store.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="תוכנית הפרק לא נמצאה.")
+        scenes = video_hub_store.list_scenes(job_id)
+        return {"job": job, "scenes": scenes}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Could not load AI Video Hub job %s", job_id)
+        raise HTTPException(status_code=503, detail="לא ניתן לקרוא את מצב המשימה כרגע.") from exc
 
 
 @app.exception_handler(StarletteHTTPException)
