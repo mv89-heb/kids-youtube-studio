@@ -29,7 +29,10 @@ The model is used only when `KAGGLE_TTS_PROVIDER=piper-he-noa`. The Kaggle GitHu
 ## LTX-Video 0.9.5
 
 - Model: [Lightricks/LTX-Video-0.9.5](https://huggingface.co/Lightricks/LTX-Video-0.9.5)
-- The exact checkpoint license and publication eligibility remain subject to owner review. Do not publish generated episodes using this model until the content-rights manifest has been completed and approved.
+- License: Open RAIL-M for the exact 2B 0.9.5 checkpoint.
+- The license allows commercial use subject to its use-based restrictions. It also requires an intelligible disclosure when distributing machine-generated content. The default episode description includes an AI-generation disclosure.
+- License file: https://huggingface.co/Lightricks/LTX-Video/resolve/main/ltx-video-2b-v0.9.5.license.txt
+- Do not publish generated episodes until the owner has reviewed the restrictions and completed the content-rights manifest.
 
 ## Publication gate
 
