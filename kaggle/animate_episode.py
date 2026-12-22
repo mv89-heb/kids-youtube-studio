@@ -1,8 +1,13 @@
 """Kaggle Free GPU Kernel: Image-to-Video Animation for kids-youtube-studio ($0).
 
-Runs on Kaggle's free NVIDIA T4/P100 GPU (30h/week free quota) using open-source
-Lightricks LTX-Video (Apache 2.0, commercial-use friendly) to turn every scene's
-16:9 keyframe image into a smooth animated MP4 clip.
+Runs on Kaggle's free NVIDIA T4/P100 GPU, subject to Kaggle's variable weekly GPU
+quota (up to 30 hours, sometimes higher depending on demand), using Lightricks
+LTX-Video 0.9.5 to turn each 16:9 keyframe into an animated MP4 clip.
+
+License note: the 0.9.5 model weights use the Open RAIL-M license, not Apache 2.0.
+Commercial use is permitted subject to the license's use restrictions, including
+clear disclosure of AI-generated content when distributing outputs. See
+https://huggingface.co/Lightricks/LTX-Video-0.9.5 for the model card and license.
 
 Input dataset (mounted automatically by Kaggle under /kaggle/input/<slug>/):
 - kit_manifest.json
