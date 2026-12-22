@@ -8,9 +8,9 @@ on:
         required: false
         default: "חבר קטן וסקרן מגלה איך אור הירח והכוכבים עוזרים לו להרגיש בטוח בלילה."
       scene_count:
-        description: "מספר סצנות (3 = ניסיון מהיר ~5 דק׳, 6 = קצר, 18 = פרק 3 דק׳)"
+        description: "מספר סצנות; מתעלמים ממנו כאשר נטען storyboard_json מוכן"
         required: true
-        default: "3"
+        default: "18"
         type: choice
         options:
           - "3"
@@ -18,7 +18,7 @@ on:
           - "18"
           - "24"
       voice:
-        description: "קול קריינות (Gemini 3.8 TTS)"
+        description: "קול Gemini אם נבחר; ברירת המחדל במסלול החינמי היא Piper Noa בעברית"
         required: true
         default: "Sulafat"
         type: choice
@@ -37,9 +37,9 @@ on:
           - "ltx"
           - "cogvideox"
       storyboard_json:
-        description: "נתיב JSON של Storyboard מתוך הריפו (אופציונלי; עוקף יצירת טקסט ב-Gemini)"
+        description: "Storyboard מוכן מתוך הריפו. ברירת מחדל: פרק מלא בן 18 סצנות ללא Gemini Text. השאר ריק ליצירה דרך Gemini."
         required: false
-        default: ""
+        default: "assets/episodes/moonlit_meadow_18_scene.json"
         type: string
       auto_upload:
         description: "העלאה אוטומטית ליוטיוב (פרטי, דורש אישור זכויות)"
@@ -83,6 +83,7 @@ jobs:
       - name: Run Kaggle Free GPU animated episode pipeline
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          KAGGLE_TTS_PROVIDER: piper-he-noa
           MEDIA_FREE_QUOTA_EVIDENCE_JSON: ${{ secrets.MEDIA_FREE_QUOTA_EVIDENCE_JSON }}
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
