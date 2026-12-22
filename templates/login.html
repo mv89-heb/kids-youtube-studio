@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>כניסה לסטודיו — עולם הקטנטנים</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #131b31;
+      --surface-2: #1a2442;
+      --border: rgba(148, 163, 184, 0.2);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --accent-hover: #fbbf24;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --danger-border: rgba(248, 113, 113, 0.45);
+      --danger-text: #fecaca;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Hebrew", Arial, sans-serif;
+      background:
+        radial-gradient(circle at 18% 18%, rgba(245, 158, 11, 0.14), transparent 42%),
+        radial-gradient(circle at 82% 82%, rgba(99, 102, 241, 0.18), transparent 46%),
+        var(--bg);
+      color: var(--text);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 26px 26px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .brand-badge {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #f59e0b, #fb7185);
+      display: grid;
+      place-items: center;
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      line-height: 1.25;
+    }
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .error-banner {
+      margin: 0 0 16px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-text);
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+    .field {
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+    input[type="text"],
+    input[type="password"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+    }
+    button[type="submit"] {
+      width: 100%;
+      margin-top: 6px;
+      padding: 13px 16px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), #f97316);
+      color: #111827;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+    button[type="submit"]:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+    .hint {
+      margin: 14px 0 0;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <main class="login-card">
+    <div class="brand">
+      <div class="brand-badge" aria-hidden="true">🎬</div>
+      <div>
+        <h1>עולם הקטנטנים — כניסה לסטודיו</h1>
+        <p class="subtitle">גישה מוגנת למפיקי הערוץ</p>
+      </div>
+    </div>
+
+    {% if error %}
+    <div class="error-banner" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="/login">
+      <input type="hidden" name="next_path" value="{{ next_path or '/' }}" />
+      <div class="field">
+        <label for="username">שם משתמש</label>
+        <input
+          id="username"
+          name="username"
+          type="text"
+          value="admin"
+          autocomplete="username"
+          required
+        />
+      </div>
+      <div class="field">
+        <label for="password">סיסמת סטודיו</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          placeholder="הזן את STUDIO_ACCESS_PASSWORD"
+          autocomplete="current-password"
+          autofocus
+          required
+        />
+      </div>
+      <button type="submit">כניסה לסטודיו</button>
+    </form>
+
+    <p class="hint">החיבור נשמר בצורה מאובטחת (HttpOnly) ל-12 שעות.</p>
+  </main>
+</body>
+</html>

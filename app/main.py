@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -17,9 +19,10 @@ from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.ai_media_studio import get_ai_media_readiness
 from app.canva_client import (
@@ -67,12 +70,61 @@ app = FastAPI(
 )
 
 _basic_auth = HTTPBasic(auto_error=False)
+_SESSION_COOKIE_NAME = "studio_session"
+_SESSION_TTL_SECONDS = 12 * 60 * 60
+
+
+def _session_signing_key(expected_password: str) -> bytes:
+    return hmac.new(
+        expected_password.encode("utf-8"),
+        b"kids-youtube-studio-session-v1",
+        hashlib.sha256,
+    ).digest()
+
+
+def _create_session_token(expected_password: str) -> str:
+    expires_at = str(int(time.time()) + _SESSION_TTL_SECONDS)
+    sig = hmac.new(
+        _session_signing_key(expected_password),
+        expires_at.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{expires_at}.{sig}"
+
+
+def _verify_session_token(token: Optional[str], expected_password: str) -> bool:
+    if not token or "." not in token:
+        return False
+    expires_str, provided_sig = token.split(".", 1)
+    if not expires_str.isdigit() or not provided_sig:
+        return False
+    if int(expires_str) < int(time.time()):
+        return False
+    expected_sig = hmac.new(
+        _session_signing_key(expected_password),
+        expires_str.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+    return secrets.compare_digest(provided_sig, expected_sig)
+
+
+def _safe_next_path(next_path: Optional[str]) -> str:
+    cleaned = (next_path or "/").strip()
+    if cleaned.startswith("/") and not cleaned.startswith("//") and not cleaned.startswith("/login"):
+        return cleaned
+    return "/"
+
+
+def _is_https_request(request: Request) -> bool:
+    proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return request.url.scheme == "https" or proto == "https"
 
 
 def require_studio_auth(
+    request: Request,
     credentials: Optional[HTTPBasicCredentials] = Depends(_basic_auth),
 ) -> None:
-    """Fail closed unless the operator supplies the configured HTTP Basic credentials."""
+    """Fail closed unless the operator supplies HTTP Basic credentials or a valid signed session cookie."""
     expected_password = os.getenv("STUDIO_ACCESS_PASSWORD", "").strip()
     if not expected_password:
         raise HTTPException(
@@ -80,17 +132,104 @@ def require_studio_auth(
             detail="הסטודיו נעול: מנהל המערכת חייב להגדיר STUDIO_ACCESS_PASSWORD ב-Render.",
         )
 
-    valid = (
+    basic_valid = (
         credentials is not None
         and secrets.compare_digest(credentials.username, "admin")
         and secrets.compare_digest(credentials.password, expected_password)
     )
-    if not valid:
+    cookie_valid = _verify_session_token(request.cookies.get(_SESSION_COOKIE_NAME), expected_password)
+    if not (basic_valid or cookie_valid):
         raise HTTPException(
             status_code=401,
             detail="נדרשת הזדהות כדי לגשת לסטודיו.",
             headers={"WWW-Authenticate": 'Basic realm="Kids YouTube Studio", charset="UTF-8"'},
         )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def studio_http_exception_handler(request: Request, exc: StarletteHTTPException):
+    accept = (request.headers.get("accept") or "").lower()
+    if (
+        exc.status_code == 401
+        and "text/html" in accept
+        and not request.url.path.startswith("/api/")
+    ):
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={"error": None, "next_path": _safe_next_path(request.url.path)},
+            status_code=401,
+            headers=dict(exc.headers or {}),
+        )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+        headers=dict(exc.headers or {}),
+    )
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def studio_login_page(request: Request, next: str = "/"):
+    expected_password = os.getenv("STUDIO_ACCESS_PASSWORD", "").strip()
+    if not expected_password:
+        raise HTTPException(
+            status_code=503,
+            detail="הסטודיו נעול: מנהל המערכת חייב להגדיר STUDIO_ACCESS_PASSWORD ב-Render.",
+        )
+    if _verify_session_token(request.cookies.get(_SESSION_COOKIE_NAME), expected_password):
+        return RedirectResponse(url=_safe_next_path(next), status_code=303)
+    return templates.TemplateResponse(
+        request=request,
+        name="login.html",
+        context={"error": None, "next_path": _safe_next_path(next)},
+    )
+
+
+@app.post("/login", response_class=HTMLResponse)
+async def studio_login_submit(
+    request: Request,
+    username: str = Form("admin"),
+    password: str = Form(""),
+    next_path: str = Form("/"),
+):
+    expected_password = os.getenv("STUDIO_ACCESS_PASSWORD", "").strip()
+    if not expected_password:
+        raise HTTPException(
+            status_code=503,
+            detail="הסטודיו נעול: מנהל המערכת חייב להגדיר STUDIO_ACCESS_PASSWORD ב-Render.",
+        )
+    valid = (
+        secrets.compare_digest(username.strip(), "admin")
+        and secrets.compare_digest(password, expected_password)
+    )
+    if not valid:
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={
+                "error": "שם משתמש או סיסמה שגויים. בדוק את STUDIO_ACCESS_PASSWORD ונסה שוב.",
+                "next_path": _safe_next_path(next_path),
+            },
+            status_code=401,
+        )
+    response = RedirectResponse(url=_safe_next_path(next_path), status_code=303)
+    response.set_cookie(
+        key=_SESSION_COOKIE_NAME,
+        value=_create_session_token(expected_password),
+        max_age=_SESSION_TTL_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=_is_https_request(request),
+        path="/",
+    )
+    return response
+
+
+@app.post("/logout")
+async def studio_logout():
+    response = RedirectResponse(url="/login", status_code=303)
+    response.delete_cookie(key=_SESSION_COOKIE_NAME, path="/")
+    return response
 
 
 @app.get("/cinematic-world", dependencies=[Depends(require_studio_auth)], response_class=HTMLResponse)

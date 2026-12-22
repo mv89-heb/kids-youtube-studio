@@ -356,3 +356,46 @@ def test_scheduled_automation_defers_without_dedicated_youtube_oauth(monkeypatch
     assert response.json()["status"] == "deferred"
     assert updated["status"] == "deferred"
     assert "OAuth" in updated["error"]
+
+
+def test_login_form_renders_on_browser_401_and_authenticates_via_cookie(monkeypatch):
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    with TestClient(app) as browser_client:
+        unauth_html = browser_client.get("/", headers={"Accept": "text/html"})
+        assert unauth_html.status_code == 401
+        assert unauth_html.headers.get("www-authenticate", "").startswith("Basic")
+        assert "כניסה לסטודיו" in unauth_html.text
+
+        bad_login = browser_client.post(
+            "/login",
+            data={"username": "admin", "password": "wrong-password"},
+            follow_redirects=False,
+        )
+        assert bad_login.status_code == 401
+        assert "studio_session" not in bad_login.cookies
+
+        good_login = browser_client.post(
+            "/login",
+            data={"username": "admin", "password": "test-password-123"},
+            follow_redirects=False,
+        )
+        assert good_login.status_code == 303
+        assert good_login.headers["location"] == "/"
+        assert "studio_session" in good_login.cookies
+
+        page = browser_client.get("/")
+        assert page.status_code == 200
+        assert "עולם הקטנטנים" in page.text
+
+        episodes = browser_client.get("/api/episodes")
+        assert episodes.status_code == 200
+
+        # Rotating the studio password immediately invalidates existing cookies
+        monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "rotated-password-456")
+        assert browser_client.get("/api/episodes").status_code == 401
+
+
+def test_login_page_fails_closed_when_password_is_not_configured(monkeypatch):
+    monkeypatch.delenv("STUDIO_ACCESS_PASSWORD", raising=False)
+    assert client.get("/login").status_code == 503
+    assert client.post("/login", data={"username": "admin", "password": "x"}).status_code == 503

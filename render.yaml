@@ -58,3 +58,7 @@ services:
         value: "false"
       - key: INVIDEO_PROJECT_URL
         value: "https://invideo.io/@workspace-795584/1080p"
+      - key: GITHUB_REPOSITORY
+        value: "mv89-heb/kids-youtube-studio"
+      - key: GITHUB_ACTIONS_TOKEN
+        sync: false
