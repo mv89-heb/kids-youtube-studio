@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import random
 import shutil
 import subprocess
 import tempfile
@@ -29,7 +30,7 @@ from urllib.parse import quote
 
 import requests
 from google import genai
-from PIL import Image, ImageEnhance, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 from pydantic import BaseModel, Field
 
 from app.ai_media_studio import STUDIO_TTS_MODEL, generate_lyria_music, generate_omni_hero_clip
@@ -2211,6 +2212,7 @@ def run_video_pipeline(
             "duration_seconds": round(final_duration, 2),
             "file_size_mb": final_size_mb,
             "image_providers": sorted(image_providers_used),
+            "image_provider_mode": image_provider_mode,
             "tts_provider": "gemini-tts" if selected_tts_provider == "gemini" else "piper-he-noa",
             "video_engine": video_engine,
             "video_providers_planned": sorted({entry["video_provider"] for entry in scene_entries}),
@@ -2287,6 +2289,91 @@ def _default_motion_prompt(scene: Scene) -> str:
     )
 
 
+def _create_procedural_environment_keyframe(
+    output_path: Path,
+    scene_number: int,
+    setting_time: str,
+    image_prompt_en: str = "",
+) -> Path:
+    """Draw a character-free 16:9 meadow cutaway locally, with no image API call."""
+    rng = random.Random(3000 + scene_number)
+    width, height = VIDEO_WIDTH, VIDEO_HEIGHT
+    if setting_time == "sunset":
+        top, bottom = (74, 55, 119), (245, 158, 112)
+        far_hill, near_hill, ground = (91, 111, 91), (53, 91, 67), (42, 78, 54)
+        moon_color = (255, 225, 172)
+    else:
+        top, bottom = (12, 21, 54), (48, 69, 103)
+        far_hill, near_hill, ground = (43, 72, 73), (29, 58, 56), (19, 48, 43)
+        moon_color = (238, 237, 215)
+
+    image = Image.new("RGB", (width, height))
+    draw = ImageDraw.Draw(image)
+    for y in range(height):
+        t = y / max(1, height - 1)
+        color = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+        draw.line((0, y, width, y), fill=color)
+
+    is_night = setting_time == "night"
+    if is_night:
+        for _ in range(58):
+            x = rng.randint(18, width - 18)
+            y = rng.randint(18, 365)
+            radius = rng.choice((1, 1, 2, 2, 3))
+            star = rng.choice(((245, 242, 214), (204, 224, 245), (255, 232, 183)))
+            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=star)
+
+    moon_x = int(width * (0.76 if scene_number % 2 else 0.22))
+    moon_y = int(height * 0.22)
+    moon_r = 43 if is_night else 31
+    draw.ellipse((moon_x - moon_r - 9, moon_y - moon_r - 9, moon_x + moon_r + 9, moon_y + moon_r + 9), fill=(94, 111, 143) if is_night else (210, 137, 107))
+    draw.ellipse((moon_x - moon_r, moon_y - moon_r, moon_x + moon_r, moon_y + moon_r), fill=moon_color)
+
+    # Soft layered hills and meadow.
+    draw.polygon([(0, 470), (180, 405), (355, 470), (560, 410), (760, 468), (990, 390), (1280, 450), (1280, 720), (0, 720)], fill=far_hill)
+    draw.polygon([(0, 545), (230, 490), (440, 550), (700, 470), (920, 535), (1110, 475), (1280, 520), (1280, 720), (0, 720)], fill=near_hill)
+    draw.rectangle((0, 590, width, height), fill=ground)
+    draw.polygon([(535, 720), (625, 720), (684, 585), (650, 540), (620, 585)], fill=(105, 99, 78) if is_night else (171, 143, 102))
+
+    # Rounded tree silhouettes along the horizon.
+    for x, scale in ((70, 1.0), (210, 0.72), (1040, 0.85), (1190, 1.08)):
+        trunk_w = int(15 * scale)
+        trunk_h = int(86 * scale)
+        base_y = 515 + rng.randint(-12, 12)
+        trunk = (66, 57, 49) if is_night else (103, 76, 53)
+        canopy = (22, 48, 51) if is_night else (42, 83, 58)
+        draw.rectangle((x - trunk_w // 2, base_y - trunk_h, x + trunk_w // 2, base_y), fill=trunk)
+        for dx, dy, r in ((0, -trunk_h, 40), (-23, -trunk_h + 18, 29), (24, -trunk_h + 16, 31)):
+            radius = int(r * scale)
+            draw.ellipse((x + dx * scale - radius, base_y - trunk_h + dy * scale - radius,
+                          x + dx * scale + radius, base_y - trunk_h + dy * scale + radius), fill=canopy)
+
+    # Grass strokes, fireflies and flowers are deterministic per scene.
+    grass_color = (83, 121, 77) if is_night else (107, 142, 79)
+    for _ in range(210):
+        x = rng.randint(0, width - 1)
+        y = rng.randint(600, height - 2)
+        draw.line((x, y, x + rng.randint(-5, 5), y - rng.randint(5, 18)), fill=grass_color, width=2)
+
+    prompt = image_prompt_en.lower()
+    if "firefly" in prompt or "fireflies" in prompt:
+        for _ in range(18):
+            x = rng.randint(60, width - 60)
+            y = rng.randint(450, 640)
+            draw.ellipse((x - 4, y - 4, x + 4, y + 4), fill=(255, 224, 139))
+            draw.ellipse((x - 9, y - 9, x + 9, y + 9), outline=(142, 131, 86), width=1)
+    if "flower" in prompt or "flowers" in prompt:
+        for _ in range(22):
+            x = rng.randint(25, width - 25)
+            y = rng.randint(630, height - 10)
+            draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=(245, 215, 179))
+            draw.ellipse((x - 2, y - 2, x + 2, y + 2), fill=(244, 187, 91))
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output_path, format="JPEG", quality=92, optimize=True)
+    return output_path
+
+
 def _create_reused_scene_keyframe(
     master_image_path: Path,
     output_path: Path,
@@ -2356,7 +2443,13 @@ def run_animation_kit_pipeline(
         actual_voice_label = selected_voice if selected_tts_provider == "gemini" else "Noa (Piper Hebrew)"
         logger.info("Animation kit TTS provider resolved to %s.", selected_tts_provider)
         needs_gemini_text = storyboard_override is None
-        needs_gemini_image = os.getenv("GEMINI_IMAGE_FALLBACK_ENABLED", "false").strip().lower() == "true"
+        image_provider_mode = os.getenv("KAGGLE_IMAGE_PROVIDER", "local_reuse").strip().lower()
+        if image_provider_mode not in ("local_reuse", "external"):
+            raise ValueError(f"Unsupported KAGGLE_IMAGE_PROVIDER: {image_provider_mode}")
+        needs_gemini_image = (
+            image_provider_mode == "external"
+            and os.getenv("GEMINI_IMAGE_FALLBACK_ENABLED", "false").strip().lower() == "true"
+        )
         genai_client = _create_genai_client() if (needs_gemini_text or needs_gemini_image) else None
         if needs_gemini_text and genai_client is None:
             raise RuntimeError("GEMINI_API_KEY is required for story generation when no storyboard JSON is supplied.")
@@ -2419,30 +2512,57 @@ def run_animation_kit_pipeline(
                 {"current_scene": idx, "total_scenes": total_scenes},
             )
             scene_img_path = work_dir / f"scene_{idx:03d}.jpg"
-            try:
-                provider = generate_image_with_fallback(
-                    prompt=scene.image_prompt_en,
-                    output_path=scene_img_path,
-                    reference_image_path=char_ref_path,
-                    character_anchor=storyboard.character_visual_anchor_en,
-                    client=genai_client,
-                    seed=2000 + idx,
-                )
-            except Exception as image_error:
-                if not char_ref_path.is_file():
-                    raise
-                _create_reused_scene_keyframe(
-                    master_image_path=char_ref_path,
-                    output_path=scene_img_path,
-                    scene_number=scene.scene_number,
-                    setting_time=scene.setting_time,
-                )
-                provider = "master-reference-reuse"
-                logger.warning(
-                    "Scene %s reused the master character keyframe; no second image provider was called (%s).",
-                    scene.scene_number,
-                    type(image_error).__name__,
-                )
+            if image_provider_mode == "local_reuse":
+                if scene.visual_role == "environment_broll":
+                    _create_procedural_environment_keyframe(
+                        output_path=scene_img_path,
+                        scene_number=scene.scene_number,
+                        setting_time=scene.setting_time,
+                        image_prompt_en=scene.image_prompt_en,
+                    )
+                    provider = "procedural-environment"
+                else:
+                    _create_reused_scene_keyframe(
+                        master_image_path=char_ref_path,
+                        output_path=scene_img_path,
+                        scene_number=scene.scene_number,
+                        setting_time=scene.setting_time,
+                    )
+                    provider = "master-reference-reuse"
+            else:
+                try:
+                    provider = generate_image_with_fallback(
+                        prompt=scene.image_prompt_en,
+                        output_path=scene_img_path,
+                        reference_image_path=char_ref_path,
+                        character_anchor=storyboard.character_visual_anchor_en,
+                        client=genai_client,
+                        seed=2000 + idx,
+                    )
+                except Exception as image_error:
+                    if not char_ref_path.is_file():
+                        raise
+                    if scene.visual_role == "environment_broll":
+                        _create_procedural_environment_keyframe(
+                            output_path=scene_img_path,
+                            scene_number=scene.scene_number,
+                            setting_time=scene.setting_time,
+                            image_prompt_en=scene.image_prompt_en,
+                        )
+                        provider = "procedural-environment"
+                    else:
+                        _create_reused_scene_keyframe(
+                            master_image_path=char_ref_path,
+                            output_path=scene_img_path,
+                            scene_number=scene.scene_number,
+                            setting_time=scene.setting_time,
+                        )
+                        provider = "master-reference-reuse"
+                    logger.warning(
+                        "Scene %s used a local keyframe fallback after image provider failure (%s).",
+                        scene.scene_number,
+                        type(image_error).__name__,
+                    )
             image_providers_used.add(provider)
 
             report(
@@ -2534,6 +2654,7 @@ def run_animation_kit_pipeline(
             "youtube_description": youtube_description,
             "scene_count": total_scenes,
             "image_providers": sorted(image_providers_used),
+            "image_provider_mode": image_provider_mode,
             "tts_provider": "gemini-tts" if selected_tts_provider == "gemini" else "piper-he-noa",
             "video_engine": video_engine,
             "video_providers_planned": sorted({entry["video_provider"] for entry in scene_entries}),
