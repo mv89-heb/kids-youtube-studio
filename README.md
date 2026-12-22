@@ -14,7 +14,7 @@
 - **סדרת "החבר הקטן" מובנית:** נעילת דמות קבועה באמצעות תמונת מאסטר (`assets/world_kids_character_master.jpg`) + 10 פרקי השקה לבחירה בלחיצה אחת וכפתור להצעת פרקים חדשים.
 - **תסריט ו-Storyboard בעברית:** Structured Output עם Pydantic דרך `google-genai` (מודל יחיד שמוגדר ב-`GEMINI_TEXT_MODEL`, ורק לאחר אימות מכסה חינמית לחשבון ולמודל המדויק. אין מעבר אוטומטי למודל אחר).
 - **איורי 16:9 עם עקביות דמות:** ספק התמונות החינמי Pollinations נבדק ראשון, ורק לאחר אימות מכסה $0 נפרדת. Gemini Image הוא מוצא אחרון בלבד: הוא לא יופעל אלא אם `GEMINI_IMAGE_FALLBACK_ENABLED=true` וגם קיימת הוכחת מכסה $0 עדכנית למודל המדויק. הדגל אינו מתיר שימוש בתשלום.
-- **קריינות בעברית:** Gemini 3.8 TTS (מודל TTS יחיד שאומת כ-$0, ללא מעבר אוטומטי למודל אחר) דרך `google-genai` Interactions API בקולות `Sulafat`, `Vindemiatrix`, `Achird`, `Leda`, עם מדידת אורך מדויקת דרך `ffprobe`.
+- **קריינות בעברית:** במסלול Kaggle החינמי ברירת המחדל היא Piper Noa מקומי (עברית, CPU-friendly, רישיון קול CC BY 4.0 עם ייחוס); אין קריאת Gemini TTS. Gemini TTS נשאר אופציה רק כאשר מכסת $0 למודל המדויק אומתה. במסלול Piper מדובר בקול מספר יחיד, לא בדיבוב רב-דמויות.
 - **עריכת וידאו ב-FFmpeg:** קליפים באיכות `720p` (`1280x720`) ב-`24fps` באורך הקריינות + `0.45` שניות, תנועת מצלמה עדינה (`zoompan` לסירוגין Zoom-In / Zoom-Out, מותאם לזיכרון Render Free), איחוד ב-`concat`, ומיקס מוזיקת רקע מאומתת רישיון (`assets/bg_music.mp3`) רק כאשר `BG_MUSIC_LICENSE_CONFIRMED=true`.
 - **פרסום ליוטיוב:** Resumable Upload דרך פרויקט Google Cloud ייעודי להעלאה בלבד, שמזהה הפרויקט שלו מתחיל ב-`mfk110-`, עם `selfDeclaredMadeForKids: true` וקטגוריה 27. פרטי OAuth נפרדים מהסטודיו.
 - **הגנת זכויות:** כל העלאה חסומה עד שקובץ `assets/content_rights_manifest.json` כולל אישור מפורש, ספקים, רישיונות וקישורי ראיות עבור יצירת התמונות והקריינות.
@@ -34,6 +34,9 @@
 - **שוטי אווירה (`environment_broll`):** CogVideoX-2B Text-to-Video יוצר שוטי טבע, חפצים וסביבה ללא דמויות. ב-Kaggle T4 הוא מופעל עם INT8 quantization; במעבד GPU שאינו נתמך הנתב חוזר ל-LTX.
 - **רציפות וזכויות:** כאשר אין ספק תמונות חינמי מאומת, המערכת עושה שימוש חוזר בתמונת המאסטר עם חיתוך/צבע עדין — לא שולחת בקשת תמונה נוספת ולא מפעילה Gemini אוטומטית.
 - **Audit:** ה-Kaggle kernel שומר `video_manifest.json` עם המודל שבוצע בפועל לכל סצנה.
+- **קריינות ללא Gemini:** `KAGGLE_TTS_PROVIDER=piper-he-noa` מפיק WAV בעברית מקומית. קול Noa מבוסס על [thewh1teagle/piper-he-noa](https://huggingface.co/thewh1teagle/piper-he-noa), ברישיון CC BY 4.0; יש להוסיף ייחוס מתאים לפני פרסום.
+- **תסריט מוכן:** `assets/episodes/moonlit_meadow_18_scene.json` מספק פרק מקורי בן 18 סצנות. ברירת המחדל ב-workflow משתמשת בו, ולכן אין צורך ב-Gemini Text. כאשר אין מכסת תמונות חינמית, המערכת משתמשת מחדש בתמונת המאסטר ואינה שולחת בקשת Gemini Image.
+- **הגנת פרסום:** `AUTO_PUBLISH_ENABLED=false` ו-`auto_upload=false` נשארים ברירת המחדל; manifest הזכויות עדיין חוסם העלאה עד בדיקת בעלים.
 
 ב-GitHub Actions → **Kaggle Free GPU Animated Episode** אפשר לבחור `hybrid`, `ltx` או `cogvideox`. ברירת המחדל היא `hybrid`. CogVideoX-2B מפיק קליפים של כ-6 שניות, 8fps, 720×480, ומקבל פרומפטים באנגלית בלבד. המודל ברישיון Apache 2.0. הוא עדיין דורש benchmark בחשבון Kaggle בפועל; סטטוס הקוד אינו הוכחה שהמכסה או זמן הריצה זמינים.
 
