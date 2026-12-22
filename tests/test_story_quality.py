@@ -16,7 +16,15 @@ def test_story_checks_are_advisory_and_preserve_hebrew():
     assert age_guidance("3-5") != age_guidance("5-8")
 
 
-def test_generated_story_requests_plan_and_accepts_older_schema():
+def test_generated_story_requests_plan_and_accepts_older_schema(monkeypatch):
+    from datetime import datetime, timezone
+
+    monkeypatch.setenv("GEMINI_TEXT_FREE_QUOTA_VERIFIED", "true")
+    monkeypatch.setenv("GEMINI_TEXT_FREE_QUOTA_REMAINING", "5")
+    monkeypatch.setenv("GEMINI_TEXT_FREE_QUOTA_COST_USD", "0")
+    monkeypatch.setenv("GEMINI_TEXT_FREE_QUOTA_CHECKED_AT", datetime.now(timezone.utc).isoformat())
+    monkeypatch.setenv("GEMINI_TEXT_FREE_QUOTA_SOURCE", "https://aistudio.google.com/")
+    monkeypatch.setenv("GEMINI_TEXT_FREE_QUOTA_MODELS", "gemini-4-hydrogen")
     old = Storyboard(
         youtube_title="כדור בגינה", youtube_description="סיפור", tags=["ילדים"],
         character_visual_anchor_en="A blue character",

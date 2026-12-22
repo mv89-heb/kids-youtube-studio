@@ -42,6 +42,9 @@ from app.pipeline import (
 )
 from app.youtube_uploader import check_youtube_oauth
 from app.rights import publication_rights_readiness
+from app.video_hub import evaluate_execution, list_providers
+from app.video_hub_planner import build_episode_plan
+from app.provider_entitlements import ProviderExecutionBlocked, require_free_quota
 from app import automation_store
 from app.series import (
     LAUNCH_EPISODES,
@@ -146,6 +149,65 @@ def require_studio_auth(
         )
 
 
+@app.get("/api/video-hub/providers", dependencies=[Depends(require_studio_auth)])
+async def video_hub_providers():
+    """Return the provider catalog without exposing secrets or claiming unverified free access."""
+    providers = list_providers()
+    quota_checks = get_ai_media_readiness().get("quota_status", {})
+    counts = {}
+    for provider in providers:
+        status = provider["status"]
+        counts[status] = counts.get(status, 0) + 1
+    return {
+        "monetary_ceiling_usd": 0.0,
+        "generation_enabled": False,
+        "provider_count": len(providers),
+        "status_counts": counts,
+        "quota_checks": quota_checks,
+        "providers": providers,
+        "policy": [
+            "Unknown or stale quota blocks execution.",
+            "Website credits never imply API credits.",
+            "No paid fallback, trials, purchases or card entry.",
+            "Provider execution remains disabled until trusted server-side quota and license evidence are configured.",
+        ],
+    }
+
+
+@app.post("/api/video-hub/preflight", dependencies=[Depends(require_studio_auth)])
+async def video_hub_preflight(payload: dict):
+    """Evaluate a proposed operation without accepting client-supplied quota/license evidence."""
+    provider_id = str(payload.get("provider_id", "")).strip()
+    task = str(payload.get("task", "")).strip()
+    if not provider_id or len(provider_id) > 80 or not task or len(task) > 80:
+        raise HTTPException(status_code=422, detail="נדרש provider_id ו-task תקינים.")
+    decision = evaluate_execution(
+        provider_id,
+        task,
+        quota=None,
+        license_approved=False,
+    )
+    return decision.public_dict()
+
+
+@app.post("/api/video-hub/plan", dependencies=[Depends(require_studio_auth)])
+async def video_hub_plan(payload: dict):
+    """Create a CPU-only long-form scene plan; this endpoint never renders media."""
+    duration = payload.get("duration_minutes", 5)
+    scene_duration = payload.get("scene_duration_seconds", 10)
+    segment_minutes = payload.get("segment_minutes", 5)
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in (duration, scene_duration, segment_minutes)):
+        raise HTTPException(status_code=422, detail="משך הפרק ומשך הסצנה חייבים להיות מספרים שלמים.")
+    try:
+        return build_episode_plan(
+            duration,
+            scene_duration_seconds=scene_duration,
+            segment_minutes=segment_minutes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
 @app.exception_handler(StarletteHTTPException)
 async def studio_http_exception_handler(request: Request, exc: StarletteHTTPException):
     accept = (request.headers.get("accept") or "").lower()
@@ -230,6 +292,12 @@ async def studio_logout():
     response = RedirectResponse(url="/login", status_code=303)
     response.delete_cookie(key=_SESSION_COOKIE_NAME, path="/")
     return response
+
+
+@app.get("/video-hub", dependencies=[Depends(require_studio_auth)], response_class=HTMLResponse)
+async def video_hub_page():
+    """Serve the authenticated AI Video Hub provider dashboard."""
+    return FileResponse(BASE_DIR / "templates" / "video_hub.html", media_type="text/html")
 
 
 @app.get("/cinematic-world", dependencies=[Depends(require_studio_auth)], response_class=HTMLResponse)
@@ -432,7 +500,9 @@ def _now_full_24h() -> str:
 
 
 def _env_readiness() -> dict:
-    gemini_ready = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    gemini_key_configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    ai_media = get_ai_media_readiness()
+    gemini_ready = gemini_key_configured and ai_media.get("free_quota_ready", False)
     youtube_ready = (
         all(bool(os.getenv(key, "").strip()) for key in (
             "YOUTUBE_UPLOAD_CLIENT_ID",
@@ -443,11 +513,11 @@ def _env_readiness() -> dict:
     )
     bg_music_ready = is_bg_music_ready()
     canva = get_canva_readiness()
-    ai_media = get_ai_media_readiness()
     github_cloud_ready = bool(os.getenv("GITHUB_ACTIONS_TOKEN", "").strip())
     rights = publication_rights_readiness()
     return {
         "gemini_ready": gemini_ready,
+        "gemini_key_configured": gemini_key_configured,
         "youtube_ready": youtube_ready,
         "bg_music_ready": bg_music_ready,
         "github_cloud_ready": github_cloud_ready,
@@ -970,6 +1040,11 @@ async def dispatch_github_episode(payload: DispatchGithubRequest):
         }
         ok_msg = "הפקת 2D מהירה (4 vCPU, 24fps + Short 9:16 + Thumbnail) שוגרה בהצלחה ל-GitHub Actions!"
 
+    try:
+        require_free_quota("GITHUB_ACTIONS", "github-hosted-runners")
+    except ProviderExecutionBlocked as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
     body = {"ref": "main", "inputs": inputs}
     try:
         resp = _requests.post(
@@ -1367,8 +1442,10 @@ async def preview_storyboard(payload: GenerateRequest):
     import asyncio
 
     readiness = _env_readiness()
-    if not readiness["gemini_ready"]:
+    if not readiness["gemini_key_configured"]:
         raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
+    if not readiness["gemini_ready"]:
+        raise HTTPException(status_code=503, detail="תצוגת התסריט חסומה: לא אומתה מכסה חינמית עדכנית ל-Gemini Text.")
     use_cartoon_tv = payload.animation_mode == "cartoon_tv"
     use_bg_only = use_cartoon_tv or payload.animation_mode == "puppet_2d"
     try:
@@ -1390,7 +1467,7 @@ async def preview_storyboard(payload: GenerateRequest):
 @app.post("/api/generate", dependencies=[Depends(require_studio_auth)])
 async def start_generation(payload: GenerateRequest):
     readiness = _env_readiness()
-    if not readiness["gemini_ready"]:
+    if not readiness["gemini_key_configured"]:
         raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
     if payload.auto_upload and not readiness["youtube_ready"]:
         raise HTTPException(
@@ -1450,6 +1527,11 @@ async def start_generation(payload: GenerateRequest):
                 status_code=429,
                 detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.",
             )
+        if not readiness["gemini_ready"]:
+            raise HTTPException(
+                status_code=503,
+                detail="יצירת מדיה חסומה: לא אומתה מכסה חינמית עדכנית בעלות $0 לכל מודלי הטקסט, התמונות והקריינות.",
+            )
         _JOBS[job_id] = job_record
         if len(_JOBS) > MAX_STORED_JOBS:
             oldest_key = next(iter(_JOBS))
@@ -1475,7 +1557,7 @@ async def start_generation(payload: GenerateRequest):
 async def start_animation_kit(payload: GenerateRequest):
     """Generate a downloadable Animation Kit (images + Hebrew WAV narration + I2V motion prompts)."""
     readiness = _env_readiness()
-    if not readiness["gemini_ready"]:
+    if not readiness["gemini_key_configured"]:
         raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
 
     job_id = uuid.uuid4().hex[:12]
@@ -1518,6 +1600,11 @@ async def start_animation_kit(payload: GenerateRequest):
             raise HTTPException(
                 status_code=429,
                 detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.",
+            )
+        if not readiness["gemini_ready"]:
+            raise HTTPException(
+                status_code=503,
+                detail="יצירת מדיה חסומה: לא אומתה מכסה חינמית עדכנית בעלות $0 לכל מודלי הטקסט, התמונות והקריינות.",
             )
         _JOBS[job_id] = job_record
         if len(_JOBS) > MAX_STORED_JOBS:

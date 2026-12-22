@@ -1,7 +1,7 @@
-"""Next-gen Gemini AI Media Studio module: Lyria 3.5 Music + Omni 1.2 Flash Hero Video + Flash TTS.
+"""Gemini media tools with strict account-attested zero-cost execution gates.
 
-All calls use the current `google-genai` (>= 3.5.0) Interactions API with graceful
-fallback so $0 workflows never fail when paid/preview tiers are unavailable.
+All generation calls require fresh model-specific $0 quota evidence. Automatic
+model/provider fallback is intentionally disabled to prevent surprise billing.
 
 CLI usage:
     python -m app.ai_media_studio theme-song --output assets/theme_song.mp3
@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from google import genai
+from app.provider_entitlements import free_quota_status, require_free_quota
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ STUDIO_TTS_MODEL = "gemini-3.8-flash-tts"
 MOOD_PROMPTS: dict[str, str] = {
     "playful": (
         "Warm acoustic children's TV cartoon underscore, playful pizzicato strings, soft marimba, "
-        "gentle ukulele, lighthearted cheerful melody, cozy Bluey-inspired warmth, clean instrumental, "
+        "gentle ukulele, lighthearted cheerful melody, cozy contemporary preschool television warmth, clean instrumental, "
         "no vocals, smooth loopable feel, 98 BPM."
     ),
     "wonder": (
@@ -101,7 +102,8 @@ def generate_lyria_music(
     output_format: Literal["mp3", "wav"] = "mp3",
     client: Optional[genai.Client] = None,
 ) -> Path:
-    """Generate original copyright-free episode music or theme song using Lyria 3.5."""
+    """Generate original episode music only after a fresh $0 entitlement check."""
+    require_free_quota("GEMINI_LYRIA", LYRIA_MODEL)
     genai_client = client or _get_client()
     prompt = (custom_prompt or "").strip() or MOOD_PROMPTS.get(mood, MOOD_PROMPTS["playful"])
     mime = "audio/wav" if output_format == "wav" else "audio/mpeg"
@@ -166,6 +168,7 @@ def generate_omni_hero_clip(
     Uses natural-language media binding (no deprecated tags) and supports
     first-frame animation plus up to 6 character/environment reference images.
     """
+    require_free_quota("GEMINI_OMNI", OMNI_VIDEO_MODEL)
     genai_client = client or _get_client()
     dur = max(3, min(15, int(duration_seconds)))
 
@@ -188,7 +191,7 @@ def generate_omni_hero_clip(
     full_prompt = (
         f"{' '.join(natural_prefix_parts)} "
         f"In a single unbroken shot with no scene cuts: {prompt}. "
-        "Smooth fluid Pixar-inspired children's animation, gentle warm lighting, subtle ambient sound effects, no dialogue."
+        "Smooth fluid original 3D children's animation, gentle warm lighting, subtle ambient sound effects, no dialogue."
     ).strip()
     input_blocks.append({"type": "text", "text": full_prompt})
 
@@ -215,8 +218,26 @@ def generate_omni_hero_clip(
 def get_ai_media_readiness() -> dict:
     """Return non-secret AI Studio media feature flags for the authenticated UI."""
     gemini_ready = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    quota_status = {
+        "text": free_quota_status(
+            "GEMINI_TEXT",
+            os.getenv("GEMINI_TEXT_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen",
+        ),
+        "image": free_quota_status(
+            "GEMINI_IMAGE",
+            os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-lite-image").strip() or "gemini-3.1-flash-lite-image",
+        ),
+        "tts": free_quota_status(
+            "GEMINI_TTS",
+            os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts").strip() or "gemini-3.8-flash-lite-tts",
+        ),
+        "lyria": free_quota_status("GEMINI_LYRIA", LYRIA_MODEL),
+        "omni": free_quota_status("GEMINI_OMNI", OMNI_VIDEO_MODEL),
+    }
     return {
         "gemini_ready": gemini_ready,
+        "free_quota_ready": all(quota_status[key]["verified"] for key in ("text", "image", "tts")),
+        "quota_status": quota_status,
         "lyria_enabled": os.getenv("ENABLE_LYRIA_MUSIC", "false").strip().lower() == "true",
         "omni_hero_enabled": os.getenv("ENABLE_OMNI_HERO_SHOTS", "false").strip().lower() == "true",
         "studio_tts_enabled": os.getenv("GEMINI_TTS_QUALITY", "standard").strip().lower() == "studio",

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Video Hub — Kids YouTube Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#080c14;--panel:#111827;--panel2:#172033;--line:rgba(148,163,184,.18);--text:#f1f5f9;--muted:#9aa9bd;--accent:#818cf8;--green:#4ade80;--amber:#fbbf24;--red:#fb7185}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 "Segoe UI",Arial,sans-serif;padding:24px}
+main{max-width:1180px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+h1{font-size:clamp(1.6rem,3vw,2.2rem);margin:0}h2{font-size:1.15rem;margin:0 0 12px}.sub{color:var(--muted);margin:6px 0 0}
+a{color:#c7d2fe;text-decoration:none}a:hover{text-decoration:underline}.back{border:1px solid var(--line);border-radius:10px;padding:8px 13px}
+.notice{background:#1b2434;border:1px solid rgba(251,191,36,.3);border-radius:14px;padding:14px 16px;margin:18px 0}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.stat,.provider{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px}
+.stat strong{display:block;font-size:1.55rem;font-variant-numeric:tabular-nums}.stat span{color:var(--muted);font-size:.84rem}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0}
+input,select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+input{flex:1;min-width:190px}select{min-width:160px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.provider{display:flex;flex-direction:column;gap:9px;min-height:190px}.provider h3{font-size:1rem;margin:0}.meta{color:var(--muted);font-size:.82rem}
+.badge{display:inline-flex;align-self:flex-start;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:.75rem;color:var(--amber)}
+.badge.ready_free{color:var(--green)}.badge.paid_blocked,.badge.license_blocked{color:var(--red)}.badge.manual_only{color:#c4b5fd}
+.notes{font-size:.87rem;color:#d1d5db;flex:1}
+button{border:1px solid rgba(129,140,248,.4);background:#28345a;color:#eef2ff;border-radius:9px;padding:8px 12px;font:inherit;cursor:pointer}
+button:hover{background:#354477}.result{border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:.82rem}
+.empty{grid-column:1/-1;padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:14px}
+footer{color:var(--muted);font-size:.8rem;margin:22px 0}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){body{padding:15px}.grid{grid-template-columns:1fr}.stats{gap:8px}.stat{padding:11px}}
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+<div><h1>AI Video Hub</h1><p class="sub">מרכז ניהול למנועי וידאו, אנימציה, קריינות והרכבה</p></div>
+<a class="back" href="/">חזרה לסטודיו ←</a>
+</header>
+<section class="notice"><strong>הגנת תקציב פעילה — $0.00</strong><br>המערכת מציגה ספקים ומצב אימות בלבד. אין כרגע הפעלת יצירה דרך המסך הזה. ספק ללא מכסה עדכנית ורישיון מאומת נשאר חסום. קרדיטים באתר אינם קרדיטים ל־API.</section>
+<section class="stats" id="stats"><div class="stat"><strong>—</strong><span>ספקים בקטלוג</span></div><div class="stat"><strong>—</strong><span>חסומים / לא מאומתים</span></div><div class="stat"><strong>—</strong><span>ידניים בלבד</span></div><div class="stat"><strong>$0</strong><span>תקרת עלות</span></div></section>
+<section class="notice" id="quotaChecks"><strong>מצב אימות מכסות</strong><div id="quotaRows" class="meta">טוען בדיקות מכסה…</div></section>
+<div class="toolbar">
+<input id="search" type="search" placeholder="חיפוש ספק או מודל..." aria-label="חיפוש ספק">
+<select id="status" aria-label="סינון לפי סטטוס"><option value="">כל הסטטוסים</option><option value="unknown_blocked">לא מאומת</option><option value="paid_blocked">חסום בתשלום</option><option value="manual_only">ידני בלבד</option><option value="ready_free">כלי עזר חינמי</option><option value="license_blocked">חסום רישוי</option></select>
+<select id="type" aria-label="סינון לפי סוג"><option value="">כל סוגי הכלים</option><option value="api">API</option><option value="kaggle">Kaggle / GPU</option><option value="local">מקומי</option><option value="manual">ידני</option><option value="utility">כלי עריכה</option></select>
+</div>
+<div class="grid" id="providers"><div class="empty">טוען את קטלוג הספקים…</div></div>
+<section class="notice" style="margin-top:24px">
+<h2>מתכנן פרקים ארוכים — 1 עד 30 דקות</h2>
+<p class="sub">בונה חלוקה לסצנות ולמקטעים של עד 5 דקות. זהו תכנון CPU בלבד — לא נשלחת בקשת יצירה ולא נצרכים קרדיטים.</p>
+<div class="toolbar"><label for="duration">משך הפרק בדקות</label><input id="duration" type="number" min="1" max="30" value="10" style="max-width:130px;flex:0 0 130px"><button id="makePlan" type="button">בנה תוכנית סצנות</button></div>
+<div id="planResult" class="result" aria-live="polite">עדיין לא נוצרה תוכנית.</div>
+</section>
+<footer>הקטלוג הוא מפת דרכים טכנית, לא הבטחה שכל כלי זמין בחינם או דרך API. כל שינוי סטטוס מחייב ראיות רשמיות ועדכניות.</footer>
+</main>
+<script>
+const labels={ready_free:"כלי עזר חינמי",limited_free:"חינמי במכסה מוגבלת",manual_only:"ידני בלבד",paid_blocked:"חסום — בתשלום",unknown_blocked:"חסום — לא אומת",license_blocked:"חסום — רישוי",unsupported:"לא נתמך"};
+let items=[];
+const $=id=>document.getElementById(id);
+function render(){
+ const q=$("search").value.trim().toLowerCase(),s=$("status").value,t=$("type").value;
+ const shown=items.filter(p=>(!s||p.status===s)&&(!t||p.adapter_type===t)&&(!q||[p.name,p.model,p.provider_id,p.notes].join(" ").toLowerCase().includes(q)));
+ const root=$("providers");root.replaceChildren();
+ if(!shown.length){const empty=document.createElement("div");empty.className="empty";empty.textContent="לא נמצאו ספקים מתאימים.";root.append(empty);return}
+ for(const p of shown){
+  const card=document.createElement("article");card.className="provider";
+  const h=document.createElement("h3");h.textContent=p.name;card.append(h);
+  const model=document.createElement("div");model.className="meta";model.textContent=p.model+" · "+p.adapter_type.toUpperCase();card.append(model);
+  const badge=document.createElement("span");badge.className="badge "+p.status;badge.textContent=labels[p.status]||p.status;card.append(badge);
+  const tasks=document.createElement("div");tasks.className="meta";tasks.textContent="פעולות: "+p.tasks.join(", ");card.append(tasks);
+  const notes=document.createElement("div");notes.className="notes";notes.textContent=p.notes;card.append(notes);
+  const btn=document.createElement("button");btn.type="button";btn.textContent="בדיקת זכאות לביצוע";btn.addEventListener("click",()=>preflight(p,btn));card.append(btn);
+  const result=document.createElement("div");result.className="result";result.hidden=true;card.append(result);
+  root.append(card);
+ }
+}
+async function preflight(p,btn){
+ const result=btn.parentElement.querySelector(".result");btn.disabled=true;btn.textContent="בודק…";
+ try{
+  const response=await fetch("/api/video-hub/preflight",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider_id:p.provider_id,task:p.tasks[0]})});
+  const data=await response.json();result.hidden=false;
+  result.textContent=data.allowed?"הפעולה אושרה לפי מדיניות התקציב והרישוי.":(data.reasons||["הפעולה חסומה."]).join(" ");
+ }catch(e){result.hidden=false;result.textContent="לא ניתן להשלים בדיקת זכאות כרגע."}
+ finally{btn.disabled=false;btn.textContent="בדיקת זכאות לביצוע"}
+}
+async function load(){
+ try{
+  const response=await fetch("/api/video-hub/providers",{credentials:"same-origin"});
+  if(!response.ok)throw new Error("auth");
+  const data=await response.json();items=data.providers||[];
+  const counts=data.status_counts||{};const blocked=items.filter(p=>p.status!=="ready_free").length;
+  const quotaRows=$("quotaRows");quotaRows.replaceChildren();
+  const quotaLabels={text:"Gemini טקסט",image:"Gemini תמונות",tts:"Gemini קריינות",lyria:"Lyria מוזיקה",omni:"Gemini וידאו"};
+  Object.entries(data.quota_checks||{}).forEach(([key,check])=>{
+   const line=document.createElement("p");line.style.margin="6px 0";
+   const state=document.createElement("strong");state.textContent=(quotaLabels[key]||key)+": "+(check.verified?"מכסה מאומתת":"חסום");
+   const detail=document.createElement("span");detail.textContent=check.verified?" · יתרה ועלות אפס אומתו":(" · "+(check.reasons||[]).join(" "));
+   line.append(state,detail);quotaRows.append(line);
+  });
+  $("stats").innerHTML="";
+  [[items.length,"ספקים בקטלוג"],[blocked,"חסומים / לא מאומתים"],[counts.manual_only||0,"ידניים בלבד"],["$0","תקרת עלות"]].forEach(([n,l])=>{const d=document.createElement("div");d.className="stat";const b=document.createElement("strong");b.textContent=n;const s=document.createElement("span");s.textContent=l;d.append(b,s);$("stats").append(d)});
+  render();
+ }catch(e){$("providers").textContent="לא ניתן לטעון את הקטלוג. יש להתחבר מחדש לסטודיו."}
+}
+async function makePlan(){
+ const button=$("makePlan"),out=$("planResult"),duration=Number($("duration").value);
+ button.disabled=true;button.textContent="בונה תוכנית…";
+ try{
+  const response=await fetch("/api/video-hub/plan",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({duration_minutes:duration})});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||"שגיאה");
+  out.replaceChildren();
+  const summary=document.createElement("strong");summary.textContent=data.duration_minutes+" דקות · "+data.scene_count+" סצנות · "+data.segment_count+" מקטעים";out.append(summary);
+  const list=document.createElement("ul");
+  data.segments.forEach(segment=>{const li=document.createElement("li");li.textContent="מקטע "+segment.segment_number+": סצנות "+segment.first_scene+"–"+segment.last_scene+" · "+Math.floor(segment.duration_seconds/60)+" דקות";list.append(li)});
+  out.append(list);
+  const note=document.createElement("p");note.textContent=data.note;out.append(note);
+ }catch(e){out.textContent=e.message||"לא ניתן לבנות תוכנית."}
+ finally{button.disabled=false;button.textContent="בנה תוכנית סצנות"}
+}
+$("makePlan").addEventListener("click",makePlan);
+$("search").addEventListener("input",render);$("status").addEventListener("change",render);$("type").addEventListener("change",render);load();
+</script>
+</body>
+</html>

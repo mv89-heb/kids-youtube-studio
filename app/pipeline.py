@@ -2,10 +2,8 @@
 
 Handles:
 1. Hebrew kids storyboard & script generation via google-genai Structured Output.
-2. Character reference + 16:9 (1280x720) scene illustrations via gemini-3.1-flash-lite-image
-   with automatic $0 fallback to Pollinations on quota/payment errors (402/429).
-3. Commercial-ready Hebrew TTS narration via Gemini 3.8 TTS (gemini-3.8-flash-lite-tts
-   with fallback to gemini-3.8-flash-tts) + exact duration probing via ffprobe.
+2. Character reference + scene illustrations through one explicitly attested zero-cost provider/model.
+3. Hebrew TTS narration through one explicitly attested zero-cost model; no automatic paid/model fallback.
 4. Per-scene 720p/24fps zoompan clips (Render Free memory-safe) + FFmpeg concat +
    optional license-verified assets/bg_music.mp3 mix.
 5. Guaranteed temporary directory cleanup (/tmp/{job_id}) inside a finally block.
@@ -50,6 +48,7 @@ from app.cartoon_engine import (
 from app.puppet_animator import _escape_ffmpeg_filter_path, _format_ass_time, create_puppet_scene_clip
 from app.cinematic_edit import bridge_clips
 from app.rights import is_provider_approved_for_upload
+from app.provider_entitlements import require_free_quota
 from app.series import (
     CHARACTER_ANCHOR_2D_TV_EN,
     CHARACTER_ANCHOR_EN,
@@ -350,7 +349,7 @@ def _build_text_model_candidates() -> list[str]:
     """Return ordered deduplicated text model candidates with automatic fallback."""
     primary = os.getenv("GEMINI_TEXT_MODEL", DEFAULT_TEXT_MODEL).strip() or DEFAULT_TEXT_MODEL
     candidates: list[str] = []
-    for model_name in (primary, *TEXT_MODEL_FALLBACKS):
+    for model_name in (primary,):
         if model_name and model_name not in candidates:
             candidates.append(model_name)
     return candidates
@@ -366,9 +365,7 @@ def _build_tts_model_candidates(studio_override: Optional[bool] = None) -> list[
     configured = os.getenv("GEMINI_TTS_MODEL", "").strip()
     primary = configured or (STUDIO_TTS_MODEL if studio_mode else DEFAULT_TTS_MODEL)
     order = (
-        (primary, DEFAULT_TTS_MODEL, *TTS_MODEL_FALLBACKS)
-        if studio_mode
-        else (primary, *TTS_MODEL_FALLBACKS)
+        (primary,)
     )
     candidates: list[str] = []
     for model_name in order:
@@ -409,7 +406,7 @@ def generate_storyboard(
     concise_animated_shots: bool = False,
     cartoon_dialogue_mode: bool = False,
 ) -> Storyboard:
-    """Generate a structured Hebrew kids storyboard via google-genai Interactions API."""
+    """Generate a structured Hebrew kids storyboard via one attested Gemini model."""
     genai_client = client or _create_genai_client()
     if genai_client is None:
         raise RuntimeError(
@@ -517,6 +514,7 @@ def generate_storyboard(
 
     for idx, candidate_model in enumerate(candidate_models):
         try:
+            require_free_quota("GEMINI_TEXT", candidate_model)
             interaction = genai_client.interactions.create(
                 model=candidate_model,
                 input=prompt,
@@ -575,11 +573,8 @@ def _download_pollinations_image(
     width: int = VIDEO_WIDTH,
     height: int = VIDEO_HEIGHT,
 ) -> Path:
-    """Download an illustration from Pollinations ($0 fallback).
-
-    Supports optional `POLLINATIONS_API_KEY` for higher rate limits and
-    automatically respects Pollinations free-tier `Retry after Xs` cooldowns.
-    """
+    """Download one illustration only after a fresh, account-attested $0 quota check."""
+    require_free_quota("POLLINATIONS_IMAGE", "pollinations-image")
     encoded_prompt = quote(prompt, safe="")
     url = (
         f"https://image.pollinations.ai/prompt/{encoded_prompt}"
@@ -592,7 +587,7 @@ def _download_pollinations_image(
         headers["Authorization"] = f"Bearer {pollinations_key}"
 
     last_error: Optional[Exception] = None
-    for attempt in range(1, 5):
+    for attempt in range(1, 2):
         try:
             resp = requests.get(url, timeout=90, headers=headers)
             if resp.status_code in (402, 429, 503):
@@ -607,7 +602,7 @@ def _download_pollinations_image(
                     wait_seconds,
                 )
                 last_error = RuntimeError(f"HTTP {resp.status_code}: {body_text}")
-                if attempt < 4:
+                if attempt < 1:
                     time.sleep(wait_seconds)
                     continue
                 resp.raise_for_status()
@@ -620,7 +615,7 @@ def _download_pollinations_image(
         except Exception as exc:
             last_error = exc
             logger.warning("Pollinations attempt %d/4 failed: %s", attempt, exc)
-            if attempt < 4:
+            if attempt < 1:
                 time.sleep(3 * attempt)
 
     raise RuntimeError(f"כשל בהפקת תמונה דרך Pollinations: {last_error}") from last_error
@@ -636,11 +631,11 @@ def generate_image_with_fallback(
     width: int = VIDEO_WIDTH,
     height: int = VIDEO_HEIGHT,
 ) -> Literal["gemini", "pollinations"]:
-    """Generate a 16:9 (1280x720) illustration using Gemini with Pollinations fallback.
+    """Generate an illustration only through a provider/model with fresh $0 evidence.
 
-    Tries `gemini-3.1-flash-lite-image` first via `google-genai`. If a quota/payment
-    error (402/429) occurs—or if GEMINI_API_KEY is missing—automatically falls back
-    to Pollinations so the pipeline still completes at $0.
+    A failed Gemini request is not retried or routed to another provider because
+    the first request may already have consumed quota. Pollinations is considered
+    only when Gemini credentials are absent and its own quota is independently attested.
     """
     genai_client = client if client is not None else _create_genai_client()
     image_model = os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_IMAGE_MODEL).strip() or DEFAULT_IMAGE_MODEL
@@ -672,6 +667,7 @@ def generate_image_with_fallback(
             else:
                 input_payload = full_prompt
 
+            require_free_quota("GEMINI_IMAGE", image_model)
             interaction = genai_client.interactions.create(
                 model=image_model,
                 input=input_payload,
@@ -690,16 +686,10 @@ def generate_image_with_fallback(
 
             raise RuntimeError("מודל התמונות של Gemini לא החזיר נתוני תמונה.")
         except Exception as exc:
-            if _is_quota_or_payment_error(exc):
-                logger.warning(
-                    "Gemini image quota/payment error (%s). Falling back to Pollinations.",
-                    exc,
-                )
-            else:
-                logger.warning(
-                    "Gemini image generation failed (%s). Falling back to Pollinations.",
-                    exc,
-                )
+            logger.error("Gemini image generation failed; automatic fallback is disabled (%s).", type(exc).__name__)
+            raise RuntimeError(
+                "יצירת התמונה הופסקה. לא בוצע מעבר אוטומטי לספק אחר כדי למנוע שימוש במכסה או חיוב לא מאומת."
+            ) from exc
 
     _download_pollinations_image(
         prompt=full_prompt,
@@ -780,10 +770,11 @@ def generate_scene_narration(
 
     for idx, candidate_model in enumerate(candidate_models):
         has_next = idx < len(candidate_models) - 1
-        max_attempts = 2 if has_next else 4
+        max_attempts = 1
         for attempt in range(1, max_attempts + 1):
             try:
                 _pace_tts_request()
+                require_free_quota("GEMINI_TTS", candidate_model)
                 interaction = tts_client.interactions.create(
                     model=candidate_model,
                     timeout=45.0,
