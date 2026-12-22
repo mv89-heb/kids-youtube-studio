@@ -35,7 +35,7 @@
 - **רציפות וזכויות:** ברירת המחדל `KAGGLE_IMAGE_PROVIDER=local_reuse` אינה קוראת לשום Image API: סצנות דמות מקבלות keyframe מתמונת המאסטר, וסצנות אווירה מקבלות רקע מאויר פרוצדורלי. מצב `external` הוא opt-in בלבד; Pollinations נבדק ראשון ו-Gemini מותר רק כמוצא אחרון עם הוכחת $0.
 - **Audit:** ה-Kaggle kernel שומר `video_manifest.json` עם המודל שבוצע בפועל לכל סצנה.
 - **קריינות ללא Gemini:** `KAGGLE_TTS_PROVIDER=piper-he-noa` מפיק WAV בעברית מקומית. קול Noa מבוסס על [thewh1teagle/piper-he-noa](https://huggingface.co/thewh1teagle/piper-he-noa), ברישיון CC BY 4.0; יש להוסיף ייחוס מתאים לפני פרסום.
-- **תסריט מוכן:** `assets/episodes/moonlit_meadow_18_scene.json` מספק פרק מקורי בן 18 סצנות. ברירת המחדל ב-workflow משתמשת בו, ולכן אין צורך ב-Gemini Text או ב-`GEMINI_API_KEY` במסלול ההפקה המוכן. כאשר אין מכסת תמונות חינמית, המערכת משתמשת מחדש בתמונת המאסטר ואינה שולחת בקשת Gemini Image.
+- **תסריט מוכן:** `assets/episodes/moonlit_meadow_3_scene_smoke_test.json` הוא ברירת המחדל לבדיקת עשן של שלוש סצנות (LTX + CogVideoX). `assets/episodes/moonlit_meadow_18_scene.json` הוא גרסת הפרק המלא בן 18 סצנות. שני המסלולים אינם דורשים Gemini Text או `GEMINI_API_KEY`. כאשר אין מכסת תמונות חינמית, המערכת משתמשת מחדש בתמונת המאסטר ואינה שולחת בקשת Gemini Image.
 - **הגנת פרסום:** `AUTO_PUBLISH_ENABLED=false` ו-`auto_upload=false` נשארים ברירת המחדל; manifest הזכויות עדיין חוסם העלאה עד בדיקת בעלים.
 
 ב-GitHub Actions → **Kaggle Free GPU Animated Episode** אפשר לבחור `hybrid`, `ltx` או `cogvideox`. ברירת המחדל היא `hybrid`. CogVideoX-2B מפיק קליפים של כ-6 שניות, 8fps, 720×480, ומקבל פרומפטים באנגלית בלבד. המודל ברישיון Apache 2.0. הוא עדיין דורש benchmark בחשבון Kaggle בפועל; סטטוס הקוד אינו הוכחה שהמכסה או זמן הריצה זמינים.
