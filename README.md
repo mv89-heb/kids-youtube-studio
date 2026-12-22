@@ -31,11 +31,11 @@
 הפקת הווידאו מחולקת לפי סוג הסצנה, ולא נשענת על מודל יחיד:
 
 - **סצנות דמות (`character_action`):** LTX-Video Image-to-Video מקבל את תמונת המאסטר של הדמות ואת פרומפט התנועה.
-- **שוטי אווירה (`environment_broll`):** CogVideoX-2B Text-to-Video יוצר שוטי טבע, חפצים וסביבה ללא דמויות. ב-Kaggle T4 הוא מופעל עם INT8 quantization; במעבד GPU שאינו נתמך הנתב חוזר ל-LTX.
+- **שוטי אווירה (`environment_broll`):** CogVideoX-2B Text-to-Video מיועד לשוטי טבע, חפצים וסביבה ללא דמויות, ורק ב-GPU מסוג Ampere ומעלה עם לפחות 14GB VRAM. Kaggle T4 הוא Turing (compute capability 7.5), ולכן גם עם INT8 הוא מנותב ל-LTX; אין להציג אותו כתמיכה מאומתת ב-CogVideoX.
 - **רציפות וזכויות:** ברירת המחדל `KAGGLE_IMAGE_PROVIDER=local_reuse` אינה קוראת לשום Image API: סצנות דמות מקבלות keyframe מתמונת המאסטר, וסצנות אווירה מקבלות רקע מאויר פרוצדורלי. מצב `external` הוא opt-in בלבד; Pollinations נבדק ראשון ו-Gemini מותר רק כמוצא אחרון עם הוכחת $0.
 - **Audit:** ה-Kaggle kernel שומר `video_manifest.json` עם המודל שבוצע בפועל לכל סצנה.
 - **קריינות ללא Gemini:** `KAGGLE_TTS_PROVIDER=piper-he-noa` מפיק WAV בעברית מקומית. קול Noa מבוסס על [thewh1teagle/piper-he-noa](https://huggingface.co/thewh1teagle/piper-he-noa), ברישיון CC BY 4.0; יש להוסיף ייחוס מתאים לפני פרסום.
-- **תסריט מוכן:** `assets/episodes/moonlit_meadow_3_scene_smoke_test.json` הוא ברירת המחדל לבדיקת עשן של שלוש סצנות (LTX + CogVideoX). `assets/episodes/moonlit_meadow_18_scene.json` הוא גרסת הפרק המלא בן 18 סצנות. שני המסלולים אינם דורשים Gemini Text או `GEMINI_API_KEY`. כאשר אין מכסת תמונות חינמית, המערכת משתמשת מחדש בתמונת המאסטר ואינה שולחת בקשת Gemini Image.
+- **תסריט מוכן:** `assets/episodes/moonlit_meadow_3_scene_smoke_test.json` הוא ברירת המחדל לבדיקת עשן של שלוש סצנות (LTX, ו-CogVideoX רק ב-GPU תואם Ampere ומעלה; ב-T4 כל הסצנות חוזרות ל-LTX). `assets/episodes/moonlit_meadow_18_scene.json` הוא גרסת הפרק המלא בן 18 סצנות. שני המסלולים אינם דורשים Gemini Text או `GEMINI_API_KEY`. כאשר אין מכסת תמונות חינמית, המערכת משתמשת מחדש בתמונת המאסטר ואינה שולחת בקשת Gemini Image.
 - **הגנת פרסום:** `AUTO_PUBLISH_ENABLED=false` ו-`auto_upload=false` נשארים ברירת המחדל; manifest הזכויות עדיין חוסם העלאה עד בדיקת בעלים.
 
 ב-GitHub Actions → **Kaggle Free GPU Animated Episode** אפשר לבחור `hybrid`, `ltx` או `cogvideox`. ברירת המחדל היא `hybrid`. CogVideoX-2B מפיק קליפים של כ-6 שניות, 8fps, 720×480, ומקבל פרומפטים באנגלית בלבד. המודל ברישיון Apache 2.0. הוא עדיין דורש benchmark בחשבון Kaggle בפועל; סטטוס הקוד אינו הוכחה שהמכסה או זמן הריצה זמינים.
