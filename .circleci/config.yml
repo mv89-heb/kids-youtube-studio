@@ -1,0 +1,117 @@
+version: 2.1
+
+parameters:
+  run_kaggle_episode:
+    type: boolean
+    default: false
+  episode_topic:
+    type: string
+    default: "חבר קטן וסקרן מגלה איך אור הירח והכוכבים עוזרים לו להרגיש בטוח בלילה."
+  episode_scene_count:
+    type: string
+    default: "3"
+  episode_voice:
+    type: string
+    default: "Sulafat"
+  episode_storyboard:
+    type: string
+    default: "assets/episodes/moonlit_meadow_3_scene_smoke_test.json"
+
+jobs:
+  python-tests:
+    docker:
+      - image: cimg/python:3.11
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Install system media tools
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+      - run:
+          name: Install Python dependencies
+          command: |
+            python -m pip install --upgrade pip
+            pip install -r requirements-dev.txt
+      - run:
+          name: Run Python test suite
+          command: python -m pytest -q
+
+  docker-build:
+    docker:
+      - image: cimg/base:stable
+    resource_class: small
+    steps:
+      - checkout
+      - setup_remote_docker
+      - run:
+          name: Build application image
+          command: docker build --tag kids-youtube-studio:ci .
+
+  kaggle-episode:
+    docker:
+      - image: cimg/python:3.11
+    resource_class: small
+    environment:
+      AUTO_UPLOAD_ENABLED: "false"
+      AUTO_PUBLISH_ENABLED: "false"
+      KAGGLE_TTS_PROVIDER: piper-he-noa
+      KAGGLE_IMAGE_PROVIDER: local_reuse
+      EPISODE_TOPIC: << pipeline.parameters.episode_topic >>
+      EPISODE_SCENE_COUNT: << pipeline.parameters.episode_scene_count >>
+      EPISODE_VOICE: << pipeline.parameters.episode_voice >>
+      EPISODE_STORYBOARD: << pipeline.parameters.episode_storyboard >>
+    steps:
+      - checkout
+      - run:
+          name: Install FFmpeg and production dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
+            python -m pip install --upgrade pip
+            pip install -r requirements.txt kaggle six 'piper-tts>=1.6.0,<2'
+      - run:
+          name: Verify Kaggle GPU quota is currently free
+          command: python scripts/check_free_quota.py --prefix KAGGLE_GPU --model kaggle-free-gpu
+      - run:
+          name: Configure Kaggle credentials without printing secrets
+          command: |
+            test -n "$KAGGLE_USERNAME"
+            test -n "$KAGGLE_KEY"
+            mkdir -p "$HOME/.kaggle"
+            python -c "import json, os, pathlib; pathlib.Path.home().joinpath('.kaggle/kaggle.json').write_text(json.dumps({'username': os.environ['KAGGLE_USERNAME'], 'key': os.environ['KAGGLE_KEY']}))"
+            chmod 600 "$HOME/.kaggle/kaggle.json"
+      - run:
+          name: Generate a private local-output episode through Kaggle GPU
+          no_output_timeout: 60m
+          command: |
+            test -n "$MEDIA_FREE_QUOTA_EVIDENCE_JSON"
+            python scripts/run_kaggle_episode.py \
+              --topic "$EPISODE_TOPIC" \
+              --scene-count "$EPISODE_SCENE_COUNT" \
+              --voice "$EPISODE_VOICE" \
+              --video-engine hybrid \
+              --storyboard-json "$EPISODE_STORYBOARD" \
+              --privacy-status private \
+              --output-dir output
+      - store_artifacts:
+          path: output
+          destination: animated-episode
+
+workflows:
+  verify:
+    jobs:
+      - python-tests
+      - docker-build:
+          requires:
+            - python-tests
+
+  manual-kaggle-production:
+    when: << pipeline.parameters.run_kaggle_episode >>
+    jobs:
+      - python-tests
+      - kaggle-episode:
+          context: kids-youtube-studio-secrets
+          requires:
+            - python-tests
