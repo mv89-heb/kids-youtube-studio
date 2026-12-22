@@ -32,7 +32,7 @@
 
 - **סצנות דמות (`character_action`):** LTX-Video Image-to-Video מקבל את תמונת המאסטר של הדמות ואת פרומפט התנועה.
 - **שוטי אווירה (`environment_broll`):** CogVideoX-2B Text-to-Video יוצר שוטי טבע, חפצים וסביבה ללא דמויות. ב-Kaggle T4 הוא מופעל עם INT8 quantization; במעבד GPU שאינו נתמך הנתב חוזר ל-LTX.
-- **רציפות וזכויות:** כאשר אין ספק תמונות חינמי מאומת, המערכת עושה שימוש חוזר בתמונת המאסטר עם חיתוך/צבע עדין — לא שולחת בקשת תמונה נוספת ולא מפעילה Gemini אוטומטית.
+- **רציפות וזכויות:** ברירת המחדל `KAGGLE_IMAGE_PROVIDER=local_reuse` אינה קוראת לשום Image API: סצנות דמות מקבלות keyframe מתמונת המאסטר, וסצנות אווירה מקבלות רקע מאויר פרוצדורלי. מצב `external` הוא opt-in בלבד; Pollinations נבדק ראשון ו-Gemini מותר רק כמוצא אחרון עם הוכחת $0.
 - **Audit:** ה-Kaggle kernel שומר `video_manifest.json` עם המודל שבוצע בפועל לכל סצנה.
 - **קריינות ללא Gemini:** `KAGGLE_TTS_PROVIDER=piper-he-noa` מפיק WAV בעברית מקומית. קול Noa מבוסס על [thewh1teagle/piper-he-noa](https://huggingface.co/thewh1teagle/piper-he-noa), ברישיון CC BY 4.0; יש להוסיף ייחוס מתאים לפני פרסום.
 - **תסריט מוכן:** `assets/episodes/moonlit_meadow_18_scene.json` מספק פרק מקורי בן 18 סצנות. ברירת המחדל ב-workflow משתמשת בו, ולכן אין צורך ב-Gemini Text. כאשר אין מכסת תמונות חינמית, המערכת משתמשת מחדש בתמונת המאסטר ואינה שולחת בקשת Gemini Image.
