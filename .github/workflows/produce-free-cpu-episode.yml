@@ -65,7 +65,7 @@ jobs:
       - name: Produce Hebrew animated-storybook MP4 (no Gemini, no Kaggle)
         run: |
           python scripts/run_free_cpu_episode.py \
-            --storyboard-json "${{ inputs.storyboard_json }}" \
+            --storyboard-json "${{ inputs.storyboard_json || 'assets/episodes/moonlit_meadow_3_scene_smoke_test.json' }}" \
             --output-dir output
 
       - name: Verify final MP4 and production manifest
