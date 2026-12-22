@@ -2347,16 +2347,14 @@ def run_animation_kit_pipeline(
 
     work_dir = get_work_dir(job_id)
     selected_voice = normalize_voice(voice)
-    selected_tts_provider = resolve_animation_kit_tts_provider()
-    actual_voice_label = selected_voice if selected_tts_provider == "gemini" else "Noa (Piper Hebrew)"
-    logger.info(
-        "Starting animation kit job %s in work_dir=%s (TTS provider=%s)",
-        job_id,
-        work_dir,
-        selected_tts_provider,
-    )
+    selected_tts_provider = "gemini"
+    actual_voice_label = selected_voice
+    logger.info("Starting animation kit job %s in work_dir=%s", job_id, work_dir)
 
     try:
+        selected_tts_provider = resolve_animation_kit_tts_provider()
+        actual_voice_label = selected_voice if selected_tts_provider == "gemini" else "Noa (Piper Hebrew)"
+        logger.info("Animation kit TTS provider resolved to %s.", selected_tts_provider)
         needs_gemini_text = storyboard_override is None
         needs_gemini_image = os.getenv("GEMINI_IMAGE_FALLBACK_ENABLED", "false").strip().lower() == "true"
         genai_client = _create_genai_client() if (needs_gemini_text or needs_gemini_image) else None
