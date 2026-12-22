@@ -13,7 +13,19 @@ from app import ai_media_studio, main, pipeline
 client = TestClient(main.app)
 
 
-def test_generate_lyria_music_writes_audio_file(tmp_path):
+def _attest_quota(monkeypatch, prefix, model):
+    from datetime import datetime, timezone
+
+    monkeypatch.setenv(f"{prefix}_FREE_QUOTA_VERIFIED", "true")
+    monkeypatch.setenv(f"{prefix}_FREE_QUOTA_REMAINING", "10")
+    monkeypatch.setenv(f"{prefix}_FREE_QUOTA_COST_USD", "0")
+    monkeypatch.setenv(f"{prefix}_FREE_QUOTA_CHECKED_AT", datetime.now(timezone.utc).isoformat())
+    monkeypatch.setenv(f"{prefix}_FREE_QUOTA_SOURCE", "https://aistudio.google.com/")
+    monkeypatch.setenv(f"{prefix}_FREE_QUOTA_MODELS", model)
+
+
+def test_generate_lyria_music_writes_audio_file(monkeypatch, tmp_path):
+    _attest_quota(monkeypatch, "GEMINI_LYRIA", ai_media_studio.LYRIA_MODEL)
     fake_mp3 = b"ID3-FAKE-LYRIA-AUDIO-BYTES"
     called: dict = {}
 
@@ -38,7 +50,8 @@ def test_generate_lyria_music_writes_audio_file(tmp_path):
     assert called["response_format"]["type"] == "audio"
 
 
-def test_generate_omni_hero_clip_uses_natural_language_binding_without_deprecated_tags(tmp_path):
+def test_generate_omni_hero_clip_uses_natural_language_binding_without_deprecated_tags(monkeypatch, tmp_path):
+    _attest_quota(monkeypatch, "GEMINI_OMNI", ai_media_studio.OMNI_VIDEO_MODEL)
     fake_mp4 = b"\x00\x00\x00\x18ftypmp42FAKEVIDEO"
     first_frame = tmp_path / "start.jpg"
     ref_img = tmp_path / "char.jpg"
@@ -84,12 +97,11 @@ def test_generate_omni_hero_clip_uses_natural_language_binding_without_deprecate
     assert captured["generation_config"]["video_config"]["resolution"] == "1080p"
 
 
-def test_studio_tts_quality_prefers_flash_tts_with_lite_fallback(monkeypatch):
+def test_studio_tts_quality_uses_only_the_selected_model(monkeypatch):
     monkeypatch.delenv("GEMINI_TTS_MODEL", raising=False)
     monkeypatch.setenv("GEMINI_TTS_QUALITY", "studio")
     candidates = pipeline._build_tts_model_candidates()
-    assert candidates[0] == "gemini-3.8-flash-tts"
-    assert "gemini-3.8-flash-lite-tts" in candidates
+    assert candidates == ["gemini-3.8-flash-tts"]
 
 
 def test_studio_ui_renders_broadcast_ai_and_invideo_card(monkeypatch):
