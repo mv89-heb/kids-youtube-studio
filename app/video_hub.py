@@ -180,7 +180,7 @@ _PROVIDERS: tuple[Provider, ...] = (
              "not_applicable", "Installed in the Docker image; utility only, not an AI generator."),
     Provider("piper-he-noa", "Piper Hebrew Noa", "thewh1teagle/piper-he-noa", "local",
              ("text_to_speech",), "unknown_blocked", "local_compute", 0.0,
-             "cc-by-4.0", "Integrated local Hebrew narrator for the Kaggle path. Single female voice; attribution required; quality and runtime benchmark still pending."),
+             "cc-by-4.0", "Integrated local Hebrew narrator for the Kaggle path. Single narrator voice; attribution required; quality and runtime benchmark still pending."),
     Provider("hyperframes", "HyperFrames", "HyperFrames", "manual",
              ("composition", "motion_graphics"), "manual_only", "local_runtime", None,
              "review_required", "Composition layer; not a generative video model."),
