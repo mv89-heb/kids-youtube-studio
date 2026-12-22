@@ -8,6 +8,7 @@ not an automatic provider quota API.
 from __future__ import annotations
 
 import json
+import math
 import os
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
@@ -71,8 +72,8 @@ def free_quota_status(prefix: str, model: str, *, now: datetime | None = None) -
         reasons.append("לא סומנה מכסה חינמית מאומתת בחשבון.")
     try:
         remaining = float(_env(prefix, "FREE_QUOTA_REMAINING"))
-        if remaining <= 0:
-            reasons.append("המכסה הזמינה הסתיימה.")
+        if not math.isfinite(remaining) or remaining <= 0:
+            reasons.append("המכסה הזמינה חסרה, הסתיימה או אינה מספר סופי.")
     except (TypeError, ValueError):
         remaining = 0.0
         reasons.append("חסרה יתרת מכסה מספרית.")
