@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
+from app.ai_media_studio import get_ai_media_readiness
 from app.canva_client import (
     check_canva_connection,
     export_thumbnail_to_canva_design,
@@ -303,6 +304,7 @@ def _env_readiness() -> dict:
     )
     bg_music_ready = is_bg_music_ready()
     canva = get_canva_readiness()
+    ai_media = get_ai_media_readiness()
     return {
         "gemini_ready": gemini_ready,
         "youtube_ready": youtube_ready,
@@ -310,6 +312,7 @@ def _env_readiness() -> dict:
         "canva_ready": canva["auth_configured"],
         "canva_api_ready": canva["api_ready"],
         "canva_links": canva["brand_links"],
+        "ai_media": ai_media,
     }
 
 

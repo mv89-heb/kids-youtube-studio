@@ -12,6 +12,7 @@ interface NumiRigProps {
   facingLeft?: boolean;
   reachStrength?: number;
   seated?: number;
+  lookAtX?: number;
   speaker?: "numi" | "mom" | "dad" | "friend" | "narrator";
 }
 
@@ -63,6 +64,7 @@ export const NumiRig: React.FC<NumiRigProps> = ({
   facingLeft = false,
   reachStrength = 0,
   seated = 0,
+  lookAtX,
   speaker = "numi",
 }) => {
   const frame = useCurrentFrame();
@@ -103,7 +105,7 @@ export const NumiRig: React.FC<NumiRigProps> = ({
     rightElbow = -24 + Math.sin(t * 9.5 - 0.5) * 14;
     headTilt = 5 + Math.sin(t * 3.2) * 2.5;
   } else if (action === "talk") {
-    const g = lipSync === "open" ? 20 : lipSync === "half" ? 11 : 4;
+    const g = lipSync === "wide" ? 24 : lipSync === "open" ? 20 : lipSync === "half" ? 11 : lipSync === "narrow" ? 7 : 4;
     leftShoulder = 16 + Math.sin(t * 5.2) * g;
     rightShoulder = -16 - Math.cos(t * 4.8) * g;
     leftElbow = 16;
@@ -172,6 +174,11 @@ export const NumiRig: React.FC<NumiRigProps> = ({
   const rootX = xRatio * 1920;
   const rootY = 918 + bodyBounceY + 42 * seat * pal.scale;
   const flipX = facingLeft ? -1 : 1;
+
+  // Dynamic eye pupil tracking toward speaker or moving story object
+  const rawGaze = lookAtX !== undefined ? Math.max(-1, Math.min(1, (lookAtX - xRatio) * 3.2)) : 0;
+  const pupilShiftX = rawGaze * flipX * 5.5 + 2.5;
+  const pupilShiftY = action === "inspect" || reachStrength > 0.2 ? 3.5 : emotion === "excited" ? -2.0 : 0;
 
   return (
     <svg
@@ -318,8 +325,8 @@ export const NumiRig: React.FC<NumiRigProps> = ({
               ) : (
                 <g key={i}>
                   <circle cx={ex} cy={-98} r={20} fill="#FFFFFF" stroke={pal.outline} strokeWidth={5} />
-                  <circle cx={ex + 3} cy={-97} r={11} fill="#3B2414" />
-                  <circle cx={ex - 1} cy={-103} r={5} fill="#FFFFFF" />
+                  <circle cx={ex + pupilShiftX} cy={-97 + pupilShiftY} r={11} fill="#3B2414" />
+                  <circle cx={ex + pupilShiftX - 4} cy={-103 + pupilShiftY} r={5} fill="#FFFFFF" />
                 </g>
               )
             )}
@@ -333,14 +340,21 @@ export const NumiRig: React.FC<NumiRigProps> = ({
             <ellipse cx={0} cy={-66} rx={18} ry={12} fill={pal.outline} />
             <ellipse cx={-5} cy={-70} rx={5} ry={3} fill="#FFFFFF" opacity={0.5} />
 
-            {/* LIP-SYNC MOUTH (closed / half / open) */}
-            {action === "yawn" || lipSync === "open" ? (
+            {/* 5-STATE LIP-SYNC MOUTH (closed / narrow / half / open / wide) */}
+            {action === "yawn" || lipSync === "wide" ? (
               <g>
-                <ellipse cx={0} cy={-36} rx={22} ry={18} fill="#B84B52" stroke={pal.outline} strokeWidth={5} />
+                <ellipse cx={0} cy={-35} rx={25} ry={21} fill="#A93F47" stroke={pal.outline} strokeWidth={5} />
+                <ellipse cx={0} cy={-23} rx={14} ry={8} fill="#F2949B" />
+              </g>
+            ) : lipSync === "open" ? (
+              <g>
+                <ellipse cx={0} cy={-36} rx={21} ry={17} fill="#B84B52" stroke={pal.outline} strokeWidth={5} />
                 <ellipse cx={0} cy={-26} rx={12} ry={7} fill="#F08D94" />
               </g>
             ) : lipSync === "half" ? (
               <ellipse cx={0} cy={-38} rx={16} ry={10} fill="#B84B52" stroke={pal.outline} strokeWidth={5} />
+            ) : lipSync === "narrow" ? (
+              <ellipse cx={0} cy={-39} rx={11} ry={6} fill="#B84B52" stroke={pal.outline} strokeWidth={4.5} />
             ) : emotion === "sad" ? (
               <path
                 d="M-20,-32 Q0,-46 20,-32"
@@ -357,6 +371,30 @@ export const NumiRig: React.FC<NumiRigProps> = ({
                 strokeWidth={6}
                 strokeLinecap="round"
               />
+            )}
+
+            {/* EXPRESSIVE BROADCAST EMOTION ACCENTS */}
+            {(emotion === "excited" || action === "celebrate") && (
+              <g opacity={0.75 + 0.25 * Math.sin(t * 7.5)}>
+                <path
+                  d="M-128,-178 L-122,-164 L-108,-158 L-122,-152 L-128,-138 L-134,-152 L-148,-158 L-134,-164 Z"
+                  fill="#FFE066"
+                  stroke="#D97706"
+                  strokeWidth={2.5}
+                />
+                <path
+                  d="M126,-168 L131,-157 L142,-152 L131,-147 L126,-136 L121,-147 L110,-152 L121,-157 Z"
+                  fill="#FFE066"
+                  stroke="#D97706"
+                  strokeWidth={2.5}
+                />
+              </g>
+            )}
+            {emotion === "surprised" && (
+              <g transform={`translate(115, ${-175 - Math.sin(t * 6) * 5})`}>
+                <rect x={-5} y={-24} width={10} height={24} rx={5} fill="#FBBF24" stroke={pal.outline} strokeWidth={3} />
+                <circle cx={0} cy={12} r={6} fill="#FBBF24" stroke={pal.outline} strokeWidth={3} />
+              </g>
             )}
 
             {/* SLEEPING 'Zzz' BUBBLES */}

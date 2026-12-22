@@ -60,12 +60,39 @@ export const Scene: React.FC<{
       ? two ? [clampX(propX - 0.22), clampX(propX + 0.22)] : [clampX(propX + (propX >= 0.5 ? -0.19 : 0.19))]
       : two ? [0.32, 0.69] : [0.5];
   const actionProgress = prop ? storyProgress(progress, prop.start, prop.end) : 0;
+  const activeSpeakerCast = active ? castOf(active) : undefined;
+  const activeSpeakerIdx = activeSpeakerCast ? cast.indexOf(activeSpeakerCast) : -1;
+  const activeSpeakerX = activeSpeakerIdx >= 0 ? positions[activeSpeakerIdx] : undefined;
+
+  // Broadcast speaker-driven cinematic framing: gentle punch-in on emotional or close-up beats
+  const beatWeight = active
+    ? Math.sin(
+        Math.max(
+          0,
+          Math.min(1, (frame - active.startFrame) / Math.max(1, active.endFrame - active.startFrame))
+        ) * Math.PI
+      )
+    : 0;
+  const expressivePunch =
+    active && ["excited", "surprised", "happy"].includes(active.emotion)
+      ? 0.085 * beatWeight
+      : two && active && active.action !== "walk"
+        ? 0.055 * beatWeight
+        : 0;
+
   const zoomFrom = Math.min(1.22, Math.max(1, scene.camera.zoom_from ?? 1));
   const zoomTo = Math.min(1.22, Math.max(1, scene.camera.zoom_to ?? 1.06));
   const actionZoom = prop?.motion === "fall" ? -0.065 : prop && prop.motion !== "still" ? 0.035 : 0;
-  const zoom = Math.max(1, zoomFrom + (zoomTo - zoomFrom) * smooth(progress) + actionZoom * Math.sin(actionProgress * Math.PI));
-  const focusX = prop ? (propX + positions[0]) / 2 : (scene.camera.focus_x ?? 0.5);
-  const focusY = scene.camera.focus_y ?? (breathScene ? 0.73 : 0.65);
+  const zoom = Math.min(
+    1.28,
+    Math.max(1, zoomFrom + (zoomTo - zoomFrom) * smooth(progress) + actionZoom * Math.sin(actionProgress * Math.PI) + expressivePunch)
+  );
+  const baseFocusX = prop ? (propX + positions[0]) / 2 : (scene.camera.focus_x ?? 0.5);
+  const focusX =
+    activeSpeakerX !== undefined && expressivePunch > 0.01
+      ? baseFocusX * (1 - 0.45 * beatWeight) + activeSpeakerX * (0.45 * beatWeight)
+      : baseFocusX;
+  const focusY = scene.camera.focus_y ?? (breathScene ? 0.73 : 0.63);
   const transitionFrames = Math.max(1, Math.round(fps * 0.45));
   const previousOpacity = previousScene && localFrame < transitionFrames ? 1 - smooth(localFrame / transitionFrames) : 0;
   return <AbsoluteFill style={{backgroundColor:"#0F172A", overflow:"hidden"}}>
@@ -94,12 +121,17 @@ export const Scene: React.FC<{
         const walking = Boolean(walk && frame >= walk.startFrame && frame <= (walkEnd ?? walk.endFrame));
         const baseX = positions[i];
         const x = clampX(baseX + travel + (prop ? Math.sign(propX - baseX) * 0.055 * reach : 0));
+        const lookTargetX = prop && actionProgress > 0.05 && actionProgress < 0.95
+          ? propX
+          : !speaking && activeSpeakerX !== undefined
+            ? activeSpeakerX
+            : undefined;
         return <NumiRig key={c} xRatio={x} speaker={c}
           action={walking ? "walk" : speaking && active.action !== "walk" ? active.action : breathScene ? "breathe" : prop ? "inspect" : "idle"}
           emotion={speaking ? active.emotion : prop?.motion === "fall" && actionProgress > 0.2 ? "surprised" : "curious"}
           lipSync={lip} windStrength={scene.environment.wind_strength}
           facingLeft={walking && walk ? walk.to_x < walk.from_x : prop ? x > propX : two && i === 1}
-          reachStrength={reach} seated={seated}/>;
+          reachStrength={reach} seated={seated} lookAtX={lookTargetX}/>;
       })}
       <ForegroundParticles environment={scene.environment}/>
       <AtmosphereOverlay environment={scene.environment} sceneDurationFrames={sceneFrames}/>

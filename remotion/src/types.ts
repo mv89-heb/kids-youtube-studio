@@ -27,7 +27,7 @@ export type CharacterEmotion =
   | "sleepy"
   | "sad";
 
-export type LipSyncState = "closed" | "half" | "open";
+export type LipSyncState = "closed" | "narrow" | "half" | "open" | "wide";
 
 export interface NumericRange {
   from: number;

@@ -34,6 +34,7 @@ from google import genai
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from app.ai_media_studio import STUDIO_TTS_MODEL, generate_omni_hero_clip
 from app.canva_client import generate_thumbnail_via_canva, get_canva_readiness
 from app.cartoon_engine import (
     ActionType,
@@ -357,9 +358,16 @@ def _build_text_model_candidates() -> list[str]:
 
 def _build_tts_model_candidates() -> list[str]:
     """Return ordered deduplicated Gemini TTS model candidates with automatic fallback."""
-    primary = os.getenv("GEMINI_TTS_MODEL", DEFAULT_TTS_MODEL).strip() or DEFAULT_TTS_MODEL
+    studio_mode = os.getenv("GEMINI_TTS_QUALITY", "standard").strip().lower() == "studio"
+    configured = os.getenv("GEMINI_TTS_MODEL", "").strip()
+    primary = configured or (STUDIO_TTS_MODEL if studio_mode else DEFAULT_TTS_MODEL)
+    order = (
+        (primary, DEFAULT_TTS_MODEL, *TTS_MODEL_FALLBACKS)
+        if studio_mode
+        else (primary, *TTS_MODEL_FALLBACKS)
+    )
     candidates: list[str] = []
-    for model_name in (primary, *TTS_MODEL_FALLBACKS):
+    for model_name in order:
         if model_name and model_name not in candidates:
             candidates.append(model_name)
     return candidates
@@ -1857,15 +1865,50 @@ def run_video_pipeline(
                         cinematic_motion=cinematic_motion,
                     )
                 else:
-                    create_scene_clip(
-                        image_path=scene_img_path,
-                        audio_path=scene_audio_path,
-                        audio_duration=audio_duration,
-                        output_path=scene_clip_path,
-                        scene_number=idx,
-                        cinematic_motion=cinematic_motion,
-                        cinematic_move=scene.cinematic_direction.camera_move,
-                    )
+                    omni_enabled = os.getenv("ENABLE_OMNI_HERO_SHOTS", "false").strip().lower() == "true"
+                    is_hero_scene = idx in (1, max(1, total_scenes - 1))
+                    rendered_omni = False
+                    if omni_enabled and is_hero_scene:
+                        try:
+                            report(
+                                min(85, base_pct + 2),
+                                f"סצנה {idx}/{total_scenes}: מנפיש Hero Shot חי ב-Gemini Omni 1.2 Flash...",
+                                {"current_scene": idx, "total_scenes": total_scenes},
+                            )
+                            omni_raw = work_dir / f"omni_raw_{idx:03d}.mp4"
+                            refs = [char_ref_path] if char_ref_path and char_ref_path.is_file() else []
+                            generate_omni_hero_clip(
+                                prompt=scene.image_prompt_en,
+                                output_path=omni_raw,
+                                first_frame_path=scene_img_path,
+                                reference_image_paths=refs,
+                                duration_seconds=min(10, max(4, int(round(audio_duration + 0.6)))),
+                                resolution="720p",
+                                client=genai_client,
+                            )
+                            create_animated_scene_clip(
+                                video_path=omni_raw,
+                                audio_path=scene_audio_path,
+                                audio_duration=audio_duration,
+                                output_path=scene_clip_path,
+                            )
+                            rendered_omni = True
+                        except Exception as omni_exc:
+                            logger.warning(
+                                "Omni 1.2 Flash hero shot failed on scene %d (%s); falling back to $0 clip.",
+                                idx,
+                                omni_exc,
+                            )
+                    if not rendered_omni:
+                        create_scene_clip(
+                            image_path=scene_img_path,
+                            audio_path=scene_audio_path,
+                            audio_duration=audio_duration,
+                            output_path=scene_clip_path,
+                            scene_number=idx,
+                            cinematic_motion=cinematic_motion,
+                            cinematic_move=scene.cinematic_direction.camera_move,
+                        )
                 clip_paths.append(scene_clip_path)
 
         # 4. Optional animated TV intro/outro bumpers + concat & ducked background music mix

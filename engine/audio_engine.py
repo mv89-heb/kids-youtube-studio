@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import struct
 import sys
 import wave
@@ -15,6 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from app.ai_media_studio import generate_lyria_music
 from app.pipeline import _create_genai_tts_client, generate_scene_narration
 from app.series import get_cast_speech_style, get_cast_voice
 from app.sound_design import infer_episode_music_mood, synthesize_cartoon_music_bed, synthesize_sfx
@@ -62,10 +64,15 @@ def extract_remotion_lip_sync(wav_path: Path, fps: int) -> list[str]:
         norm = (sum(rms_list[lo:hi]) / (hi - lo)) / peak
         if norm < 0.12:
             states.append("closed")
+        elif norm < 0.24:
+            states.append("narrow")
         elif norm < 0.48:
             states.append("half")
-        else:
+        elif norm < 0.86:
             states.append("open")
+        else:
+            # Blend open/wide on sustained high energy for natural jaw articulation
+            states.append("wide" if i % 2 == 1 else "open")
     return states
 
 
@@ -78,11 +85,23 @@ def enrich_episode_with_audio(episode_path: Path, public_dir: Path) -> dict:
 
     tts_client = _create_genai_tts_client()
 
-    # Synthesize original copyright-free mood music bed into remotion/public/audio/bg_bed.wav
+    # Prefer Lyria 3.5 original studio music when ENABLE_LYRIA_MUSIC=true, with $0 fallback
     mood = infer_episode_music_mood(episode.get("title", ""), "")
+    lyria_enabled = os.getenv("ENABLE_LYRIA_MUSIC", "false").strip().lower() == "true"
     bed_path = audio_dir / "bg_bed.wav"
-    synthesize_cartoon_music_bed(bed_path, loop_seconds=16.0, mood=mood)
-    episode["bg_music_file"] = "audio/bg_bed.wav"
+    if lyria_enabled:
+        try:
+            lyria_mp3 = audio_dir / "bg_bed_lyria.mp3"
+            generate_lyria_music(output_path=lyria_mp3, mood=mood, output_format="mp3")
+            episode["bg_music_file"] = "audio/bg_bed_lyria.mp3"
+            logger.info("Using Lyria 3.5 studio music bed (%s)", mood)
+        except Exception as lyria_exc:
+            logger.warning("Lyria 3.5 music failed (%s); falling back to $0 procedural bed.", lyria_exc)
+            synthesize_cartoon_music_bed(bed_path, loop_seconds=16.0, mood=mood)
+            episode["bg_music_file"] = "audio/bg_bed.wav"
+    else:
+        synthesize_cartoon_music_bed(bed_path, loop_seconds=16.0, mood=mood)
+        episode["bg_music_file"] = "audio/bg_bed.wav"
 
     for s_idx, scene in enumerate(episode.get("scenes", []), start=1):
         story = scene.get("story_object") or {}

@@ -1149,6 +1149,33 @@
             • בסיום כל פרק ניתן לשלוח את ה-Thumbnail ישירות לעריכה ב-Canva בלחיצה אחת.
           </div>
         </section>
+
+        <section class="card" id="broadcastStudioCard">
+          <div class="card-header">
+            <h2>Broadcast AI Studio (Lyria 3.5 · Omni 1.2 · invideo)</h2>
+            <span class="pill">
+              <span class="dot ok"></span>
+              Remotion 1080p משודרג
+            </span>
+          </div>
+          <div class="download-actions" style="margin-top:0;margin-bottom:12px;">
+            {% if env.canva_links.invideo_timeline_url %}
+            <a href="{{ env.canva_links.invideo_timeline_url }}" target="_blank" rel="noopener noreferrer" class="dl-btn short">
+              🎬 פתח טיימליין פיילוט ב-invideo (1080p)
+            </a>
+            {% endif %}
+            {% if env.canva_links.invideo_project_url %}
+            <a href="{{ env.canva_links.invideo_project_url }}" target="_blank" rel="noopener noreferrer" class="dl-btn">
+              📂 פרויקט invideo — עולם הקטנטנים
+            </a>
+            {% endif %}
+          </div>
+          <div class="hint" style="line-height:1.7;">
+            • <strong>מוזיקה מקורית (Lyria 3.5):</strong> {{ 'פעיל' if env.ai_media.lyria_enabled else 'כבוי ($0 ברירת מחדל — הפעל עם ENABLE_LYRIA_MUSIC=true)' }}.<br />
+            • <strong>וידאו Hero Shots (Gemini Omni 1.2 Flash):</strong> {{ 'פעיל' if env.ai_media.omni_hero_enabled else 'כבוי ($0 ברירת מחדל — הפעל עם ENABLE_OMNI_HERO_SHOTS=true)' }}.<br />
+            • <strong>דיבוב אולפן (Gemini 3.8 Flash TTS):</strong> {{ 'פעיל (Studio)' if env.ai_media.studio_tts_enabled else 'מצב מהיר (הפעל עם GEMINI_TTS_QUALITY=studio)' }}.
+          </div>
+        </section>
       </div>
     </div>
   </div>

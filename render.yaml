@@ -50,3 +50,11 @@ services:
         sync: false
       - key: CANVA_THUMBNAIL_TEMPLATE_ID
         sync: false
+      - key: GEMINI_TTS_QUALITY
+        value: "standard"
+      - key: ENABLE_LYRIA_MUSIC
+        value: "false"
+      - key: ENABLE_OMNI_HERO_SHOTS
+        value: "false"
+      - key: INVIDEO_PROJECT_URL
+        value: "https://invideo.io/@workspace-795584/1080p"
