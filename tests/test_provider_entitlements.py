@@ -64,6 +64,23 @@ def test_model_not_on_allowlist_is_blocked(monkeypatch):
         require_free_quota("GEMINI_TEXT", "gemini-other")
 
 
+def test_consolidated_json_evidence_secret_is_supported(monkeypatch):
+    import json
+
+    evidence = {
+        "GEMINI_TEXT": {
+            "verified": True,
+            "remaining_units": 4,
+            "cost_usd": 0,
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "source": "https://aistudio.google.com/",
+            "models": ["gemini-test"],
+        }
+    }
+    monkeypatch.setenv("MEDIA_FREE_QUOTA_EVIDENCE_JSON", json.dumps(evidence))
+    require_free_quota("GEMINI_TEXT", "gemini-test")
+
+
 def test_non_https_evidence_source_is_blocked(monkeypatch):
     _set_valid(monkeypatch)
     monkeypatch.setenv("GEMINI_TEXT_FREE_QUOTA_SOURCE", "http://example.com")
