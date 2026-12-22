@@ -64,7 +64,7 @@ def test_long_form_plan_retry_with_same_idempotency_key_returns_existing_job(mon
     def create_plan(job_id, plan, topic=None):
         if state["created"]:
             return False
-        state.update({"created": True, "job_id": job_id, "plan": plan, "topic": topic})
+        state.update({"created": True, "job_id": job_id, "plan": dict(plan), "topic": topic})
         return True
 
     monkeypatch.setattr(main.video_hub_store, "create_plan", create_plan)
