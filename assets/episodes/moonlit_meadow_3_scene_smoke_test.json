@@ -1,0 +1,57 @@
+{
+  "youtube_title": "בדיקת הפקה — החבר הקטן והירח",
+  "youtube_description": "פרק בדיקה פנימי בן שלוש סצנות לבדיקת מסלול ההפקה המקומי. לא לפרסום. נוצר בעזרת כלי בינה מלאכותית.",
+  "tags": [
+    "בדיקת הפקה",
+    "סיפורי ילדים",
+    "החבר הקטן",
+    "הירח",
+    "סיפור בעברית"
+  ],
+  "character_visual_anchor_en": "Use the exact original main character shown in the supplied master reference image. Preserve all visible design details, proportions, facial features, colors, clothing, and accessories exactly. Do not redesign or replace the character. Original gentle preschool storybook animation, clean outlines, soft colors, warm expressive mood.",
+  "story_plan": {
+    "goal": "The hero wants to finish a short evening walk and feel safe beneath the moon.",
+    "obstacle": "The fading daylight makes the meadow shadows feel unfamiliar.",
+    "attempts": [
+      "He notices the moon and stars.",
+      "He pauses for a calm breath and continues along the path."
+    ],
+    "resolution": "Moonlight and slow breathing help the hero feel safe.",
+    "emotional_ending": "The hero walks home calmly, feeling safe and proud."
+  },
+  "scenes": [
+    {
+      "scene_number": 1,
+      "story_step": "החבר הקטן מבחין בירח",
+      "visual_action_he": "הגיבור מביט למעלה כשהירח מופיע מעל האחו.",
+      "visual_role": "character_action",
+      "background_id": "moonlit-meadow",
+      "narration_he": "החבר הקטן טייל בשביל כשהערב ירד. לפתע הירח הציץ מעל הגבעה ושלח אור כסוף ועדין אל האחו.",
+      "image_prompt_en": "Wide 16:9 children's storybook scene in a quiet moonlit meadow, featuring only the exact original hero from the supplied master reference image. Preserve the hero's identity, face, proportions, colors, outfit, and accessories exactly. The hero pauses on the meadow path and looks up as the round moon appears above the distant hill. No other characters or people, no text, no letters, no logos, no watermark.",
+      "motion_prompt_en": "The hero slowly raises his gaze, blinks with wonder, and the camera gently tilts upward toward the moon.",
+      "setting_time": "night"
+    },
+    {
+      "scene_number": 2,
+      "story_step": "שוט אווירה של ירח וכוכבים",
+      "visual_action_he": "הירח והכוכבים מאירים את העצים והעשב.",
+      "visual_role": "environment_broll",
+      "background_id": "moonlit-meadow-sky",
+      "narration_he": "כוכבים קטנים נצנצו בשמיים, ורוח רכה הזיזה את העשב. הלילה נראה שקט, רחב ומלא אור.",
+      "image_prompt_en": "Wide cinematic 16:9 gentle preschool storybook environment cutaway: a silver moon and a handful of bright stars above a quiet meadow, gentle clouds drifting past dark tree silhouettes. Soft silver moonlight, calm natural atmosphere, subtle depth and parallax. No characters, no people, no faces, no text, no letters, no logos, no watermark.",
+      "motion_prompt_en": "Clouds drift slowly across the moonlit sky while stars twinkle and the camera makes a gentle panoramic move.",
+      "setting_time": "night"
+    },
+    {
+      "scene_number": 3,
+      "story_step": "הגיבור נושם וממשיך הביתה",
+      "visual_action_he": "הגיבור נושם עמוק וממשיך בשביל בביטחון.",
+      "visual_role": "character_action",
+      "background_id": "moonlit-meadow",
+      "narration_he": "החבר הקטן עצר, נשם לאט והביט שוב בשביל המואר. עכשיו הוא הרגיש רגוע יותר והמשיך הביתה בחיוך.",
+      "image_prompt_en": "Wide 16:9 children's storybook scene in a quiet moonlit meadow, featuring only the exact original hero from the supplied master reference image. Preserve the hero's identity, face, proportions, colors, outfit, and accessories exactly. The hero takes a calm breath and walks confidently along the softly illuminated meadow path. No other characters or people, no text, no letters, no logos, no watermark.",
+      "motion_prompt_en": "The hero takes one slow breath, relaxes his shoulders, and walks three gentle steps as the camera follows.",
+      "setting_time": "night"
+    }
+  ]
+}
