@@ -11,7 +11,7 @@
 ## ממצא תפעולי — מה קיים ומה חסום
 
 - **2D Cartoon Engine / Remotion:** מסלולי רינדור קיימים בפרויקט. הם מרנדרים במעבד (CPU) ומייצרים MP4; הם עדיין תלויים בשירותי AI חיצוניים לתסריט/קריינות/תמונות בהתאם למסלול.
-- **Gemini Text / Image / TTS:** מחוברים בקוד דרך google-genai. כל קריאה דורשת כרגע הוכחת מכסה $0 עדכנית למודל המדויק. API key לבדו אינו הוכחת מכסה.
+- **Gemini Text / Image / TTS:** מחוברים בקוד דרך google-genai. כל קריאה דורשת כרגע הוכחת מכסה $0 עדכנית למודל המדויק. API key לבדו אינו הוכחת מכסה. Google מציינת שה-Free Tier תלוי בזכאות הפרויקט; מעבר ל-Paid Tier דורש Cloud Billing. יש לבדוק Dashboard > Usage ו-Rate Limits לפני הפעלה. [Google AI Studio / Gemini API setup](https://ai.google.dev/gemini-api/docs/get-started).
 - **Kaggle + LTX-Video:** מסלול Image-to-Video קיים ב-`scripts/run_kaggle_episode.py`; הוא דורש מכסת GPU חינמית עדכנית, חשבון Kaggle תקין ואימות רישיון המודל.
 - **GitHub Actions:** הריפו פרטי. לכן אין להניח שזמן הריצה חינמי ללא בדיקת מכסת החשבון. ריצת 22 בדצמבר נעצרה בשלב בדיקת GitHub Actions לפני התקנת התלויות או הפקת תוכן, כי `MEDIA_FREE_QUOTA_EVIDENCE_JSON` היה ריק.
 - **AI Video Hub:** כרגע קטלוג ותכנון בלבד; הוא אינו שולח עבודות לספקי וידאו.
@@ -30,8 +30,8 @@
 | תמונות | FLUX family | יצירת תמונות | מועמד | לבדוק רישיון checkpoint מדויק, VRAM ומקור משקולות |
 | תמונות | ComfyUI | גרפי עבודה לתמונות/וידאו | ידני/מקומי | Worker מקומי מאובטח, workflow versioned, בדיקת רישוי לכל node/model |
 | וידאו | Kaggle + LTX-Video | Image-to-Video לסצנות | קיים, חסום עד אימות GPU ורישיון | מכסת GPU אמיתית, בדיקת רישיון, benchmark ויציבות |
-| וידאו | Wan 2.2 | Text/Image-to-Video | מועמד | בדיקת משקולות, רישיון, דרישות VRAM וזמן ריצה |
-| וידאו | HunyuanVideo | יצירת וידאו | מועמד | בדיקת checkpoint, רישיון, VRAM, תמיכה ב-I2V |
+| וידאו | Wan 2.2 | Text/Image-to-Video | מועמד בעדיפות benchmark ראשונה אחרי LTX | Checkpoint TI2V-5B הוא מסלול קומפקטי יותר; לבדוק דרישות GPU בפועל. דפי המודל הרשמיים מציגים Apache 2.0 עבור checkpoints מסוימים, אך לא להשליך רישיון בין כל גרסאות/קבצים. [Wan 2.2 model](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B) |
+| וידאו | HunyuanVideo | יצירת וידאו | מועמד בעדיפות נמוכה יותר | רישיון Tencent Hunyuan Community License, לא להניח Apache/MIT; לבדוק תנאי שימוש מסחרי לכל גרסה. [Tencent license notice](https://github.com/Tencent-Hunyuan/HunyuanVideo/blob/main/Notice) |
 | וידאו | CogVideoX | יצירת וידאו | מועמד | אימות גרסת מודל ורישיון, benchmark |
 | וידאו | Mochi | יצירת וידאו | מועמד | אימות משקולות, רישיון ודרישות חומרה |
 | וידאו | SkyReels | יצירת וידאו/דמויות | מועמד | אימות גרסה, רישיון, תמיכה בדמויות עקביות |
@@ -118,3 +118,13 @@
 - כל תוצר כולל provenance ו-manifest.
 - כשל ספק אינו יוצר חיוב כפול או יצירה כפולה.
 - תהליך ההעלאה נשאר Private וניתן לעצירה לפני פרסום.
+
+
+## מקורות רשמיים לבדיקות זכאות
+
+- [Gemini API — Getting started, API key, Billing ו-Usage](https://ai.google.dev/gemini-api/docs/get-started): יצירת API key אינה מאשרת זכאות חינמית לכל פרויקט; ה-Paid Tier דורש הגדרת Cloud Billing.
+- [Kaggle — Efficient GPU usage](https://www.kaggle.com/docs/efficient-gpu-usage): מכסת GPU שבועית, כלי ניטור והנחיות לניהול שימוש.
+- [Wan 2.2 — TI2V-5B model card](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B): פרטי מודל ורישיון לגרסה המסוימת בלבד.
+- [HunyuanVideo — Tencent Notice](https://github.com/Tencent-Hunyuan/HunyuanVideo/blob/main/Notice): תנאי רישיון ייחודיים למשפחת המודלים ורכיבי צד שלישי.
+
+יש לרענן את המקורות והזכאות לפני כל אינטגרציה. מכסת GPU חינמית באתר אינה מוכיחה שניתן להפעיל את אותו מודל דרך API חיצוני בחינם.
