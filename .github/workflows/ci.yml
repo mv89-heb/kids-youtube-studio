@@ -4,10 +4,14 @@ on:
   push:
     branches:
       - main
-      - "fix/**"
   pull_request:
     branches:
       - main
+
+# Keep only the newest CI run for each PR; stale commits should not consume runner time.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
