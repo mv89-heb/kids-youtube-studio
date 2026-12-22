@@ -8,7 +8,7 @@ on:
         required: false
         default: "חבר קטן וסקרן מגלה איך אור הירח והכוכבים עוזרים לו להרגיש בטוח בלילה."
       scene_count:
-        description: "מספר סצנות (3 = ניסיון מהיר ~5 דק׳, 6 = קצר, 18 = פרק 3 דק׳)"
+        description: "מספר סצנות; מתעלמים ממנו כאשר נטען storyboard_json מוכן"
         required: true
         default: "3"
         type: choice
@@ -18,7 +18,7 @@ on:
           - "18"
           - "24"
       voice:
-        description: "קול קריינות (Gemini 3.8 TTS)"
+        description: "קול Gemini אם נבחר; ברירת המחדל במסלול החינמי היא Piper Noa בעברית"
         required: true
         default: "Sulafat"
         type: choice
@@ -27,6 +27,20 @@ on:
           - "Vindemiatrix"
           - "Achird"
           - "Leda"
+      video_engine:
+        description: "Hybrid = LTX לדמויות + CogVideoX לשוטי אווירה; CogVideoX-only עלול לפגוע בעקביות הדמות"
+        required: true
+        default: "hybrid"
+        type: choice
+        options:
+          - "hybrid"
+          - "ltx"
+          - "cogvideox"
+      storyboard_json:
+        description: "ברירת מחדל: בדיקת עשן של 3 סצנות; CogVideoX רק ב-Ampere ומעלה, וב-Kaggle T4 משתמשים ב-LTX. בחר 18_scene לפרק מלא."
+        required: false
+        default: "assets/episodes/moonlit_meadow_3_scene_smoke_test.json"
+        type: string
       auto_upload:
         description: "העלאה אוטומטית ליוטיוב (פרטי, דורש אישור זכויות)"
         required: true
@@ -63,12 +77,14 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
           python -m pip install --upgrade pip
-          pip install -r requirements.txt kaggle six
+          pip install -r requirements.txt kaggle six 'piper-tts>=1.6.0,<2'
           kaggle --version
 
       - name: Run Kaggle Free GPU animated episode pipeline
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          KAGGLE_TTS_PROVIDER: piper-he-noa
+          KAGGLE_IMAGE_PROVIDER: local_reuse
           MEDIA_FREE_QUOTA_EVIDENCE_JSON: ${{ secrets.MEDIA_FREE_QUOTA_EVIDENCE_JSON }}
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
@@ -76,22 +92,34 @@ jobs:
           YOUTUBE_UPLOAD_CLIENT_ID: ${{ secrets.YOUTUBE_UPLOAD_CLIENT_ID }}
           YOUTUBE_UPLOAD_CLIENT_SECRET: ${{ secrets.YOUTUBE_UPLOAD_CLIENT_SECRET }}
           YOUTUBE_UPLOAD_REFRESH_TOKEN: ${{ secrets.YOUTUBE_UPLOAD_REFRESH_TOKEN }}
+          AUTO_UPLOAD_ENABLED: "false"
           AUTO_PUBLISH_ENABLED: "false"
+          EPISODE_TOPIC: ${{ inputs.topic }}
+          EPISODE_SCENE_COUNT: ${{ inputs.scene_count }}
+          EPISODE_VOICE: ${{ inputs.voice }}
+          EPISODE_VIDEO_ENGINE: ${{ inputs.video_engine }}
+          EPISODE_STORYBOARD_JSON: ${{ inputs.storyboard_json }}
+          EPISODE_AUTO_UPLOAD: ${{ inputs.auto_upload }}
         run: |
           mkdir -p ~/.kaggle
           python -c "import json, os, pathlib; pathlib.Path('~/.kaggle/kaggle.json').expanduser().write_text(json.dumps({'username': os.environ['KAGGLE_USERNAME'], 'key': os.environ['KAGGLE_KEY']}))"
           chmod 600 ~/.kaggle/kaggle.json
-          UPLOAD_FLAG=""
-          if [ "${{ inputs.auto_upload }}" = "true" ]; then
-            UPLOAD_FLAG="--auto-upload"
+          UPLOAD_FLAG=()
+          if [ "$EPISODE_AUTO_UPLOAD" = "true" ]; then
+            UPLOAD_FLAG+=(--auto-upload)
+          fi
+          STORYBOARD_FLAG=()
+          if [ -n "$EPISODE_STORYBOARD_JSON" ]; then
+            STORYBOARD_FLAG+=(--storyboard-json "$EPISODE_STORYBOARD_JSON")
           fi
           python scripts/run_kaggle_episode.py \
-            --topic "${{ inputs.topic }}" \
-            --scene-count "${{ inputs.scene_count }}" \
-            --voice "${{ inputs.voice }}" \
+            --topic "$EPISODE_TOPIC" \
+            --scene-count "$EPISODE_SCENE_COUNT" \
+            --voice "$EPISODE_VOICE" \
+            --video-engine "$EPISODE_VIDEO_ENGINE" \
             --privacy-status private \
             --output-dir output \
-            $UPLOAD_FLAG
+            "${UPLOAD_FLAG[@]}" "${STORYBOARD_FLAG[@]}"
 
       - name: Upload finished animated MP4 as workflow artifact
         uses: actions/upload-artifact@v4
