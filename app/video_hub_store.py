@@ -159,6 +159,50 @@ def list_scenes(job_id: str) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def _refresh_job_status(job_id: str) -> None:
+    """Keep the parent job state consistent with its scene checkpoints."""
+    with _connect() as conn:
+        conn.execute(
+            """
+            UPDATE studio_video_hub_jobs AS job
+            SET status = CASE
+                WHEN EXISTS (SELECT 1 FROM studio_video_hub_scenes WHERE job_id = %s AND status = 'running') THEN 'running'
+                WHEN EXISTS (SELECT 1 FROM studio_video_hub_scenes WHERE job_id = %s AND status = 'queued') THEN 'queued'
+                WHEN EXISTS (SELECT 1 FROM studio_video_hub_scenes WHERE job_id = %s AND status IN ('submission_unknown', 'blocked')) THEN 'blocked'
+                WHEN EXISTS (SELECT 1 FROM studio_video_hub_scenes WHERE job_id = %s AND status = 'failed') THEN 'failed'
+                WHEN NOT EXISTS (SELECT 1 FROM studio_video_hub_scenes WHERE job_id = %s AND status <> 'completed') THEN 'completed'
+                ELSE 'planned'
+            END,
+            updated_at = NOW()
+            WHERE job.job_id = %s
+            """,
+            (job_id, job_id, job_id, job_id, job_id, job_id),
+        )
+
+
+def mark_expired_leases_unknown(job_id: str, *, lease_seconds: int = 900) -> int:
+    """Quarantine stale running scenes; never requeue a possibly submitted provider request."""
+    if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or lease_seconds < 60:
+        raise ValueError("lease_seconds must be an integer of at least 60")
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            UPDATE studio_video_hub_scenes
+            SET status = 'submission_unknown',
+                submission_state = 'unknown',
+                error_text = 'Worker lease expired; provider submission outcome requires manual reconciliation.',
+                updated_at = NOW()
+            WHERE job_id = %s AND status = 'running'
+              AND started_at < NOW() - make_interval(secs => %s)
+            RETURNING scene_number
+            """,
+            (job_id, lease_seconds),
+        ).fetchall()
+    if rows:
+        _refresh_job_status(job_id)
+    return len(rows)
+
+
 def claim_next_scene(job_id: str, worker_id: str) -> dict[str, Any] | None:
     """Atomically claim one queued scene; concurrent workers cannot claim the same row."""
     if not worker_id or len(worker_id) > 120:
@@ -188,6 +232,8 @@ def claim_next_scene(job_id: str, worker_id: str) -> dict[str, Any] | None:
             """,
             (job_id, worker_id),
         ).fetchone()
+    if row:
+        _refresh_job_status(job_id)
     return dict(row) if row else None
 
 
@@ -221,6 +267,10 @@ def complete_scene(
             """,
             (provider_id, model_id, output_uri, output_sha256, job_id, scene_number, worker_id),
         ).fetchone()
+    if row:
+        _refresh_job_status(job_id)
+    if row:
+        _refresh_job_status(job_id)
     return row is not None
 
 
@@ -250,6 +300,8 @@ def fail_scene(
             """,
             (scene_status, submission_state, error[:2000], job_id, scene_number, worker_id),
         ).fetchone()
+    if row:
+        _refresh_job_status(job_id)
     return row is not None
 
 
