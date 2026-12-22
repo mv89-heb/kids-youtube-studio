@@ -27,8 +27,9 @@ def test_environment_broll_is_planned_for_cogvideox():
     assert planned_video_provider({"visual_role": "environment_broll"}) == COGVIDEOX_PROVIDER
 
 
-def test_cogvideox_hardware_gate_accepts_t4_and_ampere_but_rejects_p100():
-    assert supports_cogvideox("Tesla T4", (7, 5), 15.0)
+def test_cogvideox_hardware_gate_accepts_int8_t4_and_ampere_but_rejects_p100():
+    assert supports_cogvideox("Tesla T4", (7, 5), 15.0, quantization="int8")
+    assert not supports_cogvideox("Tesla T4", (7, 5), 15.0, quantization="none")
     assert supports_cogvideox("NVIDIA L4", (8, 9), 22.0)
     assert not supports_cogvideox("Tesla P100", (6, 0), 16.0)
     assert not supports_cogvideox("Tesla T4", (7, 5), 8.0)
