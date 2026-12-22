@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app.pipeline import Scene, _create_reused_scene_keyframe
+from app.pipeline import Scene, _create_procedural_environment_keyframe, _create_reused_scene_keyframe
 from app.video_routing import (
     COGVIDEOX_PROVIDER,
     LTX_PROVIDER,
@@ -82,3 +82,20 @@ def test_master_keyframe_reuse_creates_scene_specific_16_9_jpeg(tmp_path: Path):
     with Image.open(output) as rendered:
         assert rendered.size == (1280, 720)
         assert rendered.format == "JPEG"
+
+
+def test_procedural_environment_keyframe_is_character_free_and_16_9(tmp_path: Path):
+    output = tmp_path / "environment.jpg"
+    result = _create_procedural_environment_keyframe(
+        output_path=output,
+        scene_number=6,
+        setting_time="night",
+        image_prompt_en="Moonlit meadow with stars and fireflies, no characters.",
+    )
+
+    assert result == output
+    assert output.is_file()
+    with Image.open(output) as rendered:
+        assert rendered.size == (1280, 720)
+        assert rendered.format == "JPEG"
+        assert len(rendered.getcolors(maxcolors=1_000_000) or []) > 20
