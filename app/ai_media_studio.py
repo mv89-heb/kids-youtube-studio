@@ -1,7 +1,7 @@
-"""Next-gen Gemini AI Media Studio module: Lyria 3.5 Music + Omni 1.2 Flash Hero Video + Flash TTS.
+"""Gemini media tools with strict account-attested zero-cost execution gates.
 
-All calls use the current `google-genai` (>= 3.5.0) Interactions API with graceful
-fallback so $0 workflows never fail when paid/preview tiers are unavailable.
+All generation calls require fresh model-specific $0 quota evidence. Automatic
+model/provider fallback is intentionally disabled to prevent surprise billing.
 
 CLI usage:
     python -m app.ai_media_studio theme-song --output assets/theme_song.mp3
