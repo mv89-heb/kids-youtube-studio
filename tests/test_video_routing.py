@@ -1,0 +1,83 @@
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from app.pipeline import Scene, _create_reused_scene_keyframe
+from app.video_routing import (
+    COGVIDEOX_PROVIDER,
+    LTX_PROVIDER,
+    planned_video_provider,
+    resolve_video_provider,
+    supports_cogvideox,
+)
+
+
+def test_scene_defaults_to_character_action_for_safe_backward_compatibility():
+    scene = Scene(
+        scene_number=1,
+        narration_he="החבר הקטן מנופף לשלום.",
+        image_prompt_en="Original blue creature waving in a meadow.",
+    )
+    assert scene.visual_role == "character_action"
+    assert planned_video_provider(scene.model_dump()) == LTX_PROVIDER
+
+
+def test_environment_broll_is_planned_for_cogvideox():
+    assert planned_video_provider({"visual_role": "environment_broll"}) == COGVIDEOX_PROVIDER
+
+
+def test_cogvideox_hardware_gate_accepts_t4_and_ampere_but_rejects_p100():
+    assert supports_cogvideox("Tesla T4", (7, 5), 15.0)
+    assert supports_cogvideox("NVIDIA L4", (8, 9), 22.0)
+    assert not supports_cogvideox("Tesla P100", (6, 0), 16.0)
+    assert not supports_cogvideox("Tesla T4", (7, 5), 8.0)
+
+
+def test_hybrid_routes_only_environment_cutaways_to_cogvideox():
+    device = {"device_name": "Tesla T4", "compute_capability": (7, 5), "total_memory_gb": 15.0}
+    assert resolve_video_provider(
+        {"visual_role": "environment_broll"}, "hybrid", **device
+    ) == COGVIDEOX_PROVIDER
+    assert resolve_video_provider(
+        {"visual_role": "character_action"}, "hybrid", **device
+    ) == LTX_PROVIDER
+
+
+def test_requested_cogvideox_downgrades_to_ltx_on_unsupported_gpu():
+    assert resolve_video_provider(
+        {"visual_role": "environment_broll"},
+        "cogvideox",
+        "Tesla P100",
+        (6, 0),
+        16.0,
+    ) == LTX_PROVIDER
+
+
+def test_ltx_engine_never_routes_to_cogvideox_even_on_supported_gpu():
+    assert resolve_video_provider(
+        {"visual_role": "environment_broll"},
+        "ltx",
+        "NVIDIA A100",
+        (8, 0),
+        40.0,
+    ) == LTX_PROVIDER
+
+
+def test_unknown_engine_is_rejected():
+    with pytest.raises(ValueError, match="Unsupported KAGGLE_VIDEO_ENGINE"):
+        resolve_video_provider({}, "unknown", "Tesla T4", (7, 5), 15.0)
+
+
+def test_master_keyframe_reuse_creates_scene_specific_16_9_jpeg(tmp_path: Path):
+    master = tmp_path / "master.jpg"
+    output = tmp_path / "scene.jpg"
+    Image.new("RGB", (1280, 720), (130, 190, 220)).save(master, format="JPEG")
+
+    result = _create_reused_scene_keyframe(master, output, scene_number=3, setting_time="sunset")
+
+    assert result == output
+    assert output.is_file()
+    with Image.open(output) as rendered:
+        assert rendered.size == (1280, 720)
+        assert rendered.format == "JPEG"
