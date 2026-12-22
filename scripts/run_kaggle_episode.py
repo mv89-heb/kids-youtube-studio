@@ -197,6 +197,37 @@ def _push_and_wait_kaggle_kernel(
     return output_dir
 
 
+
+def validate_animated_scene_outputs(
+    animated_clips: dict[int, Path],
+    expected_scene_numbers: set[int],
+) -> None:
+    """Fail closed when Kaggle returns a partial/empty animation set.
+
+    The generic assembly helper can intentionally render missing scenes as still
+    images. The Kaggle episode workflow promises an animated episode, so it must
+    verify every scene has a non-empty generated MP4 before assembly or upload.
+    """
+    missing = sorted(expected_scene_numbers - set(animated_clips))
+    unexpected = sorted(set(animated_clips) - expected_scene_numbers)
+    empty = sorted(
+        scene_number
+        for scene_number, clip_path in animated_clips.items()
+        if not clip_path.is_file() or clip_path.stat().st_size <= 0
+    )
+    if missing or unexpected or empty:
+        details = []
+        if missing:
+            details.append(f"missing scenes: {missing}")
+        if unexpected:
+            details.append(f"unexpected scenes: {unexpected}")
+        if empty:
+            details.append(f"empty or missing MP4 files: {empty}")
+        raise RuntimeError(
+            "Kaggle animation output is incomplete; refusing to assemble a partially "
+            "static episode or upload it (" + "; ".join(details) + ")."
+        )
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run 100% automated $0 Kaggle GPU animated episode")
     parser.add_argument("--topic", default="", help="Hebrew episode topic (auto-suggested if empty)")
@@ -305,7 +336,10 @@ def main() -> int:
             digits = "".join(ch for ch in mp4.stem if ch.isdigit())
             if digits:
                 animated_clips[int(digits)] = mp4
-        logger.info("Downloaded %d animated MP4 clips from Kaggle GPU.", len(animated_clips))
+        kit_manifest = json.loads((kit_saved_dir / "kit_manifest.json").read_text(encoding="utf-8"))
+        expected_scene_numbers = {int(entry["scene_number"]) for entry in kit_manifest.get("scenes", [])}
+        validate_animated_scene_outputs(animated_clips, expected_scene_numbers)
+        logger.info("Downloaded and validated %d animated MP4 clips from Kaggle GPU.", len(animated_clips))
         video_manifest = {}
         video_manifest_path = next(kaggle_out_dir.rglob("video_manifest.json"), None)
         if video_manifest_path is not None and video_manifest_path.is_file():
