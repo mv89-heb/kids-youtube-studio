@@ -48,7 +48,7 @@ from app.cartoon_engine import (
 from app.puppet_animator import _escape_ffmpeg_filter_path, _format_ass_time, create_puppet_scene_clip
 from app.cinematic_edit import bridge_clips
 from app.rights import is_provider_approved_for_upload
-from app.provider_entitlements import require_free_quota
+from app.provider_entitlements import ProviderExecutionBlocked, require_free_quota
 from app.video_routing import planned_video_provider
 from app.series import (
     CHARACTER_ANCHOR_2D_TV_EN,
@@ -765,6 +765,83 @@ def _pace_tts_request() -> None:
     _LAST_TTS_CALL_MONOTONIC = time.monotonic()
 
 
+PIPER_HE_NOA_REPO = "thewh1teagle/piper-he-noa"
+PIPER_HE_NOA_FILES = {
+    "he_IL-noa-medium.onnx": "https://huggingface.co/thewh1teagle/piper-he-noa/resolve/main/he_IL-noa-medium.onnx",
+    "he_IL-noa-medium.onnx.json": "https://huggingface.co/thewh1teagle/piper-he-noa/resolve/main/he_IL-noa-medium.onnx.json",
+}
+
+
+def resolve_animation_kit_tts_provider(preferred: Optional[str] = None) -> str:
+    """Choose a local Hebrew voice unless Gemini TTS is explicitly free and attested."""
+    selected = (preferred or os.getenv("KAGGLE_TTS_PROVIDER", "auto")).strip().lower()
+    if selected in ("piper", "piper-he-noa"):
+        return "piper-he-noa"
+    if selected in ("gemini", "gemini-tts"):
+        if not os.getenv("GEMINI_API_KEY", "").strip():
+            raise ProviderExecutionBlocked("Gemini TTS נבחר במפורש אך GEMINI_API_KEY חסר.")
+        model = _build_tts_model_candidates()[0]
+        require_free_quota("GEMINI_TTS", model)
+        return "gemini"
+    if selected != "auto":
+        raise ValueError(f"Unsupported KAGGLE_TTS_PROVIDER: {selected}")
+
+    if not os.getenv("GEMINI_API_KEY", "").strip():
+        return "piper-he-noa"
+    model = _build_tts_model_candidates()[0]
+    try:
+        require_free_quota("GEMINI_TTS", model)
+    except ProviderExecutionBlocked:
+        return "piper-he-noa"
+    return "gemini"
+
+
+def _ensure_piper_he_noa_assets() -> tuple[Path, Path]:
+    cache_dir = Path(
+        os.getenv(
+            "PIPER_MODEL_CACHE_DIR",
+            str(Path(tempfile.gettempdir()) / "kids-youtube-studio" / "piper-he-noa"),
+        )
+    )
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    paths = {name: cache_dir / name for name in PIPER_HE_NOA_FILES}
+    for filename, url in PIPER_HE_NOA_FILES.items():
+        target = paths[filename]
+        if target.is_file() and target.stat().st_size > 1024:
+            continue
+        logger.info("Downloading licensed Hebrew Piper voice asset: %s", filename)
+        response = requests.get(url, stream=True, timeout=(15, 180))
+        response.raise_for_status()
+        with target.open("wb") as handle:
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                if chunk:
+                    handle.write(chunk)
+        if not target.is_file() or target.stat().st_size <= 1024:
+            raise RuntimeError(f"Downloaded Piper asset is incomplete: {filename}")
+    return paths["he_IL-noa-medium.onnx"], paths["he_IL-noa-medium.onnx.json"]
+
+
+def _generate_piper_he_noa(text_he: str, output_path: Path) -> float:
+    """Synthesize Hebrew narration locally with the CC-BY-4.0 Piper Noa voice."""
+    piper_binary = shutil.which("piper")
+    if not piper_binary:
+        raise RuntimeError("piper-tts is not installed; install requirements.txt before using Piper TTS.")
+    model_path, _config_path = _ensure_piper_he_noa_assets()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(
+        [piper_binary, "-m", str(model_path), "-f", str(output_path)],
+        input=f"{text_he.strip()}\n",
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"Piper Hebrew TTS failed: {(result.stderr or result.stdout)[-1200:]}")
+    if not output_path.is_file() or output_path.stat().st_size < 1024:
+        raise RuntimeError("Piper Hebrew TTS returned an empty or invalid WAV file.")
+    return probe_media_duration(output_path)
+
+
 def generate_scene_narration(
     text_he: str,
     voice: str,
@@ -772,8 +849,12 @@ def generate_scene_narration(
     client: Optional[genai.Client] = None,
     style_override: Optional[str] = None,
     studio_tts_quality: Optional[bool] = None,
+    provider: Literal["gemini", "piper-he-noa", "auto"] = "gemini",
 ) -> float:
-    """Generate Hebrew WAV narration via Gemini 3.8 TTS and return its duration in seconds."""
+    """Generate Hebrew WAV narration via attested Gemini TTS or local Piper Noa."""
+    selected_provider = resolve_animation_kit_tts_provider(provider) if provider == "auto" else provider
+    if selected_provider == "piper-he-noa":
+        return _generate_piper_he_noa(text_he, output_path)
     tts_client = client if client is not None else _create_genai_tts_client()
     if tts_client is None:
         raise RuntimeError(
@@ -2266,11 +2347,21 @@ def run_animation_kit_pipeline(
 
     work_dir = get_work_dir(job_id)
     selected_voice = normalize_voice(voice)
-    logger.info("Starting animation kit job %s in work_dir=%s", job_id, work_dir)
+    selected_tts_provider = resolve_animation_kit_tts_provider()
+    actual_voice_label = selected_voice if selected_tts_provider == "gemini" else "Noa (Piper Hebrew)"
+    logger.info(
+        "Starting animation kit job %s in work_dir=%s (TTS provider=%s)",
+        job_id,
+        work_dir,
+        selected_tts_provider,
+    )
 
     try:
-        genai_client = _create_genai_client()
-        tts_client = _create_genai_tts_client()
+        needs_gemini_text = storyboard_override is None
+        needs_gemini_image = os.getenv("GEMINI_IMAGE_FALLBACK_ENABLED", "false").strip().lower() == "true"
+        genai_client = _create_genai_client() if (needs_gemini_text or needs_gemini_image) else None
+        if needs_gemini_text and genai_client is None:
+            raise RuntimeError("GEMINI_API_KEY is required for story generation when no storyboard JSON is supplied.")
 
         if storyboard_override is not None:
             storyboard = storyboard_override
@@ -2366,7 +2457,8 @@ def run_animation_kit_pipeline(
                 text_he=scene.narration_he,
                 voice=selected_voice,
                 output_path=scene_audio_path,
-                client=tts_client,
+                client=genai_client if selected_tts_provider == "gemini" else None,
+                provider=selected_tts_provider,
             )
 
             motion_prompt = _default_motion_prompt(scene)
@@ -2399,8 +2491,9 @@ def run_animation_kit_pipeline(
             "youtube_title": storyboard.youtube_title,
             "youtube_description": storyboard.youtube_description,
             "tags": storyboard.tags,
-            "voice": selected_voice,
-            "tts_provider": "gemini-tts",
+            "voice": actual_voice_label,
+            "requested_voice": selected_voice,
+            "tts_provider": "gemini-tts" if selected_tts_provider == "gemini" else "piper-he-noa",
             "video_engine": video_engine,
             "video_providers_planned": sorted({entry["video_provider"] for entry in scene_entries}),
             "image_providers": sorted(image_providers_used),
