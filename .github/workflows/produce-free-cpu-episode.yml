@@ -1,0 +1,95 @@
+name: First Free CPU MP4 (No Paid APIs, No GPU)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/produce-free-cpu-episode.yml"
+      - "scripts/run_free_cpu_episode.py"
+      - "assets/episodes/moonlit_meadow_3_scene_smoke_test.json"
+      - "assets/world_kids_character_master.jpg"
+      - "app/pipeline.py"
+  workflow_dispatch:
+    inputs:
+      storyboard_json:
+        description: "Storyboard JSON already in the repository"
+        required: true
+        default: "assets/episodes/moonlit_meadow_3_scene_smoke_test.json"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: free-cpu-episode-production
+  cancel-in-progress: false
+
+jobs:
+  produce:
+    name: Produce and verify Hebrew MP4 on free public CPU runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      PYTHONUNBUFFERED: "1"
+      KAGGLE_IMAGE_PROVIDER: local_reuse
+      KAGGLE_TTS_PROVIDER: piper-he-noa
+      GEMINI_IMAGE_FALLBACK_ENABLED: "false"
+      AUTO_UPLOAD_ENABLED: "false"
+      AUTO_PUBLISH_ENABLED: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify public repository and standard free runner
+        env:
+          REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+          RUNNER_LABEL: ubuntu-latest
+        run: |
+          test "$REPOSITORY_VISIBILITY" = "public" || { echo "Refusing non-public repository: standard runner free-use policy does not apply."; exit 1; }
+          test "$RUNNER_LABEL" = "ubuntu-latest" || { echo "Unapproved runner label: $RUNNER_LABEL"; exit 1; }
+          echo "Runner cost: USD 0.00 (standard GitHub-hosted runner for public repositories)."
+          echo "Approved runner model: ubuntu-latest"
+          echo "Official evidence: https://docs.github.com/en/actions/reference/runners/github-hosted-runners"
+
+      - name: Install FFmpeg and Hebrew fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
+
+      - name: Install local-only Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt 'piper-tts>=1.6.0,<2'
+
+      - name: Produce Hebrew animated-storybook MP4 (no Gemini, no Kaggle)
+        run: |
+          python scripts/run_free_cpu_episode.py \
+            --storyboard-json "${{ inputs.storyboard_json }}" \
+            --output-dir output
+
+      - name: Verify final MP4 and production manifest
+        run: |
+          test -s output/first-free-episode.mp4
+          test -s output/episode_production_manifest.json
+          ffprobe -v error -show_entries format=duration,size -of json output/first-free-episode.mp4
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("output/episode_production_manifest.json").read_text(encoding="utf-8"))
+          assert data["verified_mp4"] is True
+          assert data["youtube_uploaded"] is False
+          assert data["external_ai_api_calls"] is False
+          assert data["gpu_used"] is False
+          assert data["scene_count"] >= 2
+          print(json.dumps(data, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload verified MP4 and production manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-free-hebrew-mp4
+          path: |
+            output/first-free-episode.mp4
+            output/episode_production_manifest.json
+          retention-days: 3

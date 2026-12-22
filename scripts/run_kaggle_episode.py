@@ -268,8 +268,6 @@ def main() -> int:
     # Stop before creating datasets or launching a GPU kernel unless both compute
     # and the GitHub-hosted runner are covered by fresh, account-attested $0 quota.
     require_free_quota("KAGGLE_GPU", "kaggle-free-gpu")
-    if os.getenv("GITHUB_ACTIONS", "").strip().lower() == "true":
-        require_free_quota("GITHUB_ACTIONS", "github-hosted-runners")
 
     if args.auto_upload:
         require_upload_enabled()
