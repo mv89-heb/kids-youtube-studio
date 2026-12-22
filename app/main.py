@@ -153,6 +153,7 @@ def require_studio_auth(
 async def video_hub_providers():
     """Return the provider catalog without exposing secrets or claiming unverified free access."""
     providers = list_providers()
+    quota_checks = get_ai_media_readiness().get("quota_status", {})
     counts = {}
     for provider in providers:
         status = provider["status"]
@@ -162,6 +163,7 @@ async def video_hub_providers():
         "generation_enabled": False,
         "provider_count": len(providers),
         "status_counts": counts,
+        "quota_checks": quota_checks,
         "providers": providers,
         "policy": [
             "Unknown or stale quota blocks execution.",
