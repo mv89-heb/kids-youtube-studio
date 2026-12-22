@@ -272,6 +272,12 @@ async def studio_logout():
     return response
 
 
+@app.get("/video-hub", dependencies=[Depends(require_studio_auth)], response_class=HTMLResponse)
+async def video_hub_page():
+    """Serve the authenticated AI Video Hub provider dashboard."""
+    return FileResponse(BASE_DIR / "templates" / "video_hub.html", media_type="text/html")
+
+
 @app.get("/cinematic-world", dependencies=[Depends(require_studio_auth)], response_class=HTMLResponse)
 async def cinematic_world_preview():
     """Serve the procedural world preview for the studio operator."""
