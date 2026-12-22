@@ -2422,6 +2422,7 @@ def run_animation_kit_pipeline(
     series_character_lock: bool = True,
     scene_count_override: Optional[int] = None,
     video_engine: Literal["hybrid", "ltx", "cogvideox"] = "hybrid",
+    tts_provider: Optional[str] = None,
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
     on_kit_ready_before_cleanup: Optional[Callable[[Path, Path, dict], Optional[dict]]] = None,
@@ -2439,7 +2440,7 @@ def run_animation_kit_pipeline(
     logger.info("Starting animation kit job %s in work_dir=%s", job_id, work_dir)
 
     try:
-        selected_tts_provider = resolve_animation_kit_tts_provider()
+        selected_tts_provider = resolve_animation_kit_tts_provider(preferred=tts_provider)
         actual_voice_label = selected_voice if selected_tts_provider == "gemini" else "Noa (Piper Hebrew)"
         logger.info("Animation kit TTS provider resolved to %s.", selected_tts_provider)
         needs_gemini_text = storyboard_override is None
