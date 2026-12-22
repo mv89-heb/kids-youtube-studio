@@ -30,7 +30,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("free_cpu_episode")
 
-DEFAULT_STORYBOARD = PROJECT_ROOT / "assets" / "episodes" / "moonlit_meadow_3_scene_smoke_test.json"
+DEFAULT_STORYBOARD = PROJECT_ROOT / "assets" / "episodes" / "moonlit_meadow_18_scene.json"
 MASTER_CHARACTER = PROJECT_ROOT / "assets" / "world_kids_character_master.jpg"
 PIPER_ATTRIBUTION = (
     "קריינות בעברית: קול Noa מאת thewh1teagle (CC BY 4.0). "
