@@ -486,7 +486,7 @@ def generate_storyboard(
         "סמן reveal רק בגילוי משמעותי ו-resolve בסיום. העדף תנועה רגועה ורציפה.\n"
     )
     video_role_rule_line = (
-        "8. מלא visual_role לכל סצנה: בערך 20% מהסצנות יהיו environment_broll — שוטי אווירה ללא הגיבור, "
+        "6. מלא visual_role לכל סצנה: בערך 20% מהסצנות יהיו environment_broll — שוטי אווירה ללא הגיבור, "
         "כגון נוף, מזג אוויר, חפץ סיפור או תקריב טבע; image_prompt_en שלהן חייב לציין שאין דמויות או אנשים. "
         "כל סצנה עם הגיבור, דיאלוג או פעולה רגשית תהיה character_action. "
         "אל תסמן סצנה עם דמות כ-environment_broll.\n"
@@ -514,8 +514,8 @@ def generate_storyboard(
         f"{image_rule_line}"
         f"{motion_rule_line}"
         f"{video_role_rule_line}"
-        "6. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\n"
-        "7. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
+        "7. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\n"
+        "8. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
         "ורשימת `tags` רלוונטית.\n"
         "החזר JSON תקין התואם במדויק לסכמה המבוקשת."
     )
@@ -2316,8 +2316,8 @@ def run_animation_kit_pipeline(
             f"Title: {storyboard.youtube_title}",
             f"Voice: {selected_voice} (Gemini 3.8 TTS)",
             "=" * 64,
-            "Upload each image below to Kling AI / Hailuo / Meta AI / Pika / Wan (Image-to-Video, 5s, 16:9)",
-            "using its motion prompt, then upload the resulting scene_XXX.mp4 files back into the studio!",
+            "Automatic hybrid mode: LTX Image-to-Video for character action + CogVideoX-2B Text-to-Video for environment-only cutaways.",
+            "External services such as Invideo and Higgsfield remain manual/credit-gated; no paid generation is started by this kit.",
             "=" * 64,
             "",
         ]
@@ -2433,6 +2433,8 @@ def run_animation_kit_pipeline(
             "scene_count": total_scenes,
             "image_providers": sorted(image_providers_used),
             "tts_provider": "gemini-tts",
+            "video_engine": video_engine,
+            "video_providers_planned": sorted({entry["video_provider"] for entry in scene_entries}),
             "voice": selected_voice,
             "scenes": [
                 {
