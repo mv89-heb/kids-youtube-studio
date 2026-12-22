@@ -299,8 +299,8 @@ def main() -> int:
                 animated_clips[int(digits)] = mp4
         logger.info("Downloaded %d animated MP4 clips from Kaggle GPU.", len(animated_clips))
         video_manifest = {}
-        video_manifest_path = kaggle_out_dir / "video_manifest.json"
-        if video_manifest_path.is_file():
+        video_manifest_path = next(kaggle_out_dir.rglob("video_manifest.json"), None)
+        if video_manifest_path is not None and video_manifest_path.is_file():
             video_manifest = json.loads(video_manifest_path.read_text(encoding="utf-8"))
             logger.info("Actual video providers used: %s", video_manifest.get("provider_counts", {}))
         else:
