@@ -62,6 +62,7 @@ jobs:
       - name: Run Kaggle Free GPU animated episode pipeline
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MEDIA_FREE_QUOTA_EVIDENCE_JSON: ${{ secrets.MEDIA_FREE_QUOTA_EVIDENCE_JSON }}
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
           YOUTUBE_UPLOAD_PROJECT_ID: ${{ secrets.YOUTUBE_UPLOAD_PROJECT_ID }}
