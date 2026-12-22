@@ -44,6 +44,7 @@ from app.youtube_uploader import check_youtube_oauth
 from app.rights import publication_rights_readiness
 from app.video_hub import evaluate_execution, list_providers
 from app.video_hub_planner import build_episode_plan
+from app.video_hub_integrations import list_integrations, route_scene_preview
 from app.provider_entitlements import ProviderExecutionBlocked, require_free_quota
 from app import automation_store
 from app.series import (
@@ -172,6 +173,29 @@ async def video_hub_providers():
             "Provider execution remains disabled until trusted server-side quota and license evidence are configured.",
         ],
     }
+
+
+@app.get("/api/video-hub/integrations", dependencies=[Depends(require_studio_auth)])
+async def video_hub_integrations():
+    """List candidate integrations without implying they are connected or free."""
+    integrations = list_integrations()
+    return {
+        "count": len(integrations),
+        "automatic_execution": False,
+        "monetary_ceiling_usd": 0.0,
+        "integrations": integrations,
+    }
+
+
+@app.post("/api/video-hub/route-preview", dependencies=[Depends(require_studio_auth)])
+async def video_hub_route_preview(payload: dict):
+    """Preview automatic scene routing; browser input can never authorize provider execution."""
+    task = str(payload.get("task", "image_to_video")).strip()
+    scene_kind = str(payload.get("scene_kind", "character_action")).strip()
+    try:
+        return route_scene_preview(task, scene_kind, trusted_evidence={})
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @app.post("/api/video-hub/preflight", dependencies=[Depends(require_studio_auth)])
