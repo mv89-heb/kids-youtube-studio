@@ -7,6 +7,7 @@ not an automatic provider quota API.
 """
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
@@ -19,7 +20,47 @@ class ProviderExecutionBlocked(RuntimeError):
 
 
 def _env(prefix: str, suffix: str) -> str:
+    """Read one evidence field from the single JSON secret or legacy per-prefix env vars."""
+    raw_json = os.getenv("MEDIA_FREE_QUOTA_EVIDENCE_JSON", "").strip()
+    if raw_json:
+        try:
+            payload = json.loads(raw_json)
+            entry = payload.get(prefix, {}) if isinstance(payload, dict) else {}
+            if not isinstance(entry, dict):
+                return ""
+            field_map = {
+                "FREE_QUOTA_VERIFIED": "verified",
+                "FREE_QUOTA_REMAINING": "remaining_units",
+                "FREE_QUOTA_COST_USD": "cost_usd",
+                "FREE_QUOTA_CHECKED_AT": "checked_at",
+                "FREE_QUOTA_SOURCE": "source",
+                "FREE_QUOTA_MODELS": "models",
+            }
+            value = entry.get(field_map.get(suffix, suffix), "")
+            if isinstance(value, (list, tuple)):
+                return ",".join(str(item) for item in value)
+            return str(value).strip() if value is not None else ""
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return ""
     return os.getenv(f"{prefix}_{suffix}", "").strip()
+
+
+def _source_is_official(prefix: str, source: str) -> bool:
+    parsed = urlparse(source)
+    if parsed.scheme != "https" or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    allowed = {
+        "GEMINI_TEXT": {"aistudio.google.com", "ai.google.dev", "console.cloud.google.com", "cloud.google.com"},
+        "GEMINI_IMAGE": {"aistudio.google.com", "ai.google.dev", "console.cloud.google.com", "cloud.google.com"},
+        "GEMINI_TTS": {"aistudio.google.com", "ai.google.dev", "console.cloud.google.com", "cloud.google.com"},
+        "GEMINI_LYRIA": {"aistudio.google.com", "ai.google.dev", "console.cloud.google.com", "cloud.google.com"},
+        "GEMINI_OMNI": {"aistudio.google.com", "ai.google.dev", "console.cloud.google.com", "cloud.google.com"},
+        "POLLINATIONS_IMAGE": {"pollinations.ai", "www.pollinations.ai"},
+        "KAGGLE_GPU": {"kaggle.com", "www.kaggle.com"},
+        "GITHUB_ACTIONS": {"github.com", "docs.github.com"},
+    }
+    return host in allowed.get(prefix, set())
 
 
 def free_quota_status(prefix: str, model: str, *, now: datetime | None = None) -> dict:
@@ -55,8 +96,8 @@ def free_quota_status(prefix: str, model: str, *, now: datetime | None = None) -
         reasons.append("חסר מועד בדיקת מכסה תקין.")
     source = _env(prefix, "FREE_QUOTA_SOURCE")
     parsed = urlparse(source)
-    if parsed.scheme != "https" or not parsed.netloc:
-        reasons.append("חסר קישור HTTPS למקור הרשמי שבו אומתה המכסה.")
+    if not _source_is_official(prefix, source):
+        reasons.append("חסר קישור HTTPS לדומיין הרשמי של ספק זה שבו אומתה המכסה.")
     allowed_models = {item.strip() for item in _env(prefix, "FREE_QUOTA_MODELS").split(",") if item.strip()}
     if not model or model not in allowed_models:
         reasons.append("המודל המדויק אינו מופיע ברשימת המודלים שאושרו.")
@@ -67,7 +108,7 @@ def free_quota_status(prefix: str, model: str, *, now: datetime | None = None) -
         "remaining_positive": remaining > 0,
         "zero_cost": cost == 0.0,
         "checked_at": checked_at.isoformat() if checked_at else None,
-        "source_configured": parsed.scheme == "https" and bool(parsed.netloc),
+        "source_configured": _source_is_official(prefix, source),
         "reasons": reasons,
     }
 
