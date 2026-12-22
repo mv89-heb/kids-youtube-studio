@@ -14,7 +14,7 @@
 
 1. פתח חשבון CircleCI בתוכנית Free וחבר את GitHub.
 2. בחר את המאגר `mv89-heb/kids-youtube-studio` והפעל את הפרויקט.
-3. צור Context בשם `kids-youtube-studio-secrets` והגבל את השימוש בו לחשבון המתחזק בלבד.
+3. צור Context בשם `kids-youtube-studio-secrets`. **אל תשאיר אותו פתוח לכל חברי הארגון**: הגדר עליו Project Restriction לפרויקט `kids-youtube-studio`, וגם Expression Restriction מדויק: `pipeline.git.branch == "main" and not job.ssh.enabled`. ההגבלה לפי `main` היא קריטית: היא מונעת מ-PR מענף אחר לקבל את סודות Kaggle גם אם קובץ ה-CI שלו שונה. בחשבון GitHub אישי ייתכן שלא יהיו Security Groups של צוותים; במקרה כזה השתמש ב-Project + Expression restrictions. אם אינך יכול להגדיר את שתי ההגבלות, אל תוסיף עדיין את הסודות ל-Context.
 4. הוסף ל-Context את שלושת המשתנים הבאים:
    - `KAGGLE_USERNAME`
    - `KAGGLE_KEY`
@@ -38,5 +38,6 @@
 - CircleCI Free אינה מספקת GPU במסלול הזה. ה-GPU נשאר ב-Kaggle; CircleCI אינה מחליפה אותו.
 - מכסת CircleCI היא מכסת compute נפרדת. אין להפעיל Auto-refill או לשדרג תוכנית.
 - הקובץ אינו מופעל עד שחיבור המאגר ל-CircleCI הושלם. הוספת הקובץ ל-GitHub לבדה אינה מפעילה CI.
-- יש להשתמש ב-Context מוגבל ולא לחשוף סודות ב-project-wide variables או בלוגים.
+- יש להשתמש ב-Context עם Project Restriction ו-Expression Restriction ל-`main` בלבד; אין להסתפק ב-Context שמוגדר כברירת מחדל כ-`All members`.
+- אין לשמור את סודות Kaggle ב-project-wide variables או להדפיס אותם בלוגים. אם הגבלות Context אינן זמינות בחשבון, אין להפעיל את מסלול ההפקה עם סודות.
 - GitHub Actions נשאר ללא שינוי. כאשר הקצאת ה-Runners תחזור, אפשר להמשיך להשתמש בו כרגיל.
