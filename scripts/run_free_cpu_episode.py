@@ -78,7 +78,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", default="output")
     args = parser.parse_args(argv)
 
-    storyboard_path = Path(args.storyboard_json).expanduser().resolve()
+    storyboard_value = (args.storyboard_json or "").strip() or str(DEFAULT_STORYBOARD)
+    storyboard_path = Path(storyboard_value).expanduser().resolve()
     if not storyboard_path.is_file():
         raise FileNotFoundError(f"Storyboard JSON not found: {storyboard_path}")
     if not MASTER_CHARACTER.is_file() or MASTER_CHARACTER.stat().st_size == 0:
