@@ -64,9 +64,9 @@ jobs:
           REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
           RUNNER_LABEL: ubuntu-latest
         run: |
-          test "$REPOSITORY_VISIBILITY" = "public" || { echo "A public repository is required for the $0 standard runner."; exit 1; }
+          test "$REPOSITORY_VISIBILITY" = "public" || { echo "A public repository is required for the zero-cost standard runner."; exit 1; }
           test "$RUNNER_LABEL" = "ubuntu-latest" || { echo "Unapproved runner label: $RUNNER_LABEL"; exit 1; }
-          echo "Verified $0 standard runner for public repository. Source: https://docs.github.com/en/actions/reference/runners/github-hosted-runners"
+          echo "Verified zero-cost standard runner for public repository. Source: https://docs.github.com/en/actions/reference/runners/github-hosted-runners"
 
       - name: Verify Kaggle GPU account quota before GPU work
         env:
