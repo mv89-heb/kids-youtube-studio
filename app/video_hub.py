@@ -232,23 +232,25 @@ def evaluate_execution(
         reasons.append(f"סטטוס הספק חוסם ביצוע: {provider.status}.")
     if provider.cost_usd != 0.0:
         reasons.append("לא אומתה עלות אפס לספק ולפעולה.")
-    if quota is None:
-        reasons.append("חסרה ראיית מכסה עדכנית ממקור שרת מהימן.")
-    else:
-        current = now or datetime.now(timezone.utc)
-        checked = quota.checked_at
-        if checked.tzinfo is None:
-            checked = checked.replace(tzinfo=timezone.utc)
-        if not quota.verified or not quota.source.strip():
-            reasons.append("ראיית המכסה אינה מאומתת או חסר מקור.")
-        if current - checked > MAX_QUOTA_AGE or checked > current + timedelta(minutes=2):
-            reasons.append("ראיית המכסה אינה עדכנית.")
-        if quota.remaining_units <= 0:
-            reasons.append("לא נותרה מכסה זמינה.")
-        if quota.cost_per_unit_usd != 0.0:
-            reasons.append("הפעולה אינה חינמית לפי נתוני העלות.")
-        if quota.entitlement != provider.entitlement_type:
-            reasons.append("סוג ההרשאה אינו תואם לספק.")
+    requires_external_quota = provider.entitlement_type not in ("local_compute", "bundled_binary")
+    if requires_external_quota:
+        if quota is None:
+            reasons.append("חסרה ראיית מכסה עדכנית ממקור שרת מהימן.")
+        else:
+            current = now or datetime.now(timezone.utc)
+            checked = quota.checked_at
+            if checked.tzinfo is None:
+                checked = checked.replace(tzinfo=timezone.utc)
+            if not quota.verified or not quota.source.strip():
+                reasons.append("ראיית המכסה אינה מאומתת או חסר מקור.")
+            if current - checked > MAX_QUOTA_AGE or checked > current + timedelta(minutes=2):
+                reasons.append("ראיית המכסה אינה עדכנית.")
+            if quota.remaining_units <= 0:
+                reasons.append("לא נותרה מכסה זמינה.")
+            if quota.cost_per_unit_usd != 0.0:
+                reasons.append("הפעולה אינה חינמית לפי נתוני העלות.")
+            if quota.entitlement != provider.entitlement_type:
+                reasons.append("סוג ההרשאה אינו תואם לספק.")
     if not license_approved:
         reasons.append("לא קיים אישור רישיון מפורש לשימוש המבוקש.")
     return PolicyDecision(not reasons, provider_id, task, tuple(reasons))
