@@ -237,6 +237,7 @@ def main() -> None:
             device_name=device_name,
             compute_capability=capability,
             total_memory_gb=total_memory_gb,
+            quantization=cog_quantization,
         )
         work_items.append((entry, actual_provider))
 
