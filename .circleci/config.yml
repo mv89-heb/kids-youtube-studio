@@ -112,5 +112,6 @@ workflows:
     jobs:
       - python-tests
       - kaggle-episode:
+          context: kids-youtube-studio-secrets
           requires:
             - python-tests
