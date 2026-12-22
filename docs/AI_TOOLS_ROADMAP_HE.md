@@ -12,7 +12,7 @@
 
 - **2D Cartoon Engine / Remotion:** מסלולי רינדור קיימים בפרויקט. הם מרנדרים במעבד (CPU) ומייצרים MP4; הם עדיין תלויים בשירותי AI חיצוניים לתסריט/קריינות/תמונות בהתאם למסלול.
 - **Gemini Text / Image / TTS:** מחוברים בקוד דרך google-genai. כל קריאה דורשת הוכחת מכסה $0 עדכנית למודל המדויק. API key לבדו אינו הוכחת מכסה. במסלול Kaggle ברירת המחדל היא Storyboard מוכן + Piper Noa, ולכן אין צורך ב-Gemini Text/TTS. Google מציינת שה-Free Tier תלוי בזכאות הפרויקט; מעבר ל-Paid Tier דורש Cloud Billing. יש לבדוק Dashboard > Usage ו-Rate Limits לפני הפעלה. [Google AI Studio / Gemini API setup](https://ai.google.dev/gemini-api/docs/get-started).
-- **Kaggle + LTX-Video / CogVideoX-2B:** ב-PR הפתוח נוסף נתב היברידי: LTX לסצנות עם דמות ורפרנס, CogVideoX-2B לשוטי אווירה ללא דמויות. CogVideoX משתמש ב-INT8 quantization על T4. נדרש benchmark אמיתי בחשבון Kaggle לפני סימון Ready; מכסת GPU ורישיון עדיין נבדקים בכל ריצה.
+- **Kaggle + LTX-Video / CogVideoX-2B:** ב-PR הפתוח נוסף נתב היברידי: LTX לסצנות עם דמות ורפרנס, CogVideoX-2B לשוטי אווירה ללא דמויות. CogVideoX מותר רק ב-GPU מסוג Ampere ומעלה עם לפחות 14GB VRAM. Kaggle T4 הוא Turing (compute capability 7.5), ולכן גם עם INT8 הוא מנותב ל-LTX. נדרש benchmark אמיתי בחשבון Kaggle לפני סימון Ready; מכסת GPU ורישיון עדיין נבדקים בכל ריצה.
 - **GitHub Actions:** הריפו פרטי. לכן אין להניח שזמן הריצה חינמי ללא בדיקת מכסת החשבון. ריצה קודמת נעצרה בשער המכסה כי `MEDIA_FREE_QUOTA_EVIDENCE_JSON` היה ריק. ניסיונות CI מאוחרים יותר ב-22 בדצמבר נכשלו לפני הקצאת Runner (`runner_id=0`, ללא steps וללא לוגים); עדיין אין אבחנה אם מדובר במכסת חשבון, הגדרת Actions או תקלה זמנית.
 - **AI Video Hub:** המסך עצמו עדיין קטלוג ותכנון בלבד ואינו שולח עבודות. במקביל, ה-Kaggle workflow קיבל נתב היברידי בפיתוח; הוא עדיין לא עבר ריצת GPU אמיתית ולא מוזג ל-main.
 - **Lyria / Omni:** קיימים מתאמים בקוד, אך דורשים הוכחת מכסה נפרדת לכל פעולה; לא להפעיל כברירת מחדל.
@@ -33,7 +33,7 @@
 | וידאו | Wan 2.2 TI2V-5B | Text/Image-to-Video | חסום ל-Kaggle Free | דרישת היצרן היא GPU עם לפחות 24GB VRAM; Kaggle Free T4/P100 טיפוסי אינו עומד בכך. Apache 2.0 לגרסה המדויקת. [Wan 2.2 model card](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B) |
 | וידאו | LTX-2.5 | Text/Image/Audio-to-Video, multishot | מחקר בלבד; לא מתאים ל-Kaggle Free | משפחת 22B עם encoder Gemma 4 12B וקובצי משקולות גדולים; דורשת סביבת CUDA חדשה וחומרה חזקה. [Official model card](https://huggingface.co/Lightricks/LTX-2.5) |
 | וידאו | HunyuanVideo | יצירת וידאו | מועמד בעדיפות נמוכה יותר | רישיון Tencent Hunyuan Community License, לא להניח Apache/MIT; לבדוק תנאי שימוש מסחרי לכל גרסה. [Tencent license notice](https://github.com/Tencent-Hunyuan/HunyuanVideo/blob/main/Notice) |
-| וידאו | CogVideoX-2B | Text-to-Video לשוטי אווירה | משולב ב-PR בנתב ההיברידי; טרם נבדק ב-Kaggle | Apache 2.0; 6 שניות, 8fps, 720×480, פרומפטים באנגלית. T4 דורש INT8 quantization; P100 חסום. [Model card](https://huggingface.co/zai-org/CogVideoX-2b) |
+| וידאו | CogVideoX-2B | Text-to-Video לשוטי אווירה | משולב ב-PR בנתב ההיברידי; טרם נבדק ב-Kaggle | Apache 2.0; 6 שניות, 8fps, 720×480, פרומפטים באנגלית. T4 (Turing) חסום לפי שער החומרה; P100 חסום. CogVideoX דורש GPU מסוג Ampere ומעלה. [Model card](https://huggingface.co/zai-org/CogVideoX-2b) |
 | וידאו | Mochi | יצירת וידאו | מועמד | אימות משקולות, רישיון ודרישות חומרה |
 | וידאו | SkyReels | יצירת וידאו/דמויות | מועמד | אימות גרסה, רישיון, תמיכה בדמויות עקביות |
 | וידאו | Open-Sora | מחקר/יצירת וידאו | מחקר בלבד | לא לשלב לפני benchmark וסקירת רישיון |
