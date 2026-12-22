@@ -180,8 +180,26 @@ def _refresh_job_status(job_id: str) -> None:
         )
 
 
+def renew_scene_lease(job_id: str, scene_number: int, worker_id: str) -> bool:
+    """Extend a running scene lease; only the worker that owns it may send heartbeats."""
+    if not worker_id or len(worker_id) > 120:
+        raise ValueError("worker_id must be a non-empty identifier of at most 120 characters")
+    with _connect() as conn:
+        row = conn.execute(
+            """
+            UPDATE studio_video_hub_scenes
+            SET updated_at = NOW()
+            WHERE job_id = %s AND scene_number = %s
+              AND status = 'running' AND worker_id = %s
+            RETURNING scene_number
+            """,
+            (job_id, scene_number, worker_id),
+        ).fetchone()
+    return row is not None
+
+
 def mark_expired_leases_unknown(job_id: str, *, lease_seconds: int = 900) -> int:
-    """Quarantine stale running scenes; never requeue a possibly submitted provider request."""
+    """Quarantine stale, unrenewed running scenes; never requeue ambiguous submissions."""
     if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or lease_seconds < 60:
         raise ValueError("lease_seconds must be an integer of at least 60")
     with _connect() as conn:
@@ -193,7 +211,7 @@ def mark_expired_leases_unknown(job_id: str, *, lease_seconds: int = 900) -> int
                 error_text = 'Worker lease expired; provider submission outcome requires manual reconciliation.',
                 updated_at = NOW()
             WHERE job_id = %s AND status = 'running'
-              AND started_at < NOW() - make_interval(secs => %s)
+              AND updated_at < NOW() - make_interval(secs => %s)
             RETURNING scene_number
             """,
             (job_id, lease_seconds),
