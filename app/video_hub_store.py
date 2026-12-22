@@ -171,8 +171,8 @@ def claim_next_scene(job_id: str, worker_id: str) -> dict[str, Any] | None:
                 FROM studio_video_hub_scenes
                 WHERE job_id = %s AND status = 'queued'
                 ORDER BY scene_number
-                FOR UPDATE SKIP LOCKED
                 LIMIT 1
+                FOR UPDATE SKIP LOCKED
             )
             UPDATE studio_video_hub_scenes AS scene
             SET status = 'running',
