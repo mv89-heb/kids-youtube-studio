@@ -215,8 +215,12 @@ def main() -> int:
     kaggle_key = os.getenv("KAGGLE_KEY", "").strip()
     if not username or not kaggle_key:
         raise RuntimeError("Missing KAGGLE_USERNAME or KAGGLE_KEY environment variables.")
-    if not os.getenv("GEMINI_API_KEY", "").strip():
-        raise RuntimeError("Missing GEMINI_API_KEY environment variable (currently required for Gemini TTS).")
+    gemini_key_present = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    tts_preference = os.getenv("KAGGLE_TTS_PROVIDER", "auto").strip().lower()
+    if not gemini_key_present and not args.storyboard_json.strip():
+        raise RuntimeError("GEMINI_API_KEY is required for Gemini story generation; provide --storyboard-json to use a prepared script.")
+    if not gemini_key_present and tts_preference in ("gemini", "gemini-tts"):
+        raise RuntimeError("KAGGLE_TTS_PROVIDER requests Gemini but GEMINI_API_KEY is missing; use piper-he-noa or auto.")
 
     # Stop before creating datasets or launching a GPU kernel unless both compute
     # and the GitHub-hosted runner are covered by fresh, account-attested $0 quota.
