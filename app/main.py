@@ -44,6 +44,7 @@ from app.youtube_uploader import check_youtube_oauth
 from app.rights import publication_rights_readiness
 from app.video_hub import evaluate_execution, list_providers
 from app.video_hub_planner import build_episode_plan
+from app.provider_entitlements import ProviderExecutionBlocked, require_free_quota
 from app import automation_store
 from app.series import (
     LAUNCH_EPISODES,
@@ -1034,6 +1035,11 @@ async def dispatch_github_episode(payload: DispatchGithubRequest):
             "auto_upload": "true" if payload.auto_upload else "false",
         }
         ok_msg = "הפקת 2D מהירה (4 vCPU, 24fps + Short 9:16 + Thumbnail) שוגרה בהצלחה ל-GitHub Actions!"
+
+    try:
+        require_free_quota("GITHUB_ACTIONS", "github-hosted-runners")
+    except ProviderExecutionBlocked as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
     body = {"ref": "main", "inputs": inputs}
     try:
