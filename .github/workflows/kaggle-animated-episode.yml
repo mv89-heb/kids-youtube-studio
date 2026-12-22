@@ -92,6 +92,7 @@ jobs:
           YOUTUBE_UPLOAD_CLIENT_ID: ${{ secrets.YOUTUBE_UPLOAD_CLIENT_ID }}
           YOUTUBE_UPLOAD_CLIENT_SECRET: ${{ secrets.YOUTUBE_UPLOAD_CLIENT_SECRET }}
           YOUTUBE_UPLOAD_REFRESH_TOKEN: ${{ secrets.YOUTUBE_UPLOAD_REFRESH_TOKEN }}
+          AUTO_UPLOAD_ENABLED: "false"
           AUTO_PUBLISH_ENABLED: "false"
           EPISODE_TOPIC: ${{ inputs.topic }}
           EPISODE_SCENE_COUNT: ${{ inputs.scene_count }}
