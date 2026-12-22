@@ -978,7 +978,7 @@
       <div class="status-pills">
         <span class="pill" title="מפתח Gemini API">
           <span class="dot {{ 'ok' if env.gemini_ready else 'warn' }}"></span>
-          Gemini {{ 'מוכן' if env.gemini_ready else 'חסר מפתח' }}
+          Gemini {{ 'מכסה מאומתת' if env.gemini_ready else ('מפתח מוגדר · ממתין לאימות מכסה' if env.gemini_key_configured else 'חסר מפתח') }}
         </span>
         <span class="pill" title="הרצת רינדור 1080p מקבילי בענן (GitHub Actions)">
           <span class="dot {{ 'ok' if env.github_cloud_ready else 'warn' }}"></span>
