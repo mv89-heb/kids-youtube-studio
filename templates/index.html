@@ -68,16 +68,24 @@
     }
 
     .brand-logo {
-      width: 44px;
-      height: 44px;
-      border-radius: 13px;
-      background: linear-gradient(135deg, #6366f1 0%, #38bdf8 100%);
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #334155 0%, #1e293b 100%);
+      border: 2px solid rgba(129, 140, 248, 0.45);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.35rem;
-      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35);
+      overflow: hidden;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
       flex-shrink: 0;
+    }
+
+    .brand-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
 
     .brand h1 {
@@ -279,16 +287,160 @@
       .row-2 { grid-template-columns: 1fr; }
     }
 
-    /* Visual Animation Mode Cards */
+    /* Visual Production Presets & Unified 2x2 Engine Grid */
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .preset-chip {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: #cbd5e1;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .preset-chip:hover {
+      background: var(--surface-hover);
+      border-color: rgba(129, 140, 248, 0.55);
+      color: var(--text);
+    }
+
+    .preset-chip.active {
+      background: rgba(99, 102, 241, 0.2);
+      border-color: var(--accent);
+      color: #e0e7ff;
+    }
+
     .mode-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(2, 1fr);
       gap: 10px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     @media (max-width: 620px) {
       .mode-grid { grid-template-columns: 1fr; }
+    }
+
+    .summary-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 13px;
+      border-radius: var(--radius-sm);
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(129, 140, 248, 0.28);
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      margin: 12px 0 10px;
+    }
+
+    .summary-bar strong { color: #f8fafc; }
+
+    .adv-accordion {
+      margin: 12px 0 6px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .adv-accordion > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: #dbeafe;
+      user-select: none;
+    }
+
+    .adv-accordion > summary::-webkit-details-marker { display: none; }
+
+    .adv-summary-meta {
+      font-size: 0.74rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .adv-body {
+      padding: 4px 14px 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .secondary-actions-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 520px) {
+      .secondary-actions-row { grid-template-columns: 1fr; }
+    }
+
+    .readiness-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+      text-align: right;
+    }
+
+    @media (max-width: 520px) {
+      .readiness-list { grid-template-columns: 1fr; }
+    }
+
+    .readiness-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+
+    .seo-copy-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(34, 197, 94, 0.22);
+    }
+
+    .seo-btn {
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.65);
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .seo-btn:hover {
+      background: rgba(99, 102, 241, 0.22);
+      border-color: var(--accent);
     }
 
     .mode-card {
@@ -732,7 +884,9 @@
   <div class="container">
     <header class="topbar">
       <div class="brand-wrap">
-        <div class="brand-logo" aria-hidden="true">🎬</div>
+        <div class="brand-logo">
+          <img src="/api/assets/character-master" alt="{{ series_name }}" onerror="this.style.display='none';this.parentElement.textContent='🎬';" />
+        </div>
         <div class="brand">
           <h1>{{ series_name }} — Studio</h1>
           <p>{{ series_tagline }}</p>
@@ -744,13 +898,13 @@
           <span class="dot {{ 'ok' if env.gemini_ready else 'warn' }}"></span>
           Gemini {{ 'מוכן' if env.gemini_ready else 'חסר מפתח' }}
         </span>
+        <span class="pill" title="הרצת רינדור 1080p מקבילי בענן (GitHub Actions)">
+          <span class="dot {{ 'ok' if env.github_cloud_ready else 'warn' }}"></span>
+          ענן 1080p {{ 'מחובר' if env.github_cloud_ready else 'ידני' }}
+        </span>
         <span class="pill" title="הרשאות העלאה ליוטיוב">
           <span class="dot {{ 'ok' if env.youtube_ready else 'warn' }}"></span>
           YouTube {{ 'מוגדר' if env.youtube_ready else 'לא מוגדר' }}
-        </span>
-        <span class="pill" title="מוזיקת רקע חיצונית">
-          <span class="dot {{ 'ok' if env.bg_music_ready else 'warn' }}"></span>
-          מוזיקה {{ 'מאומתת' if env.bg_music_ready else 'פסקול מובנה ($0)' }}
         </span>
         <span class="pill" title="חיבור Canva Connect API ותיקיית מיתוג הערוץ">
           <span class="dot {{ 'ok' if env.canva_ready else 'warn' }}"></span>
@@ -785,6 +939,12 @@
           </div>
 
           <form id="generateForm" novalidate>
+            <div class="preset-bar" role="group" aria-label="תבניות הפקה מהירות">
+              <button type="button" class="preset-chip active" data-preset="broadcast_1080p">🎬 שידור 1080p (Remotion · $0)</button>
+              <button type="button" class="preset-chip" data-preset="quick_test">⚡ בדיקה מהירה (דקה · $0)</button>
+              <button type="button" class="preset-chip" data-preset="flagship_ai">✨ פרק דגל אולפן (Flash TTS + Lyria)</button>
+            </div>
+
             <div class="field">
               <label for="topic">נושא הפרק</label>
               <input
@@ -797,26 +957,28 @@
               />
             </div>
 
-            <div class="section-label">סגנון הפקה ($0)</div>
+            <div class="section-label">מנוע הפקה וסגנון</div>
             <div class="mode-grid" id="modeCards">
-              <button type="button" class="mode-card selected" data-mode="cartoon_tv">
-                <span class="mode-tag">מומלץ</span>
-                <span class="mode-title">סדרה מצוירת 2D</span>
-                <span class="mode-desc">6 דמויות, דיאלוג חי, תנועת מצלמה רציפה, פתיח/סגיר ו-Short 9:16</span>
+              <button type="button" class="mode-card selected" data-engine="remotion_cloud" data-mode="cartoon_tv">
+                <span class="mode-tag">מומלץ · 1080p</span>
+                <span class="mode-title">Remotion 1080p (ענן)</span>
+                <span class="mode-desc">30fps, 4 Jobs מקבילים, קאטים דינמיים, ליפ-סינק 5 מצבים ופתיח/סגיר</span>
               </button>
-              <button type="button" class="mode-card" data-mode="storybook">
-                <span class="mode-title">ספר איורים 3D</span>
-                <span class="mode-desc">איורי 16:9 עם תנועת מצלמה רגועה ומעברים רכים</span>
+              <button type="button" class="mode-card" data-engine="cartoon_cloud" data-mode="cartoon_tv">
+                <span class="mode-title">סדרה 2D + Short (ענן)</span>
+                <span class="mode-desc">4 vCPU מהיר, 6 דמויות, דיאלוג חי, Short 9:16 ו-Thumbnail</span>
               </button>
-              <button type="button" class="mode-card" data-mode="puppet_2d">
-                <span class="mode-title">דמות בודדת</span>
-                <span class="mode-desc">החבר הקטן בקריינות יחידה עם ליפ-סינק</span>
+              <button type="button" class="mode-card" data-engine="direct" data-mode="storybook">
+                <span class="mode-title">ספר איורים 3D / Omni AI</span>
+                <span class="mode-desc">איורי 16:9 קולנועיים + אפשרות להנפשת Hero Shots חיים</span>
+              </button>
+              <button type="button" class="mode-card" data-engine="direct" data-mode="cartoon_tv">
+                <span class="mode-title">הפקה ישירה בשרת</span>
+                <span class="mode-desc">סדרה 2D ישירות ב-Render עם תצוגה מקדימה מוטמעת (מומלץ ל-1–2 דק׳)</span>
               </button>
             </div>
 
-            <label><input type="checkbox" id="cinematic_motion" checked> תנועה ומעברים קולנועיים</label>
-
-            <!-- Hidden synced select for API/form compatibility -->
+            <!-- Hidden synced selects for API/form compatibility -->
             <select id="animation_mode" name="animation_mode" style="display:none">
               <option value="cartoon_tv" selected>cartoon_tv</option>
               <option value="storybook">storybook</option>
@@ -837,11 +999,11 @@
               <div class="field">
                 <label for="duration_minutes">אורך משוער</label>
                 <select id="duration_minutes" name="duration_minutes">
-                  <option value="1">1 דקה (6 סצנות — בדיקה מהירה!)</option>
-                  <option value="2">2 דקות (12 סצנות)</option>
+                  <option value="1">1 דקה (בדיקה מהירה)</option>
+                  <option value="2">2 דקות (פרק קצר)</option>
                   <option value="3">3 דקות (18 סצנות)</option>
-                  <option value="4" selected>4 דקות (24 סצנות)</option>
-                  <option value="5">5 דקות (30 סצנות)</option>
+                  <option value="4" selected>4 דקות (פרק מלא — מומלץ)</option>
+                  <option value="5">5 דקות (פרק ארוך)</option>
                 </select>
               </div>
             </div>
@@ -867,123 +1029,145 @@
               </div>
             </div>
 
-            <div class="section-label">אפשרויות פרק</div>
+            <details class="adv-accordion" id="advancedSettingsAccordion">
+              <summary>
+                <span>⚙️ הגדרות מתקדמות ואיכות אולפן</span>
+                <span class="adv-summary-meta" id="advSummaryMeta">מאסטרינג -14 LUFS · Canva · הורדה אוטומטית</span>
+              </summary>
+              <div class="adv-body">
+                <div class="section-label" style="margin-top:8px;">ויזואל, תנועה וכתוביות</div>
 
-            <label class="toggle-row series-lock" for="series_character_lock">
-              <span class="toggle-text">
-                <span class="toggle-title">נעילת הדמויות המקוריות של {{ series_name }}</span>
-                <span class="toggle-sub">שומר על קאסט מקורי ואחיד בכל פרקי הערוץ.</span>
-              </span>
-              <span class="switch-wrap">
-                <input type="checkbox" id="series_character_lock" name="series_character_lock" checked />
-                <span class="switch-slider"></span>
-              </span>
-            </label>
+                <label class="toggle-row series-lock" for="series_character_lock">
+                  <span class="toggle-text">
+                    <span class="toggle-title">נעילת הדמויות המקוריות של {{ series_name }}</span>
+                    <span class="toggle-sub">שומר על קאסט מקורי ואחיד בכל פרקי הערוץ.</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="series_character_lock" name="series_character_lock" checked />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
 
-            <label class="toggle-row" for="show_subtitles">
-              <span class="toggle-text">
-                <span class="toggle-title">הצג כתוביות בעברית על הסרטון</span>
-                <span class="toggle-sub">כבוי = מראה טלוויזיוני נקי (מומלץ ל-3–5). דלוק = כתוביות צבעוניות לפי דובר.</span>
-              </span>
-              <span class="switch-wrap">
-                <input type="checkbox" id="show_subtitles" name="show_subtitles" />
-                <span class="switch-slider"></span>
-              </span>
-            </label>
+                <label class="toggle-row" for="cinematic_motion">
+                  <span class="toggle-text">
+                    <span class="toggle-title">תנועת מצלמה ומעברים קולנועיים</span>
+                    <span class="toggle-sub">חיתוכים רציפים ותנועת מצלמה חלקה בין סצנות.</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="cinematic_motion" name="cinematic_motion" checked />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
 
-            <label class="toggle-row" for="use_canva_thumbnail">
-              <span class="toggle-text">
-                <span class="toggle-title">עיצוב Thumbnail אוטומטי דרך Canva</span>
-                <span class="toggle-sub">ממלא אוטומטית תבנית Canva כאשר ה-API מחובר (עם גיבוי מובנה ב-$0).</span>
-              </span>
-              <span class="switch-wrap">
-                <input type="checkbox" id="use_canva_thumbnail" name="use_canva_thumbnail" checked />
-                <span class="switch-slider"></span>
-              </span>
-            </label>
+                <label class="toggle-row" for="show_subtitles">
+                  <span class="toggle-text">
+                    <span class="toggle-title">הצג כתוביות בעברית על הסרטון</span>
+                    <span class="toggle-sub">כבוי = מראה טלוויזיוני נקי (מומלץ ל-3–5). דלוק = כתוביות צבעוניות לפי דובר.</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="show_subtitles" name="show_subtitles" />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
 
-            <div class="section-label">שדרוגי איכות אולפן (פר-פרק — ישירות מהסטודיו)</div>
+                <label class="toggle-row" for="use_canva_thumbnail">
+                  <span class="toggle-text">
+                    <span class="toggle-title">עיצוב Thumbnail אוטומטי דרך Canva</span>
+                    <span class="toggle-sub">ממלא אוטומטית תבנית Canva כאשר ה-API מחובר (עם גיבוי מובנה ב-$0).</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="use_canva_thumbnail" name="use_canva_thumbnail" checked />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
 
-            <label class="toggle-row" for="studio_mastering">
-              <span class="toggle-text">
-                <span class="toggle-title">מאסטרינג אולפן אוטומטי ($0 — צבע חמים + סאונד -14 LUFS)</span>
-                <span class="toggle-sub">גריידינג צבע של סרט אנימציה ונרמול עוצמה לתקן יוטיוב אוטומטית בסיום בלי עורך חיצוני.</span>
-              </span>
-              <span class="switch-wrap">
-                <input type="checkbox" id="studio_mastering" name="studio_mastering" checked />
-                <span class="switch-slider"></span>
-              </span>
-            </label>
+                <div class="section-label">שדרוגי איכות אולפן ו-AI (פר-פרק)</div>
 
-            <label class="toggle-row" for="studio_tts_quality">
-              <span class="toggle-text">
-                <span class="toggle-title">דיבוב אולפן עשיר (Gemini 3.8 Flash TTS)</span>
-                <span class="toggle-sub">משחק קולי חי ורגשי יותר בין דמויות (עם Fallback אוטומטי למצב מהיר).</span>
-              </span>
-              <span class="switch-wrap">
-                <input type="checkbox" id="studio_tts_quality" name="studio_tts_quality" {{ 'checked' if env.ai_media.studio_tts_enabled else '' }} />
-                <span class="switch-slider"></span>
-              </span>
-            </label>
+                <label class="toggle-row" for="studio_mastering">
+                  <span class="toggle-text">
+                    <span class="toggle-title">מאסטרינג אולפן אוטומטי ($0 — צבע חמים + סאונד -14 LUFS)</span>
+                    <span class="toggle-sub">גריידינג צבע של סרט אנימציה ונרמול עוצמה לתקן יוטיוב אוטומטית בסיום.</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="studio_mastering" name="studio_mastering" checked />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
 
-            <label class="toggle-row" for="use_lyria_music">
-              <span class="toggle-text">
-                <span class="toggle-title">פסקול מקורי מותאם לפרק (Lyria 3.5)</span>
-                <span class="toggle-sub">יוצר מוזיקה מקורית ברמת אולפן ללא זכויות יוצרים (Fallback אוטומטי ל-$0 אם לא זמין).</span>
-              </span>
-              <span class="switch-wrap">
-                <input type="checkbox" id="use_lyria_music" name="use_lyria_music" {{ 'checked' if env.ai_media.lyria_enabled else '' }} />
-                <span class="switch-slider"></span>
-              </span>
-            </label>
+                <label class="toggle-row" for="studio_tts_quality">
+                  <span class="toggle-text">
+                    <span class="toggle-title">דיבוב אולפן עשיר (Gemini 3.8 Flash TTS)</span>
+                    <span class="toggle-sub">משחק קולי חי ורגשי יותר בין דמויות (עם Fallback אוטומטי למצב מהיר).</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="studio_tts_quality" name="studio_tts_quality" {{ 'checked' if env.ai_media.studio_tts_enabled else '' }} />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
 
-            <label class="toggle-row" for="use_omni_hero_shots">
-              <span class="toggle-text">
-                <span class="toggle-title">הנפשת Hero Shots חיים (Gemini Omni 1.2 Flash)</span>
-                <span class="toggle-sub">מנפיש את סצנת הפתיחה והשיא בווידאו AI חי (מצב ספר איורים, עם Fallback אוטומטי ל-$0).</span>
-              </span>
-              <span class="switch-wrap">
-                <input type="checkbox" id="use_omni_hero_shots" name="use_omni_hero_shots" {{ 'checked' if env.ai_media.omni_hero_enabled else '' }} />
-                <span class="switch-slider"></span>
-              </span>
-            </label>
+                <label class="toggle-row" for="use_lyria_music">
+                  <span class="toggle-text">
+                    <span class="toggle-title">פסקול מקורי מותאם לפרק (Lyria 3.5)</span>
+                    <span class="toggle-sub">יוצר מוזיקה מקורית ברמת אולפן ללא זכויות יוצרים (Fallback אוטומטי ל-$0).</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="use_lyria_music" name="use_lyria_music" {{ 'checked' if env.ai_media.lyria_enabled else '' }} />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
 
-            <label class="toggle-row" for="auto_download">
-              <span class="toggle-text">
-                <span class="toggle-title">הורדה אוטומטית למחשב בסיום ההפקה</span>
-                <span class="toggle-sub">שומר אוטומטית את הפרק המלא (16:9) ואת ה-Short (9:16) לתיקיית ההורדות מיד בסיום.</span>
-              </span>
-              <span class="switch-wrap">
-                <input type="checkbox" id="auto_download" name="auto_download" checked />
-                <span class="switch-slider"></span>
-              </span>
-            </label>
+                <label class="toggle-row" for="use_omni_hero_shots">
+                  <span class="toggle-text">
+                    <span class="toggle-title">הנפשת Hero Shots חיים (Gemini Omni 1.2 Flash)</span>
+                    <span class="toggle-sub">מנפיש את סצנת הפתיחה והשיא בווידאו AI חי (מצב ספר איורים, עם Fallback ל-$0).</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="use_omni_hero_shots" name="use_omni_hero_shots" {{ 'checked' if env.ai_media.omni_hero_enabled else '' }} />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
 
-            <label class="toggle-row" for="auto_upload">
-              <span class="toggle-text">
-                <span class="toggle-title">העלאה אוטומטית ליוטיוב (Made for Kids)</span>
-                <span class="toggle-sub">קטגוריה 27, כולל Thumbnail אוטומטי ממותג ואימות זכויות.</span>
-              </span>
-              <span class="switch-wrap">
-                <input type="checkbox" id="auto_upload" name="auto_upload" />
-                <span class="switch-slider"></span>
-              </span>
-            </label>
+                <div class="section-label">ייצוא ופרסום</div>
+
+                <label class="toggle-row" for="auto_download">
+                  <span class="toggle-text">
+                    <span class="toggle-title">הורדה אוטומטית למחשב בסיום ההפקה</span>
+                    <span class="toggle-sub">שומר אוטומטית את הפרק המלא, ה-Short וה-Thumbnail מיד בסיום.</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="auto_download" name="auto_download" checked />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
+
+                <label class="toggle-row" for="auto_upload">
+                  <span class="toggle-text">
+                    <span class="toggle-title">העלאה אוטומטית ליוטיוב (Made for Kids)</span>
+                    <span class="toggle-sub">קטגוריה 27, כולל Thumbnail ממותג ואימות זכויות.</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="auto_upload" name="auto_upload" />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
+              </div>
+            </details>
+
+            <div class="summary-bar" id="launchSummaryBar">
+              <span id="launchSummaryText"><strong>Remotion 1080p בענן</strong> · 4 דק׳ · מאסטרינג -14 LUFS</span>
+              <span id="launchCostBadge" class="pill" style="padding:3px 9px;font-size:0.74rem;">עלות משוערת: $0</span>
+            </div>
 
             <div class="btn-stack">
-              <button type="submit" class="primary" id="submitBtn">התחל הפקת פרק מצויר</button>
-              <button type="button" class="secondary" id="dispatchRemotionBtn" style="border-color:rgba(167,139,250,0.6);color:#ddd6fe;background:rgba(139,92,246,0.16);">
-                🚀 הפק ב-Remotion (1080p, 4 Jobs מקבילים — נומי ועולם חי)
-              </button>
-              <button type="button" class="secondary" id="dispatchGithubBtn" style="border-color:rgba(56,189,248,0.55);color:#bae6fd;background:rgba(14,165,233,0.14);">
-                ⚡ הפק 2D מהר ב-GitHub Actions (4 vCPU + Short 9:16 + Thumbnail)
-              </button>
-              <button type="button" class="secondary" id="previewScriptBtn">
-                📝 הצג וערוך תסריט לפני רינדור
-              </button>
-              <button type="button" class="secondary" id="generateKitBtn">
-                צור ערכת הנפשה להורדה (ZIP)
-              </button>
+              <button type="button" class="primary" id="smartLaunchBtn">🚀 הפק פרק Remotion 1080p בענן</button>
+              <div class="secondary-actions-row">
+                <button type="button" class="secondary" id="previewScriptBtn">📝 ערוך תסריט לפני הפקה</button>
+                <button type="button" class="secondary" id="generateKitBtn">📦 ערכת הנפשה (ZIP)</button>
+              </div>
+              <!-- Hidden legacy dispatch triggers kept synced for full JS/test compatibility -->
+              <button type="submit" id="submitBtn" style="display:none">התחל הפקת פרק מצויר</button>
+              <button type="button" id="dispatchRemotionBtn" style="display:none">Remotion</button>
+              <button type="button" id="dispatchGithubBtn" style="display:none">2D Cloud</button>
             </div>
             <div id="scriptEditorBox" style="display:none;margin-top:14px;padding:14px;background:var(--surface-2);border:1px solid rgba(99,102,241,0.45);border-radius:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
@@ -1010,9 +1194,32 @@
             <span class="clock" id="pollIndicator">רענון כל 3 שנ׳</span>
           </div>
 
-          <div class="empty-state" id="emptyState">
-            <strong>הסטודיו מוכן להפקה.</strong><br />
-            בחר פרק מוכן מ<strong>ספריית הפרקים</strong> או כתוב נושא ולחץ על <strong>התחל הפקת פרק מצויר</strong>.
+          <div class="empty-state" id="emptyState" style="text-align:right;padding:14px 16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:0.95rem;color:var(--text);">מוכנות אולפן ושידור</strong>
+              <button type="button" class="secondary" id="openConnectionsQuickBtn" style="padding:4px 10px;font-size:0.75rem;">ניהול חיבורים ⚙️</button>
+            </div>
+            <div class="readiness-list">
+              <div class="readiness-item">
+                <span>Gemini API</span>
+                <span class="dot {{ 'ok' if env.gemini_ready else 'warn' }}" title="{{ 'מחובר' if env.gemini_ready else 'חסר מפתח' }}"></span>
+              </div>
+              <div class="readiness-item">
+                <span>רינדור ענן 1080p</span>
+                <span class="dot {{ 'ok' if env.github_cloud_ready else 'warn' }}" title="{{ 'מחובר' if env.github_cloud_ready else 'נדרש GITHUB_ACTIONS_TOKEN' }}"></span>
+              </div>
+              <div class="readiness-item">
+                <span>Canva Studio</span>
+                <span class="dot {{ 'ok' if env.canva_ready else 'warn' }}" title="{{ 'API מחובר' if env.canva_ready else 'תיקייה מוכנה' }}"></span>
+              </div>
+              <div class="readiness-item">
+                <span>פרסום ליוטיוב</span>
+                <span class="dot {{ 'ok' if (env.youtube_ready and env.rights_ready) else 'warn' }}" title="{{ 'מוכן להעלאה' if (env.youtube_ready and env.rights_ready) else 'העלאה חסומה עד אישור OAuth וזכויות' }}"></span>
+              </div>
+            </div>
+            <div class="hint" style="margin-top:10px;margin-bottom:0;">
+              בחר פרק מ<strong>ספריית הפרקים</strong> או כתוב נושא ולחץ על הכפתור הראשי להפקת פרק.
+            </div>
           </div>
 
           <div class="progress-wrap" id="progressWrap">
@@ -1244,17 +1451,208 @@
     }
     navTabs.forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
     document.getElementById("openLibraryQuickBtn").addEventListener("click", () => switchTab("episodesTab"));
+    const openConnectionsQuickBtn = document.getElementById("openConnectionsQuickBtn");
+    if (openConnectionsQuickBtn) {
+      openConnectionsQuickBtn.addEventListener("click", () => switchTab("automationTab"));
+    }
 
-    // Mode Selector Cards synced to #animation_mode
+    // Unified Engine Selector, Production Presets, Live Summary & Saved Studio Preferences
     const animationModeSelect = document.getElementById("animation_mode");
     const modeCards = Array.from(document.querySelectorAll(".mode-card"));
+    const presetChips = Array.from(document.querySelectorAll(".preset-chip"));
+    const smartLaunchBtn = document.getElementById("smartLaunchBtn");
+    const launchSummaryText = document.getElementById("launchSummaryText");
+    const launchCostBadge = document.getElementById("launchCostBadge");
+    const advSummaryMeta = document.getElementById("advSummaryMeta");
+    let selectedEngine = "remotion_cloud";
+
+    const ENGINE_META = {
+      remotion_cloud: {
+        label: "Remotion 1080p בענן",
+        btn: "🚀 הפק פרק Remotion 1080p בענן",
+        eta: "3–5 דק׳"
+      },
+      cartoon_cloud: {
+        label: "סדרה 2D + Short בענן",
+        btn: "⚡ הפק סדרה 2D + Short בענן (4 vCPU)",
+        eta: "2–4 דק׳"
+      },
+      direct_storybook: {
+        label: "ספר איורים 3D / Omni",
+        btn: "🎨 התחל הפקת ספר איורים בסטודיו",
+        eta: "2–5 דק׳"
+      },
+      direct_cartoon: {
+        label: "הפקה ישירה בשרת",
+        btn: "🎬 התחל הפקה ישירה בסטודיו",
+        eta: "2–4 דק׳"
+      }
+    };
+
+    function getEngineKey() {
+      if (selectedEngine === "remotion_cloud") return "remotion_cloud";
+      if (selectedEngine === "cartoon_cloud") return "cartoon_cloud";
+      return animationModeSelect.value === "storybook" ? "direct_storybook" : "direct_cartoon";
+    }
+
+    function updateStudioSummary() {
+      const meta = ENGINE_META[getEngineKey()] || ENGINE_META.remotion_cloud;
+      const mins = document.getElementById("duration_minutes").value;
+      const mastering = document.getElementById("studio_mastering").checked;
+      const flashTts = document.getElementById("studio_tts_quality").checked;
+      const lyria = document.getElementById("use_lyria_music").checked;
+      const omni = document.getElementById("use_omni_hero_shots").checked;
+      const canva = document.getElementById("use_canva_thumbnail").checked;
+      const autoDl = document.getElementById("auto_download").checked;
+
+      if (smartLaunchBtn) smartLaunchBtn.textContent = meta.btn;
+      if (launchSummaryText) {
+        const parts = [`<strong>${meta.label}</strong>`, `${mins} דק׳`, `~${meta.eta}`];
+        if (mastering) parts.push("מאסטרינג -14 LUFS");
+        launchSummaryText.innerHTML = parts.join(" · ");
+      }
+      if (launchCostBadge) {
+        const paidFeatures = [];
+        if (lyria) paidFeatures.push("Lyria");
+        if (omni) paidFeatures.push("Omni");
+        if (flashTts) paidFeatures.push("Flash TTS");
+        launchCostBadge.textContent = paidFeatures.length
+          ? `מצב אולפן (${paidFeatures.join("+")})`
+          : "עלות משוערת: $0";
+      }
+      if (advSummaryMeta) {
+        const activeTags = [];
+        if (mastering) activeTags.push("מאסטרינג -14 LUFS");
+        if (canva) activeTags.push("Canva");
+        if (flashTts) activeTags.push("Flash TTS");
+        if (lyria) activeTags.push("Lyria");
+        if (omni) activeTags.push("Omni");
+        if (autoDl) activeTags.push("הורדה אוטומטית");
+        advSummaryMeta.textContent = activeTags.slice(0, 3).join(" · ") || "ברירת מחדל";
+      }
+    }
+
+    function saveStudioPrefs() {
+      try {
+        const prefs = {
+          engine: selectedEngine,
+          animation_mode: animationModeSelect.value,
+          target_age: document.getElementById("target_age").value,
+          duration_minutes: document.getElementById("duration_minutes").value,
+          voice: document.getElementById("voice").value,
+          privacy_status: document.getElementById("privacy_status").value,
+          show_subtitles: document.getElementById("show_subtitles").checked,
+          studio_mastering: document.getElementById("studio_mastering").checked,
+          studio_tts_quality: document.getElementById("studio_tts_quality").checked,
+          use_lyria_music: document.getElementById("use_lyria_music").checked,
+          use_omni_hero_shots: document.getElementById("use_omni_hero_shots").checked,
+          use_canva_thumbnail: document.getElementById("use_canva_thumbnail").checked,
+          auto_download: document.getElementById("auto_download").checked
+        };
+        localStorage.setItem("studio_prefs_v1", JSON.stringify(prefs));
+      } catch (_) {}
+    }
+
+    function selectModeCard(card) {
+      selectedEngine = card.dataset.engine || "direct";
+      animationModeSelect.value = card.dataset.mode || "cartoon_tv";
+      modeCards.forEach((c) => c.classList.toggle("selected", c === card));
+      updateStudioSummary();
+      saveStudioPrefs();
+    }
+
     modeCards.forEach((card) => {
       card.addEventListener("click", () => {
-        const mode = card.dataset.mode;
-        animationModeSelect.value = mode;
-        modeCards.forEach((c) => c.classList.toggle("selected", c === card));
+        presetChips.forEach((p) => p.classList.remove("active"));
+        selectModeCard(card);
       });
     });
+
+    presetChips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        presetChips.forEach((p) => p.classList.toggle("active", p === chip));
+        const preset = chip.dataset.preset;
+        if (preset === "broadcast_1080p") {
+          const target = modeCards.find((c) => c.dataset.engine === "remotion_cloud") || modeCards[0];
+          document.getElementById("duration_minutes").value = "4";
+          document.getElementById("studio_mastering").checked = true;
+          document.getElementById("studio_tts_quality").checked = false;
+          document.getElementById("use_lyria_music").checked = false;
+          document.getElementById("use_omni_hero_shots").checked = false;
+          selectModeCard(target);
+        } else if (preset === "quick_test") {
+          const target = modeCards.find((c) => c.dataset.engine === "cartoon_cloud") || modeCards[1];
+          document.getElementById("duration_minutes").value = "1";
+          document.getElementById("studio_mastering").checked = true;
+          document.getElementById("studio_tts_quality").checked = false;
+          document.getElementById("use_lyria_music").checked = false;
+          document.getElementById("use_omni_hero_shots").checked = false;
+          selectModeCard(target);
+        } else if (preset === "flagship_ai") {
+          const target = modeCards.find((c) => c.dataset.engine === "remotion_cloud") || modeCards[0];
+          document.getElementById("duration_minutes").value = "4";
+          document.getElementById("studio_mastering").checked = true;
+          document.getElementById("studio_tts_quality").checked = true;
+          document.getElementById("use_lyria_music").checked = true;
+          selectModeCard(target);
+        }
+      });
+    });
+
+    if (smartLaunchBtn) {
+      smartLaunchBtn.addEventListener("click", () => {
+        if (selectedEngine === "remotion_cloud") {
+          document.getElementById("dispatchRemotionBtn").click();
+        } else if (selectedEngine === "cartoon_cloud") {
+          document.getElementById("dispatchGithubBtn").click();
+        } else {
+          document.getElementById("submitBtn").click();
+        }
+      });
+    }
+
+    [
+      "target_age", "duration_minutes", "voice", "privacy_status",
+      "series_character_lock", "cinematic_motion", "show_subtitles",
+      "use_canva_thumbnail", "studio_mastering", "studio_tts_quality",
+      "use_lyria_music", "use_omni_hero_shots", "auto_download", "auto_upload"
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("change", () => {
+          updateStudioSummary();
+          saveStudioPrefs();
+        });
+      }
+    });
+
+    // Restore saved studio preferences across reloads
+    try {
+      const savedRaw = localStorage.getItem("studio_prefs_v1");
+      if (savedRaw) {
+        const p = JSON.parse(savedRaw);
+        ["target_age", "duration_minutes", "voice", "privacy_status"].forEach((k) => {
+          const el = document.getElementById(k);
+          if (el && p[k]) el.value = p[k];
+        });
+        [
+          "show_subtitles", "studio_mastering", "studio_tts_quality",
+          "use_lyria_music", "use_omni_hero_shots", "use_canva_thumbnail", "auto_download"
+        ].forEach((k) => {
+          const el = document.getElementById(k);
+          if (el && typeof p[k] === "boolean") el.checked = p[k];
+        });
+        const matchCard = modeCards.find(
+          (c) => c.dataset.engine === p.engine && (!p.animation_mode || c.dataset.mode === p.animation_mode)
+        );
+        if (matchCard) {
+          selectedEngine = matchCard.dataset.engine;
+          animationModeSelect.value = matchCard.dataset.mode;
+          modeCards.forEach((c) => c.classList.toggle("selected", c === matchCard));
+        }
+      }
+    } catch (_) {}
+    updateStudioSummary();
 
     // Automation Status
     const automationStatus = document.getElementById("automationStatus");
@@ -1704,6 +2102,34 @@
           if (r.thumbnail_download_url) vid.poster = r.thumbnail_download_url;
           previewWrap.appendChild(vid);
           resultBox.appendChild(previewWrap);
+        }
+
+        // One-click YouTube SEO Copy Panel (Title / Description / Tags)
+        if (r.youtube_title || r.youtube_description || (Array.isArray(r.tags) && r.tags.length)) {
+          const seoBar = document.createElement("div");
+          seoBar.className = "seo-copy-bar";
+          const addCopyBtn = (label, value) => {
+            if (!value) return;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "seo-btn";
+            btn.textContent = label;
+            btn.addEventListener("click", async () => {
+              try {
+                await navigator.clipboard.writeText(value);
+                const prev = btn.textContent;
+                btn.textContent = "✓ הועתק!";
+                setTimeout(() => { btn.textContent = prev; }, 1600);
+              } catch (_) {}
+            });
+            seoBar.appendChild(btn);
+          };
+          addCopyBtn("📋 העתק כותרת ליוטיוב", r.youtube_title);
+          addCopyBtn("📋 העתק תיאור", r.youtube_description);
+          if (Array.isArray(r.tags) && r.tags.length) {
+            addCopyBtn("📋 העתק תגיות", r.tags.join(", "));
+          }
+          if (seoBar.children.length) resultBox.appendChild(seoBar);
         }
 
         // Automatic download to user's computer once per completed job

@@ -2107,6 +2107,8 @@ def run_video_pipeline(
             "animation_mode": animation_mode,
             "cinematic_motion": cinematic_motion,
             "youtube_title": storyboard.youtube_title,
+            "youtube_description": storyboard.youtube_description,
+            "tags": storyboard.tags,
             "scene_count": total_scenes,
             "duration_seconds": round(final_duration, 2),
             "file_size_mb": final_size_mb,

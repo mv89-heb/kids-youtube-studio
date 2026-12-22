@@ -100,6 +100,14 @@ def test_studio_ui_renders_broadcast_ai_and_invideo_card(monkeypatch):
     assert "https://invideo.io/@workspace-795584/1080p/tree/main/seq-1.1" in resp.text
     for toggle_id in ("studio_mastering", "studio_tts_quality", "use_lyria_music", "use_omni_hero_shots"):
         assert f'id="{toggle_id}"' in resp.text
+    for studio_id in ("smartLaunchBtn", "advancedSettingsAccordion", "launchSummaryBar", "openConnectionsQuickBtn"):
+        assert f'id="{studio_id}"' in resp.text
+
+    # Character master avatar endpoint requires Basic Auth and serves JPEG
+    assert client.get("/api/assets/character-master").status_code == 401
+    img_resp = client.get("/api/assets/character-master", auth=("admin", "test-password-123"))
+    assert img_resp.status_code == 200
+    assert img_resp.headers["content-type"] == "image/jpeg"
 
 
 def test_apply_broadcast_mastering_produces_valid_h264_aac_mp4(tmp_path):

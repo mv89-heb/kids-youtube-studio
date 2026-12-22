@@ -305,10 +305,15 @@ def _env_readiness() -> dict:
     bg_music_ready = is_bg_music_ready()
     canva = get_canva_readiness()
     ai_media = get_ai_media_readiness()
+    github_cloud_ready = bool(os.getenv("GITHUB_ACTIONS_TOKEN", "").strip())
+    rights = publication_rights_readiness()
     return {
         "gemini_ready": gemini_ready,
         "youtube_ready": youtube_ready,
         "bg_music_ready": bg_music_ready,
+        "github_cloud_ready": github_cloud_ready,
+        "rights_ready": rights["ready"],
+        "rights_reasons": rights["reasons"],
         "canva_ready": canva["auth_configured"],
         "canva_api_ready": canva["api_ready"],
         "canva_links": canva["brand_links"],
@@ -1606,6 +1611,14 @@ async def download_thumbnail(job_id: str):
         media_type="image/jpeg",
         filename=f"kids-youtube-studio-{job_id}-thumbnail.jpg",
     )
+
+
+@app.get("/api/assets/character-master", dependencies=[Depends(require_studio_auth)])
+async def get_character_master_image():
+    asset = BASE_DIR / "assets" / "world_kids_character_master.jpg"
+    if not asset.is_file():
+        raise HTTPException(status_code=404, detail="תמונת המאסטר אינה זמינה.")
+    return FileResponse(path=asset, media_type="image/jpeg")
 
 
 @app.get("/api/canva-status", dependencies=[Depends(require_studio_auth)])
