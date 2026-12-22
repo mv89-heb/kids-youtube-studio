@@ -29,6 +29,8 @@ def test_catalog_is_descriptive_and_does_not_claim_generators_are_ready():
     assert catalog["wan-22"]["status"] == "unknown_blocked"
     assert catalog["wan-22"]["executable"] is False
     assert catalog["ffmpeg"]["status"] == "ready_free"
+    assert catalog["cartoon-tv-engine"]["status"] == "ready_free"
+    assert catalog["cartoon-tv-engine"]["executable"] is False
 
 
 def test_existing_ltx_is_blocked_without_live_account_quota():
@@ -105,3 +107,24 @@ def test_ambiguous_submission_is_never_retried():
     assert not may_retry_submission("unknown")
     assert not may_retry_submission("accepted")
     assert not may_retry_submission("rejected")
+
+
+def test_local_compute_keyframe_provider_does_not_need_external_quota():
+    decision = evaluate_execution(
+        "procedural-environment",
+        "environment_keyframe",
+        quota=None,
+        license_approved=True,
+    )
+    assert decision.allowed
+
+
+def test_local_compute_provider_still_requires_license_approval():
+    decision = evaluate_execution(
+        "master-reference-reuse",
+        "character_keyframe",
+        quota=None,
+        license_approved=False,
+    )
+    assert not decision.allowed
+    assert any("רישיון" in reason for reason in decision.reasons)
