@@ -774,7 +774,7 @@ PIPER_HE_NOA_FILES = {
 
 def resolve_animation_kit_tts_provider(preferred: Optional[str] = None) -> str:
     """Choose a local Hebrew voice unless Gemini TTS is explicitly free and attested."""
-    selected = (preferred or os.getenv("KAGGLE_TTS_PROVIDER", "auto")).strip().lower()
+    selected = (preferred or os.getenv("KAGGLE_TTS_PROVIDER", "gemini")).strip().lower()
     if selected in ("piper", "piper-he-noa"):
         return "piper-he-noa"
     if selected in ("gemini", "gemini-tts"):
