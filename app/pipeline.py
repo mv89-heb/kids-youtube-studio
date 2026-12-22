@@ -2,10 +2,8 @@
 
 Handles:
 1. Hebrew kids storyboard & script generation via google-genai Structured Output.
-2. Character reference + 16:9 (1280x720) scene illustrations via gemini-3.1-flash-lite-image
-   with automatic $0 fallback to Pollinations on quota/payment errors (402/429).
-3. Commercial-ready Hebrew TTS narration via Gemini 3.8 TTS (gemini-3.8-flash-lite-tts
-   with fallback to gemini-3.8-flash-tts) + exact duration probing via ffprobe.
+2. Character reference + scene illustrations through one explicitly attested zero-cost provider/model.
+3. Hebrew TTS narration through one explicitly attested zero-cost model; no automatic paid/model fallback.
 4. Per-scene 720p/24fps zoompan clips (Render Free memory-safe) + FFmpeg concat +
    optional license-verified assets/bg_music.mp3 mix.
 5. Guaranteed temporary directory cleanup (/tmp/{job_id}) inside a finally block.
@@ -408,7 +406,7 @@ def generate_storyboard(
     concise_animated_shots: bool = False,
     cartoon_dialogue_mode: bool = False,
 ) -> Storyboard:
-    """Generate a structured Hebrew kids storyboard via google-genai Interactions API."""
+    """Generate a structured Hebrew kids storyboard via one attested Gemini model."""
     genai_client = client or _create_genai_client()
     if genai_client is None:
         raise RuntimeError(
@@ -604,7 +602,7 @@ def _download_pollinations_image(
                     wait_seconds,
                 )
                 last_error = RuntimeError(f"HTTP {resp.status_code}: {body_text}")
-                if attempt < 4:
+                if attempt < 1:
                     time.sleep(wait_seconds)
                     continue
                 resp.raise_for_status()
@@ -617,7 +615,7 @@ def _download_pollinations_image(
         except Exception as exc:
             last_error = exc
             logger.warning("Pollinations attempt %d/4 failed: %s", attempt, exc)
-            if attempt < 4:
+            if attempt < 1:
                 time.sleep(3 * attempt)
 
     raise RuntimeError(f"כשל בהפקת תמונה דרך Pollinations: {last_error}") from last_error
@@ -633,11 +631,11 @@ def generate_image_with_fallback(
     width: int = VIDEO_WIDTH,
     height: int = VIDEO_HEIGHT,
 ) -> Literal["gemini", "pollinations"]:
-    """Generate a 16:9 (1280x720) illustration using Gemini with Pollinations fallback.
+    """Generate an illustration only through a provider/model with fresh $0 evidence.
 
-    Tries `gemini-3.1-flash-lite-image` first via `google-genai`. If a quota/payment
-    error (402/429) occurs—or if GEMINI_API_KEY is missing—automatically falls back
-    to Pollinations so the pipeline still completes at $0.
+    A failed Gemini request is not retried or routed to another provider because
+    the first request may already have consumed quota. Pollinations is considered
+    only when Gemini credentials are absent and its own quota is independently attested.
     """
     genai_client = client if client is not None else _create_genai_client()
     image_model = os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_IMAGE_MODEL).strip() or DEFAULT_IMAGE_MODEL
