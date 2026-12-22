@@ -46,6 +46,16 @@ footer{color:var(--muted);font-size:.8rem;margin:22px 0}
 </div>
 <div class="grid" id="providers"><div class="empty">טוען את קטלוג הספקים…</div></div>
 <section class="notice" style="margin-top:24px">
+<h2>מפת אינטגרציות ומנתב סצנות</h2>
+<p class="sub">מנועים מקומיים, API, MCP, עורכי שולחן עבודה וכלי Web. הרשימה מתארת אפשרויות חיבור — לא חיבור פעיל או מכסה חינמית.</p>
+<div class="toolbar">
+<button id="routeCharacter" type="button">תכנן סצנת דמות</button>
+<button id="routeBroll" type="button">תכנן שוט אווירה</button>
+</div>
+<div id="routeResult" class="result" aria-live="polite">תצוגת ניתוב בלבד. לא תישלח בקשת יצירה.</div>
+<div id="integrations" class="grid" style="margin-top:14px"><div class="empty">טוען מפת אינטגרציות…</div></div>
+</section>
+<section class="notice" style="margin-top:24px">
 <h2>מתכנן פרקים ארוכים — 1 עד 30 דקות</h2>
 <p class="sub">בונה חלוקה לסצנות ולמקטעים של עד 5 דקות. זהו תכנון CPU בלבד — לא נשלחת בקשת יצירה ולא נצרכים קרדיטים.</p>
 <div class="toolbar"><label for="duration">משך הפרק בדקות</label><input id="duration" type="number" min="1" max="30" value="10" style="max-width:130px;flex:0 0 130px"><button id="makePlan" type="button">בנה תוכנית סצנות</button></div>
@@ -102,6 +112,37 @@ async function load(){
   render();
  }catch(e){$("providers").textContent="לא ניתן לטעון את הקטלוג. יש להתחבר מחדש לסטודיו."}
 }
+async function loadIntegrations(){
+ const root=$("integrations");
+ try{
+  const response=await fetch("/api/video-hub/integrations",{credentials:"same-origin"});
+  if(!response.ok)throw new Error("auth");
+  const data=await response.json();root.replaceChildren();
+  (data.integrations||[]).forEach(item=>{
+   const card=document.createElement("article");card.className="provider";
+   const title=document.createElement("h3");title.textContent=item.name;card.append(title);
+   const meta=document.createElement("div");meta.className="meta";meta.textContent=item.kind+" · "+item.surface;card.append(meta);
+   const badge=document.createElement("span");badge.className="badge "+item.status;badge.textContent=labels[item.status]||item.status;card.append(badge);
+   const tasks=document.createElement("div");tasks.className="meta";tasks.textContent="יכולות: "+item.tasks.join(", ");card.append(tasks);
+   const notes=document.createElement("div");notes.className="notes";notes.textContent=item.notes;card.append(notes);
+   root.append(card);
+  });
+ }catch(e){root.textContent="לא ניתן לטעון את מפת האינטגרציות. יש להתחבר מחדש."}
+}
+async function previewRoute(sceneKind){
+ const out=$("routeResult");
+ out.textContent="מחשב התאמה…";
+ try{
+  const response=await fetch("/api/video-hub/route-preview",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({task:"image_to_video",scene_kind:sceneKind})});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||"שגיאה");
+  out.replaceChildren();
+  const summary=document.createElement("strong");summary.textContent=data.selected_provider_id?"מנוע שנבחר: "+data.selected_provider_id:"אין כרגע מנוע מאומת שמותר להפעיל";out.append(summary);
+  const note=document.createElement("p");note.textContent=data.message+" יצירה בפועל: "+(data.execution_started?"הופעלה":"לא הופעלה");out.append(note);
+  const list=document.createElement("ul");
+  (data.candidates||[]).slice(0,8).forEach(item=>{const li=document.createElement("li");li.textContent=item.name+" — "+(item.eligible?"זכאי":"חסום: "+item.blocked_reasons.join(", "));list.append(li)});
+  out.append(list);
+ }catch(e){out.textContent=e.message||"לא ניתן לחשב ניתוב."}
+}
 async function makePlan(){
  const button=$("makePlan"),out=$("planResult"),duration=Number($("duration").value);
  button.disabled=true;button.textContent="בונה תוכנית…";
@@ -118,7 +159,8 @@ async function makePlan(){
  finally{button.disabled=false;button.textContent="בנה תוכנית סצנות"}
 }
 $("makePlan").addEventListener("click",makePlan);
-$("search").addEventListener("input",render);$("status").addEventListener("change",render);$("type").addEventListener("change",render);load();
+$("routeCharacter").addEventListener("click",()=>previewRoute("character_action"));$("routeBroll").addEventListener("click",()=>previewRoute("environment_broll"));
+$("search").addEventListener("input",render);$("status").addEventListener("change",render);$("type").addEventListener("change",render);load();loadIntegrations();
 </script>
 </body>
 </html>
