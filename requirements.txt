@@ -10,3 +10,4 @@ google-api-python-client
 google-auth
 google-auth-oauthlib
 psycopg[binary]>=3.2,<4
+piper-tts>=1.6.0
