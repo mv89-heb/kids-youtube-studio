@@ -10,7 +10,7 @@ on:
       scene_count:
         description: "מספר סצנות; מתעלמים ממנו כאשר נטען storyboard_json מוכן"
         required: true
-        default: "18"
+        default: "3"
         type: choice
         options:
           - "3"
@@ -37,9 +37,9 @@ on:
           - "ltx"
           - "cogvideox"
       storyboard_json:
-        description: "Storyboard מוכן מתוך הריפו. ברירת מחדל: פרק מלא בן 18 סצנות ללא Gemini Text. השאר ריק ליצירה דרך Gemini."
+        description: "ברירת מחדל: בדיקת עשן של 3 סצנות (LTX + CogVideoX). בחר 18_scene לפרק מלא. השאר ריק ליצירה דרך Gemini."
         required: false
-        default: "assets/episodes/moonlit_meadow_18_scene.json"
+        default: "assets/episodes/moonlit_meadow_3_scene_smoke_test.json"
         type: string
       auto_upload:
         description: "העלאה אוטומטית ליוטיוב (פרטי, דורש אישור זכויות)"
