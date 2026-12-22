@@ -29,7 +29,7 @@ from urllib.parse import quote
 
 import requests
 from google import genai
-from PIL import Image, ImageOps
+from PIL import Image, ImageEnhance, ImageOps
 from pydantic import BaseModel, Field
 
 from app.ai_media_studio import STUDIO_TTS_MODEL, generate_lyria_music, generate_omni_hero_clip
@@ -49,6 +49,7 @@ from app.puppet_animator import _escape_ffmpeg_filter_path, _format_ass_time, cr
 from app.cinematic_edit import bridge_clips
 from app.rights import is_provider_approved_for_upload
 from app.provider_entitlements import require_free_quota
+from app.video_routing import planned_video_provider
 from app.series import (
     CHARACTER_ANCHOR_2D_TV_EN,
     CHARACTER_ANCHOR_EN,
@@ -163,6 +164,10 @@ class Scene(BaseModel):
     scene_number: int = Field(ge=1, description="1-based scene index.")
     story_step: str = Field(default="", description="Narrative purpose of this scene in the episode.")
     visual_action_he: str = Field(default="", description="One visible action or discovery that advances the story.")
+    visual_role: Literal["character_action", "environment_broll"] = Field(
+        default="character_action",
+        description="Use environment_broll only for a character-free establishing shot, nature cutaway, or close-up of a story object; use character_action whenever the hero or another cast member is visible.",
+    )
     background_id: str = Field(
         default="",
         description="Stable identifier for the same location and camera layout across adjacent scenes. Empty if unknown.",
@@ -480,6 +485,12 @@ def generate_storyboard(
         "שהילד יכול לעקוב אחריו, ושמור על מיקומו ותאורתו בסצנות סמוכות. "
         "סמן reveal רק בגילוי משמעותי ו-resolve בסיום. העדף תנועה רגועה ורציפה.\n"
     )
+    video_role_rule_line = (
+        "8. מלא visual_role לכל סצנה: בערך 20% מהסצנות יהיו environment_broll — שוטי אווירה ללא הגיבור, "
+        "כגון נוף, מזג אוויר, חפץ סיפור או תקריב טבע; image_prompt_en שלהן חייב לציין שאין דמויות או אנשים. "
+        "כל סצנה עם הגיבור, דיאלוג או פעולה רגשית תהיה character_action. "
+        "אל תסמן סצנה עם דמות כ-environment_broll.\n"
+    )
 
     prompt = (
         "אתה יוצר תוכן חינוכי וקסום לערוץ יוטיוב לילדים בעברית.\n"
@@ -502,6 +513,7 @@ def generate_storyboard(
         "(מראה, צבעים, בגדים, הבעה וסגנון איור 3D storybook מקורי, רך וצבעוני שאינו מחקה אולפן או זיכיון מוכר).\n"
         f"{image_rule_line}"
         f"{motion_rule_line}"
+        f"{video_role_rule_line}"
         "6. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\n"
         "7. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
         "ורשימת `tags` רלוונטית.\n"
@@ -2119,6 +2131,8 @@ def run_video_pipeline(
             "file_size_mb": final_size_mb,
             "image_providers": sorted(image_providers_used),
             "tts_provider": "gemini-tts",
+            "video_engine": video_engine,
+            "video_providers_planned": sorted({entry["video_provider"] for entry in scene_entries}),
             "voice": selected_voice,
             "bg_music_applied": is_bg_music_ready() or effective_bg_music is not None,
             "studio_mastering_applied": mastering_applied,
@@ -2192,6 +2206,45 @@ def _default_motion_prompt(scene: Scene) -> str:
     )
 
 
+def _create_reused_scene_keyframe(
+    master_image_path: Path,
+    output_path: Path,
+    scene_number: int,
+    setting_time: str,
+) -> Path:
+    """Create a zero-cost scene keyframe by reusing the approved series master image.
+
+    A subtle deterministic crop and time-of-day grade gives the I2V model a
+    stable character reference without silently calling another image API.
+    """
+    with Image.open(master_image_path) as source:
+        image = source.convert("RGB")
+        width, height = image.size
+        zoom = 1.0 + (scene_number % 4) * 0.025
+        crop_w = max(1, int(width / zoom))
+        crop_h = max(1, int(height / zoom))
+        center_x = 0.46 + (scene_number % 3) * 0.04
+        center_y = 0.48 + (scene_number % 2) * 0.025
+        left = max(0, min(width - crop_w, int(width * center_x - crop_w / 2)))
+        top = max(0, min(height - crop_h, int(height * center_y - crop_h / 2)))
+        image = image.crop((left, top, left + crop_w, top + crop_h))
+        image = image.resize((VIDEO_WIDTH, VIDEO_HEIGHT), Image.Resampling.LANCZOS)
+
+        if setting_time == "night":
+            tint = Image.new("RGBA", image.size, (28, 42, 94, 58))
+            image = Image.alpha_composite(image.convert("RGBA"), tint).convert("RGB")
+        elif setting_time == "sunset":
+            tint = Image.new("RGBA", image.size, (255, 142, 82, 34))
+            image = Image.alpha_composite(image.convert("RGBA"), tint).convert("RGB")
+        elif setting_time == "morning":
+            image = ImageEnhance.Brightness(image).enhance(1.035)
+            image = ImageEnhance.Color(image).enhance(1.04)
+
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        image.save(output_path, format="JPEG", quality=92, optimize=True)
+    return output_path
+
+
 def run_animation_kit_pipeline(
     job_id: str,
     topic: str,
@@ -2200,6 +2253,7 @@ def run_animation_kit_pipeline(
     voice: str = "Sulafat",
     series_character_lock: bool = True,
     scene_count_override: Optional[int] = None,
+    video_engine: Literal["hybrid", "ltx", "cogvideox"] = "hybrid",
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
     on_kit_ready_before_cleanup: Optional[Callable[[Path, Path, dict], Optional[dict]]] = None,
@@ -2276,14 +2330,30 @@ def run_animation_kit_pipeline(
                 {"current_scene": idx, "total_scenes": total_scenes},
             )
             scene_img_path = work_dir / f"scene_{idx:03d}.jpg"
-            provider = generate_image_with_fallback(
-                prompt=scene.image_prompt_en,
-                output_path=scene_img_path,
-                reference_image_path=char_ref_path,
-                character_anchor=storyboard.character_visual_anchor_en,
-                client=genai_client,
-                seed=2000 + idx,
-            )
+            try:
+                provider = generate_image_with_fallback(
+                    prompt=scene.image_prompt_en,
+                    output_path=scene_img_path,
+                    reference_image_path=char_ref_path,
+                    character_anchor=storyboard.character_visual_anchor_en,
+                    client=genai_client,
+                    seed=2000 + idx,
+                )
+            except Exception as image_error:
+                if not char_ref_path.is_file():
+                    raise
+                _create_reused_scene_keyframe(
+                    master_image_path=char_ref_path,
+                    output_path=scene_img_path,
+                    scene_number=scene.scene_number,
+                    setting_time=scene.setting_time,
+                )
+                provider = "master-reference-reuse"
+                logger.warning(
+                    "Scene %s reused the master character keyframe; no second image provider was called (%s).",
+                    scene.scene_number,
+                    type(image_error).__name__,
+                )
             image_providers_used.add(provider)
 
             report(
@@ -2309,6 +2379,8 @@ def run_animation_kit_pipeline(
                     "narration_he": scene.narration_he,
                     "image_prompt_en": scene.image_prompt_en,
                     "motion_prompt_en": motion_prompt,
+                    "visual_role": scene.visual_role,
+                    "video_provider": planned_video_provider(scene.model_dump()),
                     "recommended_clip_filename": f"scene_{idx:03d}.mp4",
                 }
             )
@@ -2329,6 +2401,8 @@ def run_animation_kit_pipeline(
             "tags": storyboard.tags,
             "voice": selected_voice,
             "tts_provider": "gemini-tts",
+            "video_engine": video_engine,
+            "video_providers_planned": sorted({entry["video_provider"] for entry in scene_entries}),
             "image_providers": sorted(image_providers_used),
             "scene_count": total_scenes,
             "scenes": scene_entries,
