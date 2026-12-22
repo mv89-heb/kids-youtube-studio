@@ -27,6 +27,20 @@ on:
           - "Vindemiatrix"
           - "Achird"
           - "Leda"
+      video_engine:
+        description: "מנועי וידאו: Hybrid = LTX לדמויות + CogVideoX לשוטי אווירה"
+        required: true
+        default: "hybrid"
+        type: choice
+        options:
+          - "hybrid"
+          - "ltx"
+          - "cogvideox"
+      storyboard_json:
+        description: "נתיב JSON של Storyboard מתוך הריפו (אופציונלי; עוקף יצירת טקסט ב-Gemini)"
+        required: false
+        default: ""
+        type: string
       auto_upload:
         description: "העלאה אוטומטית ליוטיוב (פרטי, דורש אישור זכויות)"
         required: true
@@ -81,17 +95,22 @@ jobs:
           mkdir -p ~/.kaggle
           python -c "import json, os, pathlib; pathlib.Path('~/.kaggle/kaggle.json').expanduser().write_text(json.dumps({'username': os.environ['KAGGLE_USERNAME'], 'key': os.environ['KAGGLE_KEY']}))"
           chmod 600 ~/.kaggle/kaggle.json
-          UPLOAD_FLAG=""
+          UPLOAD_FLAG=()
           if [ "${{ inputs.auto_upload }}" = "true" ]; then
-            UPLOAD_FLAG="--auto-upload"
+            UPLOAD_FLAG+=(--auto-upload)
+          fi
+          STORYBOARD_FLAG=()
+          if [ -n "${{ inputs.storyboard_json }}" ]; then
+            STORYBOARD_FLAG+=(--storyboard-json "${{ inputs.storyboard_json }}")
           fi
           python scripts/run_kaggle_episode.py \
             --topic "${{ inputs.topic }}" \
             --scene-count "${{ inputs.scene_count }}" \
             --voice "${{ inputs.voice }}" \
+            --video-engine "${{ inputs.video_engine }}" \
             --privacy-status private \
             --output-dir output \
-            $UPLOAD_FLAG
+            "${UPLOAD_FLAG[@]}" "${STORYBOARD_FLAG[@]}"
 
       - name: Upload finished animated MP4 as workflow artifact
         uses: actions/upload-artifact@v4
