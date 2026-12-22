@@ -75,7 +75,7 @@ _PROVIDERS: tuple[Provider, ...] = (
              "open_rail_m_review_required", "Integrated character-action engine in the hybrid Kaggle kernel. Free GPU quota and publication license review remain mandatory."),
     Provider("cogvideox-2b", "Kaggle + CogVideoX-2B", "zai-org/CogVideoX-2b", "kaggle",
              ("text_to_video",), "unknown_blocked", "kaggle_gpu_quota", None,
-             "apache-2.0", "Integrated environment-b-roll engine. English prompts; short 8fps clips; runtime gate requires supported GPU and sufficient VRAM. Not benchmarked on this account yet."),
+             "apache-2.0", "Integrated environment-b-roll engine. English prompts; 6-second 8fps clips at 720x480; T4 requires INT8 quantization, P100 is excluded, Ampere+ GPUs require sufficient VRAM. Not benchmarked on this account yet."),
     Provider("wan-22", "Wan 2.2", "Wan 2.2", "kaggle",
              ("text_to_video", "image_to_video"), "unknown_blocked", "kaggle_gpu_quota", None,
              "review_required", "Candidate only; not integrated or benchmarked."),
