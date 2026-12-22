@@ -830,7 +830,7 @@ def _generate_piper_he_noa(text_he: str, output_path: Path) -> float:
     model_path, _config_path = _ensure_piper_he_noa_assets()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     result = subprocess.run(
-        [piper_binary, "-m", str(model_path), "-f", str(output_path)],
+        [piper_binary, "--model", str(model_path), "--output_file", str(output_path)],
         input=f"{text_he.strip()}\n",
         capture_output=True,
         text=True,
