@@ -236,7 +236,7 @@ def get_ai_media_readiness() -> dict:
     }
     return {
         "gemini_ready": gemini_ready,
-        "free_quota_ready": any(item["verified"] for item in quota_status.values()),
+        "free_quota_ready": all(quota_status[key]["verified"] for key in ("text", "image", "tts")),
         "quota_status": quota_status,
         "lyria_enabled": os.getenv("ENABLE_LYRIA_MUSIC", "false").strip().lower() == "true",
         "omni_hero_enabled": os.getenv("ENABLE_OMNI_HERO_SHOTS", "false").strip().lower() == "true",
