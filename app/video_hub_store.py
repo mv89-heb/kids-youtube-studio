@@ -269,8 +269,6 @@ def complete_scene(
         ).fetchone()
     if row:
         _refresh_job_status(job_id)
-    if row:
-        _refresh_job_status(job_id)
     return row is not None
 
 
@@ -322,4 +320,6 @@ def requeue_failed_scene(job_id: str, scene_number: int) -> bool:
             """,
             (job_id, scene_number),
         ).fetchone()
+    if row:
+        _refresh_job_status(job_id)
     return row is not None
