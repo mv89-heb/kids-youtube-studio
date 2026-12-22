@@ -122,6 +122,25 @@ def test_studio_ui_renders_broadcast_ai_and_invideo_card(monkeypatch):
     assert img_resp.headers["content-type"] == "image/jpeg"
 
 
+def test_github_dispatch_is_blocked_without_verified_free_runner_quota(monkeypatch):
+    import requests as _requests
+
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("GITHUB_ACTIONS_TOKEN", "ghp_fake_token")
+    monkeypatch.delenv("MEDIA_FREE_QUOTA_EVIDENCE_JSON", raising=False)
+
+    def must_not_dispatch(*args, **kwargs):
+        raise AssertionError("GitHub Actions must not be dispatched without free quota proof.")
+
+    monkeypatch.setattr(_requests, "post", must_not_dispatch)
+    response = client.post(
+        "/api/github/dispatch-episode",
+        auth=("admin", "test-password-123"),
+        json={"topic": "בדיקת עלות", "github_engine": "remotion"},
+    )
+    assert response.status_code == 503
+
+
 def test_apply_broadcast_mastering_produces_valid_h264_aac_mp4(tmp_path):
     import json
     import subprocess
@@ -180,10 +199,25 @@ def test_apply_broadcast_mastering_produces_valid_h264_aac_mp4(tmp_path):
 
 
 def test_github_dispatch_forwards_per_episode_studio_toggles(monkeypatch):
+    import json
+    from datetime import datetime, timezone
     import requests as _requests
 
     monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
     monkeypatch.setenv("GITHUB_ACTIONS_TOKEN", "ghp_fake_token")
+    monkeypatch.setenv(
+        "MEDIA_FREE_QUOTA_EVIDENCE_JSON",
+        json.dumps({
+            "GITHUB_ACTIONS": {
+                "verified": True,
+                "remaining_units": 100,
+                "cost_usd": 0,
+                "checked_at": datetime.now(timezone.utc).isoformat(),
+                "source": "https://github.com/settings/billing",
+                "models": ["github-hosted-runners"],
+            }
+        }),
+    )
     captured: dict = {}
 
     class FakeResp:
