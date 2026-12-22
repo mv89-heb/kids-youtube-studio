@@ -57,6 +57,25 @@ def test_valid_basic_auth_can_load_studio_and_episodes(monkeypatch):
     assert len(episodes.json()["episodes"]) >= 10
 
 
+def test_generation_is_blocked_without_fresh_zero_cost_quota(monkeypatch):
+    from app import main
+
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.delenv("MEDIA_FREE_QUOTA_EVIDENCE_JSON", raising=False)
+
+    response = client.post(
+        "/api/generate",
+        auth=("admin", "test-password-123"),
+        json={"topic": "בדיקת חסימת מכסה", "auto_upload": False},
+    )
+
+    assert response.status_code == 503
+    assert "מכסה חינמית" in response.text
+    with main._JOBS_LOCK:
+        assert not any(job.get("topic") == "בדיקת חסימת מכסה" for job in main._JOBS.values())
+
+
 def test_generation_fails_closed_when_youtube_credentials_are_missing(monkeypatch):
     monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
