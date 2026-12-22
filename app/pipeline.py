@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import random
 import shutil
 import subprocess
 import tempfile
@@ -29,7 +30,7 @@ from urllib.parse import quote
 
 import requests
 from google import genai
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 from pydantic import BaseModel, Field
 
 from app.ai_media_studio import STUDIO_TTS_MODEL, generate_lyria_music, generate_omni_hero_clip
@@ -48,7 +49,8 @@ from app.cartoon_engine import (
 from app.puppet_animator import _escape_ffmpeg_filter_path, _format_ass_time, create_puppet_scene_clip
 from app.cinematic_edit import bridge_clips
 from app.rights import is_provider_approved_for_upload
-from app.provider_entitlements import require_free_quota
+from app.provider_entitlements import ProviderExecutionBlocked, require_free_quota
+from app.video_routing import planned_video_provider
 from app.series import (
     CHARACTER_ANCHOR_2D_TV_EN,
     CHARACTER_ANCHOR_EN,
@@ -163,6 +165,10 @@ class Scene(BaseModel):
     scene_number: int = Field(ge=1, description="1-based scene index.")
     story_step: str = Field(default="", description="Narrative purpose of this scene in the episode.")
     visual_action_he: str = Field(default="", description="One visible action or discovery that advances the story.")
+    visual_role: Literal["character_action", "environment_broll"] = Field(
+        default="character_action",
+        description="Use environment_broll only for a character-free establishing shot, nature cutaway, or close-up of a story object; use character_action whenever the hero or another cast member is visible.",
+    )
     background_id: str = Field(
         default="",
         description="Stable identifier for the same location and camera layout across adjacent scenes. Empty if unknown.",
@@ -480,6 +486,12 @@ def generate_storyboard(
         "שהילד יכול לעקוב אחריו, ושמור על מיקומו ותאורתו בסצנות סמוכות. "
         "סמן reveal רק בגילוי משמעותי ו-resolve בסיום. העדף תנועה רגועה ורציפה.\n"
     )
+    video_role_rule_line = (
+        "6. מלא visual_role לכל סצנה: בערך 20% מהסצנות יהיו environment_broll — שוטי אווירה ללא הגיבור, "
+        "כגון נוף, מזג אוויר, חפץ סיפור או תקריב טבע; image_prompt_en שלהן חייב לציין שאין דמויות או אנשים. "
+        "כל סצנה עם הגיבור, דיאלוג או פעולה רגשית תהיה character_action. "
+        "אל תסמן סצנה עם דמות כ-environment_broll.\n"
+    )
 
     prompt = (
         "אתה יוצר תוכן חינוכי וקסום לערוץ יוטיוב לילדים בעברית.\n"
@@ -502,8 +514,9 @@ def generate_storyboard(
         "(מראה, צבעים, בגדים, הבעה וסגנון איור 3D storybook מקורי, רך וצבעוני שאינו מחקה אולפן או זיכיון מוכר).\n"
         f"{image_rule_line}"
         f"{motion_rule_line}"
-        "6. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\n"
-        "7. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
+        f"{video_role_rule_line}"
+        "7. התוכן, הדיאלוגים, העלילה ושמות הדמויות חייבים להיות מקוריים. אין לחקות יצירה קיימת.\n"
+        "8. הפק `youtube_title` מושך בעברית (עד 90 תווים), `youtube_description` נעים להורים וילדים, "
         "ורשימת `tags` רלוונטית.\n"
         "החזר JSON תקין התואם במדויק לסכמה המבוקשת."
     )
@@ -631,13 +644,13 @@ def generate_image_with_fallback(
     width: int = VIDEO_WIDTH,
     height: int = VIDEO_HEIGHT,
 ) -> Literal["gemini", "pollinations"]:
-    """Generate an illustration only through a provider/model with fresh $0 evidence.
+    """Prefer the independently verified $0 provider; Gemini is a gated last resort.
 
-    A failed Gemini request is not retried or routed to another provider because
-    the first request may already have consumed quota. Pollinations is considered
-    only when Gemini credentials are absent and its own quota is independently attested.
+    Pollinations is always attempted first. Gemini is considered only when
+    Pollinations fails, GEMINI_IMAGE_FALLBACK_ENABLED=true, and fresh $0 quota
+    evidence exists for the exact configured model. Paid usage is never enabled
+    by this fallback flag.
     """
-    genai_client = client if client is not None else _create_genai_client()
     image_model = os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_IMAGE_MODEL).strip() or DEFAULT_IMAGE_MODEL
 
     full_prompt = (
@@ -646,59 +659,73 @@ def generate_image_with_fallback(
         "clean frame, no text, no letters, no watermark."
     ).strip()
 
-    if genai_client is not None:
-        try:
-            if reference_image_path and reference_image_path.exists():
-                ref_bytes = reference_image_path.read_bytes()
-                input_payload = [
-                    {
-                        "type": "text",
-                        "text": (
-                            "Keep the exact same main character design, colors, and storybook "
-                            f"art style shown in the reference image. Draw this new scene: {full_prompt}"
-                        ),
-                    },
-                    {
-                        "type": "image",
-                        "data": base64.b64encode(ref_bytes).decode("utf-8"),
-                        "mime_type": "image/jpeg",
-                    },
-                ]
-            else:
-                input_payload = full_prompt
+    pollinations_error: Optional[Exception] = None
+    try:
+        _download_pollinations_image(
+            prompt=full_prompt,
+            output_path=output_path,
+            seed=seed,
+            width=width,
+            height=height,
+        )
+        return "pollinations"
+    except Exception as exc:
+        pollinations_error = exc
+        logger.warning(
+            "Primary free image provider unavailable; checking explicitly enabled Gemini last resort (%s).",
+            type(exc).__name__,
+        )
 
-            require_free_quota("GEMINI_IMAGE", image_model)
-            interaction = genai_client.interactions.create(
-                model=image_model,
-                input=input_payload,
-                timeout=45.0,
-                response_format={
-                    "type": "image",
-                    "aspect_ratio": "16:9",
-                },
-            )
+    if os.getenv("GEMINI_IMAGE_FALLBACK_ENABLED", "false").strip().lower() != "true":
+        raise RuntimeError(
+            "יצירת התמונה הופסקה: ספק התמונות החינמי אינו זמין, ומעבר ל-Gemini כמוצא אחרון לא הופעל. "
+            "לא נשלחה בקשת Gemini ולא נוצר חיוב."
+        ) from pollinations_error
 
-            output_image = getattr(interaction, "output_image", None)
-            if output_image and getattr(output_image, "data", None):
-                img_bytes = base64.b64decode(output_image.data)
-                _normalize_image_bytes(img_bytes, output_path, width=width, height=height)
-                return "gemini"
+    # The fallback flag does not authorize paid usage. The exact Gemini model
+    # must independently pass the same fresh, account-attested $0 quota gate.
+    require_free_quota("GEMINI_IMAGE", image_model)
+    genai_client = client if client is not None else _create_genai_client()
+    if genai_client is None:
+        raise RuntimeError("Gemini image fallback was enabled but no Gemini client is configured.")
 
-            raise RuntimeError("מודל התמונות של Gemini לא החזיר נתוני תמונה.")
-        except Exception as exc:
-            logger.error("Gemini image generation failed; automatic fallback is disabled (%s).", type(exc).__name__)
-            raise RuntimeError(
-                "יצירת התמונה הופסקה. לא בוצע מעבר אוטומטי לספק אחר כדי למנוע שימוש במכסה או חיוב לא מאומת."
-            ) from exc
+    if reference_image_path and reference_image_path.exists():
+        ref_bytes = reference_image_path.read_bytes()
+        input_payload = [
+            {
+                "type": "text",
+                "text": (
+                    "Keep the exact same main character design, colors, and storybook "
+                    f"art style shown in the reference image. Draw this new scene: {full_prompt}"
+                ),
+            },
+            {
+                "type": "image",
+                "data": base64.b64encode(ref_bytes).decode("utf-8"),
+                "mime_type": "image/jpeg",
+            },
+        ]
+    else:
+        input_payload = full_prompt
 
-    _download_pollinations_image(
-        prompt=full_prompt,
-        output_path=output_path,
-        seed=seed,
-        width=width,
-        height=height,
-    )
-    return "pollinations"
+    try:
+        interaction = genai_client.interactions.create(
+            model=image_model,
+            input=input_payload,
+            timeout=45.0,
+            response_format={"type": "image", "aspect_ratio": "16:9"},
+        )
+        output_image = getattr(interaction, "output_image", None)
+        if output_image and getattr(output_image, "data", None):
+            img_bytes = base64.b64decode(output_image.data)
+            _normalize_image_bytes(img_bytes, output_path, width=width, height=height)
+            return "gemini"
+        raise RuntimeError("מודל התמונות של Gemini לא החזיר נתוני תמונה.")
+    except Exception as exc:
+        logger.error("Gemini last-resort image generation failed (%s).", type(exc).__name__)
+        raise RuntimeError(
+            "יצירת התמונה נכשלה גם במוצא האחרון Gemini. לא יתבצע ניסיון נוסף אוטומטי."
+        ) from exc
 
 
 def probe_media_duration(media_path: Path) -> float:
@@ -739,6 +766,83 @@ def _pace_tts_request() -> None:
     _LAST_TTS_CALL_MONOTONIC = time.monotonic()
 
 
+PIPER_HE_NOA_REPO = "thewh1teagle/piper-he-noa"
+PIPER_HE_NOA_FILES = {
+    "he_IL-noa-medium.onnx": "https://huggingface.co/thewh1teagle/piper-he-noa/resolve/main/he_IL-noa-medium.onnx",
+    "he_IL-noa-medium.onnx.json": "https://huggingface.co/thewh1teagle/piper-he-noa/resolve/main/he_IL-noa-medium.onnx.json",
+}
+
+
+def resolve_animation_kit_tts_provider(preferred: Optional[str] = None) -> str:
+    """Choose a local Hebrew voice unless Gemini TTS is explicitly free and attested."""
+    selected = (preferred or os.getenv("KAGGLE_TTS_PROVIDER", "auto")).strip().lower()
+    if selected in ("piper", "piper-he-noa"):
+        return "piper-he-noa"
+    if selected in ("gemini", "gemini-tts"):
+        if not os.getenv("GEMINI_API_KEY", "").strip():
+            raise ProviderExecutionBlocked("Gemini TTS נבחר במפורש אך GEMINI_API_KEY חסר.")
+        model = _build_tts_model_candidates()[0]
+        require_free_quota("GEMINI_TTS", model)
+        return "gemini"
+    if selected != "auto":
+        raise ValueError(f"Unsupported KAGGLE_TTS_PROVIDER: {selected}")
+
+    if not os.getenv("GEMINI_API_KEY", "").strip():
+        return "piper-he-noa"
+    model = _build_tts_model_candidates()[0]
+    try:
+        require_free_quota("GEMINI_TTS", model)
+    except ProviderExecutionBlocked:
+        return "piper-he-noa"
+    return "gemini"
+
+
+def _ensure_piper_he_noa_assets() -> tuple[Path, Path]:
+    cache_dir = Path(
+        os.getenv(
+            "PIPER_MODEL_CACHE_DIR",
+            str(Path(tempfile.gettempdir()) / "kids-youtube-studio" / "piper-he-noa"),
+        )
+    )
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    paths = {name: cache_dir / name for name in PIPER_HE_NOA_FILES}
+    for filename, url in PIPER_HE_NOA_FILES.items():
+        target = paths[filename]
+        if target.is_file() and target.stat().st_size > 1024:
+            continue
+        logger.info("Downloading licensed Hebrew Piper voice asset: %s", filename)
+        response = requests.get(url, stream=True, timeout=(15, 180))
+        response.raise_for_status()
+        with target.open("wb") as handle:
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                if chunk:
+                    handle.write(chunk)
+        if not target.is_file() or target.stat().st_size <= 1024:
+            raise RuntimeError(f"Downloaded Piper asset is incomplete: {filename}")
+    return paths["he_IL-noa-medium.onnx"], paths["he_IL-noa-medium.onnx.json"]
+
+
+def _generate_piper_he_noa(text_he: str, output_path: Path) -> float:
+    """Synthesize Hebrew narration locally with the CC-BY-4.0 Piper Noa voice."""
+    piper_binary = shutil.which("piper")
+    if not piper_binary:
+        raise RuntimeError("piper-tts is not installed; install requirements.txt before using Piper TTS.")
+    model_path, _config_path = _ensure_piper_he_noa_assets()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(
+        [piper_binary, "--model", str(model_path), "--output_file", str(output_path)],
+        input=f"{text_he.strip()}\n",
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"Piper Hebrew TTS failed: {(result.stderr or result.stdout)[-1200:]}")
+    if not output_path.is_file() or output_path.stat().st_size < 1024:
+        raise RuntimeError("Piper Hebrew TTS returned an empty or invalid WAV file.")
+    return probe_media_duration(output_path)
+
+
 def generate_scene_narration(
     text_he: str,
     voice: str,
@@ -746,8 +850,12 @@ def generate_scene_narration(
     client: Optional[genai.Client] = None,
     style_override: Optional[str] = None,
     studio_tts_quality: Optional[bool] = None,
+    provider: Literal["gemini", "piper-he-noa", "auto"] = "gemini",
 ) -> float:
-    """Generate Hebrew WAV narration via Gemini 3.8 TTS and return its duration in seconds."""
+    """Generate Hebrew WAV narration via attested Gemini TTS or local Piper Noa."""
+    selected_provider = resolve_animation_kit_tts_provider(provider) if provider == "auto" else provider
+    if selected_provider == "piper-he-noa":
+        return _generate_piper_he_noa(text_he, output_path)
     tts_client = client if client is not None else _create_genai_tts_client()
     if tts_client is None:
         raise RuntimeError(
@@ -1631,6 +1739,8 @@ def run_video_pipeline(
                 },
             )
 
+        youtube_description = (storyboard.youtube_description or "").strip()
+
         # 2. Main character reference image (used in storybook mode; cartoon_tv & puppet_2d animate 2D rigs directly)
         char_ref_path = work_dir / "character_ref.jpg"
         if use_cartoon_tv:
@@ -2098,7 +2208,7 @@ def run_video_pipeline(
             "animation_mode": animation_mode,
             "cinematic_motion": cinematic_motion,
             "youtube_title": storyboard.youtube_title,
-            "youtube_description": storyboard.youtube_description,
+            "youtube_description": youtube_description,
             "tags": storyboard.tags,
             "scene_count": total_scenes,
             "duration_seconds": round(final_duration, 2),
@@ -2178,6 +2288,134 @@ def _default_motion_prompt(scene: Scene) -> str:
     )
 
 
+def _create_procedural_environment_keyframe(
+    output_path: Path,
+    scene_number: int,
+    setting_time: str,
+    image_prompt_en: str = "",
+) -> Path:
+    """Draw a character-free 16:9 meadow cutaway locally, with no image API call."""
+    rng = random.Random(3000 + scene_number)
+    width, height = VIDEO_WIDTH, VIDEO_HEIGHT
+    if setting_time == "sunset":
+        top, bottom = (74, 55, 119), (245, 158, 112)
+        far_hill, near_hill, ground = (91, 111, 91), (53, 91, 67), (42, 78, 54)
+        moon_color = (255, 225, 172)
+    else:
+        top, bottom = (12, 21, 54), (48, 69, 103)
+        far_hill, near_hill, ground = (43, 72, 73), (29, 58, 56), (19, 48, 43)
+        moon_color = (238, 237, 215)
+
+    image = Image.new("RGB", (width, height))
+    draw = ImageDraw.Draw(image)
+    for y in range(height):
+        t = y / max(1, height - 1)
+        color = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+        draw.line((0, y, width, y), fill=color)
+
+    is_night = setting_time == "night"
+    if is_night:
+        for _ in range(58):
+            x = rng.randint(18, width - 18)
+            y = rng.randint(18, 365)
+            radius = rng.choice((1, 1, 2, 2, 3))
+            star = rng.choice(((245, 242, 214), (204, 224, 245), (255, 232, 183)))
+            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=star)
+
+    moon_x = int(width * (0.76 if scene_number % 2 else 0.22))
+    moon_y = int(height * 0.22)
+    moon_r = 43 if is_night else 31
+    draw.ellipse((moon_x - moon_r - 9, moon_y - moon_r - 9, moon_x + moon_r + 9, moon_y + moon_r + 9), fill=(94, 111, 143) if is_night else (210, 137, 107))
+    draw.ellipse((moon_x - moon_r, moon_y - moon_r, moon_x + moon_r, moon_y + moon_r), fill=moon_color)
+
+    # Soft layered hills and meadow.
+    draw.polygon([(0, 470), (180, 405), (355, 470), (560, 410), (760, 468), (990, 390), (1280, 450), (1280, 720), (0, 720)], fill=far_hill)
+    draw.polygon([(0, 545), (230, 490), (440, 550), (700, 470), (920, 535), (1110, 475), (1280, 520), (1280, 720), (0, 720)], fill=near_hill)
+    draw.rectangle((0, 590, width, height), fill=ground)
+    draw.polygon([(535, 720), (625, 720), (684, 585), (650, 540), (620, 585)], fill=(105, 99, 78) if is_night else (171, 143, 102))
+
+    # Rounded tree silhouettes along the horizon.
+    for x, scale in ((70, 1.0), (210, 0.72), (1040, 0.85), (1190, 1.08)):
+        trunk_w = int(15 * scale)
+        trunk_h = int(86 * scale)
+        base_y = 515 + rng.randint(-12, 12)
+        trunk = (66, 57, 49) if is_night else (103, 76, 53)
+        canopy = (22, 48, 51) if is_night else (42, 83, 58)
+        draw.rectangle((x - trunk_w // 2, base_y - trunk_h, x + trunk_w // 2, base_y), fill=trunk)
+        for dx, dy, r in ((0, -trunk_h, 40), (-23, -trunk_h + 18, 29), (24, -trunk_h + 16, 31)):
+            radius = int(r * scale)
+            center_x = int(x + dx * scale)
+            center_y = int(base_y - trunk_h + dy * scale)
+            draw.ellipse(
+                (center_x - radius, center_y - radius, center_x + radius, center_y + radius),
+                fill=canopy,
+            )
+
+    # Grass strokes, fireflies and flowers are deterministic per scene.
+    grass_color = (83, 121, 77) if is_night else (107, 142, 79)
+    for _ in range(210):
+        x = rng.randint(0, width - 1)
+        y = rng.randint(600, height - 2)
+        draw.line((x, y, x + rng.randint(-5, 5), y - rng.randint(5, 18)), fill=grass_color, width=2)
+
+    prompt = image_prompt_en.lower()
+    if "firefly" in prompt or "fireflies" in prompt:
+        for _ in range(18):
+            x = rng.randint(60, width - 60)
+            y = rng.randint(450, 640)
+            draw.ellipse((x - 4, y - 4, x + 4, y + 4), fill=(255, 224, 139))
+            draw.ellipse((x - 9, y - 9, x + 9, y + 9), outline=(142, 131, 86), width=1)
+    if "flower" in prompt or "flowers" in prompt:
+        for _ in range(22):
+            x = rng.randint(25, width - 25)
+            y = rng.randint(630, height - 10)
+            draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=(245, 215, 179))
+            draw.ellipse((x - 2, y - 2, x + 2, y + 2), fill=(244, 187, 91))
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output_path, format="JPEG", quality=92, optimize=True)
+    return output_path
+
+
+def _create_reused_scene_keyframe(
+    master_image_path: Path,
+    output_path: Path,
+    scene_number: int,
+    setting_time: str,
+) -> Path:
+    """Create a zero-cost scene keyframe by reusing the approved series master image.
+
+    A subtle deterministic crop and time-of-day grade gives the I2V model a
+    stable character reference without silently calling another image API.
+    """
+    with Image.open(master_image_path) as source:
+        image = source.convert("RGB")
+        width, height = image.size
+        zoom = 1.0 + (scene_number % 4) * 0.025
+        crop_w = max(1, int(width / zoom))
+        crop_h = max(1, int(height / zoom))
+        center_x = 0.46 + (scene_number % 3) * 0.04
+        center_y = 0.48 + (scene_number % 2) * 0.025
+        left = max(0, min(width - crop_w, int(width * center_x - crop_w / 2)))
+        top = max(0, min(height - crop_h, int(height * center_y - crop_h / 2)))
+        image = image.crop((left, top, left + crop_w, top + crop_h))
+        image = image.resize((VIDEO_WIDTH, VIDEO_HEIGHT), Image.Resampling.LANCZOS)
+
+        if setting_time == "night":
+            tint = Image.new("RGBA", image.size, (28, 42, 94, 58))
+            image = Image.alpha_composite(image.convert("RGBA"), tint).convert("RGB")
+        elif setting_time == "sunset":
+            tint = Image.new("RGBA", image.size, (255, 142, 82, 34))
+            image = Image.alpha_composite(image.convert("RGBA"), tint).convert("RGB")
+        elif setting_time == "morning":
+            image = ImageEnhance.Brightness(image).enhance(1.035)
+            image = ImageEnhance.Color(image).enhance(1.04)
+
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        image.save(output_path, format="JPEG", quality=92, optimize=True)
+    return output_path
+
+
 def run_animation_kit_pipeline(
     job_id: str,
     topic: str,
@@ -2186,6 +2424,8 @@ def run_animation_kit_pipeline(
     voice: str = "Sulafat",
     series_character_lock: bool = True,
     scene_count_override: Optional[int] = None,
+    video_engine: Literal["hybrid", "ltx", "cogvideox"] = "hybrid",
+    tts_provider: Optional[str] = None,
     progress_callback: Optional[ProgressCallback] = None,
     storyboard_override: Optional[Storyboard] = None,
     on_kit_ready_before_cleanup: Optional[Callable[[Path, Path, dict], Optional[dict]]] = None,
@@ -2198,11 +2438,25 @@ def run_animation_kit_pipeline(
 
     work_dir = get_work_dir(job_id)
     selected_voice = normalize_voice(voice)
+    selected_tts_provider = "gemini"
+    actual_voice_label = selected_voice
     logger.info("Starting animation kit job %s in work_dir=%s", job_id, work_dir)
 
     try:
-        genai_client = _create_genai_client()
-        tts_client = _create_genai_tts_client()
+        selected_tts_provider = resolve_animation_kit_tts_provider(preferred=tts_provider)
+        actual_voice_label = selected_voice if selected_tts_provider == "gemini" else "Noa (Piper Hebrew)"
+        logger.info("Animation kit TTS provider resolved to %s.", selected_tts_provider)
+        needs_gemini_text = storyboard_override is None
+        image_provider_mode = os.getenv("KAGGLE_IMAGE_PROVIDER", "local_reuse").strip().lower()
+        if image_provider_mode not in ("local_reuse", "external"):
+            raise ValueError(f"Unsupported KAGGLE_IMAGE_PROVIDER: {image_provider_mode}")
+        needs_gemini_image = (
+            image_provider_mode == "external"
+            and os.getenv("GEMINI_IMAGE_FALLBACK_ENABLED", "false").strip().lower() == "true"
+        )
+        genai_client = _create_genai_client() if (needs_gemini_text or needs_gemini_image) else None
+        if needs_gemini_text and genai_client is None:
+            raise RuntimeError("GEMINI_API_KEY is required for story generation when no storyboard JSON is supplied.")
 
         if storyboard_override is not None:
             storyboard = storyboard_override
@@ -2246,10 +2500,10 @@ def run_animation_kit_pipeline(
         prompt_lines: list[str] = [
             f"Kids YouTube Studio — Animation Kit ({job_id})",
             f"Title: {storyboard.youtube_title}",
-            f"Voice: {selected_voice} (Gemini 3.8 TTS)",
+            f"Voice: {actual_voice_label} ({selected_tts_provider})",
             "=" * 64,
-            "Upload each image below to Kling AI / Hailuo / Meta AI / Pika / Wan (Image-to-Video, 5s, 16:9)",
-            "using its motion prompt, then upload the resulting scene_XXX.mp4 files back into the studio!",
+            "Automatic hybrid mode: LTX Image-to-Video for character action + CogVideoX-2B Text-to-Video for environment-only cutaways.",
+            "External services such as Invideo and Higgsfield remain manual/credit-gated; no paid generation is started by this kit.",
             "=" * 64,
             "",
         ]
@@ -2262,19 +2516,62 @@ def run_animation_kit_pipeline(
                 {"current_scene": idx, "total_scenes": total_scenes},
             )
             scene_img_path = work_dir / f"scene_{idx:03d}.jpg"
-            provider = generate_image_with_fallback(
-                prompt=scene.image_prompt_en,
-                output_path=scene_img_path,
-                reference_image_path=char_ref_path,
-                character_anchor=storyboard.character_visual_anchor_en,
-                client=genai_client,
-                seed=2000 + idx,
-            )
+            if image_provider_mode == "local_reuse":
+                if scene.visual_role == "environment_broll":
+                    _create_procedural_environment_keyframe(
+                        output_path=scene_img_path,
+                        scene_number=scene.scene_number,
+                        setting_time=scene.setting_time,
+                        image_prompt_en=scene.image_prompt_en,
+                    )
+                    provider = "procedural-environment"
+                else:
+                    _create_reused_scene_keyframe(
+                        master_image_path=char_ref_path,
+                        output_path=scene_img_path,
+                        scene_number=scene.scene_number,
+                        setting_time=scene.setting_time,
+                    )
+                    provider = "master-reference-reuse"
+            else:
+                try:
+                    provider = generate_image_with_fallback(
+                        prompt=scene.image_prompt_en,
+                        output_path=scene_img_path,
+                        reference_image_path=char_ref_path,
+                        character_anchor=storyboard.character_visual_anchor_en,
+                        client=genai_client,
+                        seed=2000 + idx,
+                    )
+                except Exception as image_error:
+                    if not char_ref_path.is_file():
+                        raise
+                    if scene.visual_role == "environment_broll":
+                        _create_procedural_environment_keyframe(
+                            output_path=scene_img_path,
+                            scene_number=scene.scene_number,
+                            setting_time=scene.setting_time,
+                            image_prompt_en=scene.image_prompt_en,
+                        )
+                        provider = "procedural-environment"
+                    else:
+                        _create_reused_scene_keyframe(
+                            master_image_path=char_ref_path,
+                            output_path=scene_img_path,
+                            scene_number=scene.scene_number,
+                            setting_time=scene.setting_time,
+                        )
+                        provider = "master-reference-reuse"
+                    logger.warning(
+                        "Scene %s used a local keyframe fallback after image provider failure (%s).",
+                        scene.scene_number,
+                        type(image_error).__name__,
+                    )
             image_providers_used.add(provider)
 
             report(
                 min(91, base_pct + 2),
-                f"סצנה {idx}/{total_scenes}: מפיק קריינות בעברית ({selected_voice})...",
+                f"סצנה {idx}/{total_scenes}: מפיק קריינות בעברית ({actual_voice_label})...",
                 {"current_scene": idx, "total_scenes": total_scenes},
             )
             scene_audio_path = work_dir / f"scene_{idx:03d}.wav"
@@ -2282,7 +2579,8 @@ def run_animation_kit_pipeline(
                 text_he=scene.narration_he,
                 voice=selected_voice,
                 output_path=scene_audio_path,
-                client=tts_client,
+                client=genai_client if selected_tts_provider == "gemini" else None,
+                provider=selected_tts_provider,
             )
 
             motion_prompt = _default_motion_prompt(scene)
@@ -2295,6 +2593,8 @@ def run_animation_kit_pipeline(
                     "narration_he": scene.narration_he,
                     "image_prompt_en": scene.image_prompt_en,
                     "motion_prompt_en": motion_prompt,
+                    "visual_role": scene.visual_role,
+                    "video_provider": planned_video_provider(scene.model_dump()),
                     "recommended_clip_filename": f"scene_{idx:03d}.mp4",
                 }
             )
@@ -2308,14 +2608,28 @@ def run_animation_kit_pipeline(
                 ]
             )
 
+        youtube_description = storyboard.youtube_description.strip()
+        if selected_tts_provider == "piper-he-noa":
+            piper_attribution = (
+                "קריינות בעברית: קול Noa מאת thewh1teagle (CC BY 4.0). "
+                "מקור: https://huggingface.co/thewh1teagle/piper-he-noa | "
+                "רישיון: https://creativecommons.org/licenses/by/4.0/."
+            )
+            if piper_attribution not in youtube_description:
+                youtube_description = f"{youtube_description}\n\n{piper_attribution}"
+
         manifest = {
             "kit_id": job_id,
             "youtube_title": storyboard.youtube_title,
-            "youtube_description": storyboard.youtube_description,
+            "youtube_description": youtube_description,
             "tags": storyboard.tags,
-            "voice": selected_voice,
-            "tts_provider": "gemini-tts",
+            "voice": actual_voice_label,
+            "requested_voice": selected_voice,
+            "tts_provider": "gemini-tts" if selected_tts_provider == "gemini" else "piper-he-noa",
+            "video_engine": video_engine,
+            "video_providers_planned": sorted({entry["video_provider"] for entry in scene_entries}),
             "image_providers": sorted(image_providers_used),
+            "image_provider_mode": image_provider_mode,
             "scene_count": total_scenes,
             "scenes": scene_entries,
         }
@@ -2342,10 +2656,15 @@ def run_animation_kit_pipeline(
             "kit_id": job_id,
             "mode": "animation_kit",
             "youtube_title": storyboard.youtube_title,
+            "youtube_description": youtube_description,
             "scene_count": total_scenes,
             "image_providers": sorted(image_providers_used),
-            "tts_provider": "gemini-tts",
-            "voice": selected_voice,
+            "image_provider_mode": image_provider_mode,
+            "tts_provider": "gemini-tts" if selected_tts_provider == "gemini" else "piper-he-noa",
+            "video_engine": video_engine,
+            "video_providers_planned": sorted({entry["video_provider"] for entry in scene_entries}),
+            "voice": actual_voice_label,
+            "requested_voice": selected_voice,
             "scenes": [
                 {
                     "scene_number": e["scene_number"],

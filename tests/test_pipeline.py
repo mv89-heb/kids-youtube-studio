@@ -774,5 +774,101 @@ def test_sound_design_jingles_mood_inference_and_props(tmp_path):
     assert cartoon_engine.infer_scene_prop("רעמים וגשם בחלון", "") == "rain"
     assert cartoon_engine.infer_scene_prop("", "night sky", setting_time="night") == "stars_moon"
 
+def test_image_generation_prefers_pollinations_without_creating_gemini_client(monkeypatch, tmp_path):
+    output = tmp_path / "preferred.jpg"
+    calls = []
+
+    def fake_pollinations(**kwargs):
+        calls.append("pollinations")
+        Image.new("RGB", (1280, 720), (20, 30, 40)).save(kwargs["output_path"], format="JPEG")
+        return kwargs["output_path"]
+
+    def forbidden_gemini_client():
+        raise AssertionError("Gemini must not be initialized when the free provider succeeds.")
+
+    monkeypatch.setattr(pipeline, "_download_pollinations_image", fake_pollinations)
+    monkeypatch.setattr(pipeline, "_create_genai_client", forbidden_gemini_client)
+    monkeypatch.setenv("GEMINI_IMAGE_FALLBACK_ENABLED", "true")
+
+    provider = pipeline.generate_image_with_fallback("test scene", output)
+
+    assert provider == "pollinations"
+    assert calls == ["pollinations"]
+    assert output.is_file()
 
 
+def test_image_generation_does_not_call_gemini_when_fallback_flag_is_off(monkeypatch, tmp_path):
+    def unavailable_pollinations(**kwargs):
+        raise RuntimeError("free provider unavailable")
+
+    def forbidden_gemini_client():
+        raise AssertionError("Gemini must remain untouched when fallback is disabled.")
+
+    monkeypatch.setattr(pipeline, "_download_pollinations_image", unavailable_pollinations)
+    monkeypatch.setattr(pipeline, "_create_genai_client", forbidden_gemini_client)
+    monkeypatch.delenv("GEMINI_IMAGE_FALLBACK_ENABLED", raising=False)
+
+    with pytest.raises(RuntimeError, match="לא נשלחה בקשת Gemini"):
+        pipeline.generate_image_with_fallback("test scene", tmp_path / "blocked.jpg")
+
+
+def test_image_generation_gemini_last_resort_requires_free_quota(monkeypatch, tmp_path):
+    def unavailable_pollinations(**kwargs):
+        raise RuntimeError("free provider unavailable")
+
+    fake_interactions = _FakeInteractions([RuntimeError("should not reach provider")])
+    fake_client = SimpleNamespace(interactions=fake_interactions)
+    quota_checks = []
+
+    def fake_require_free_quota(prefix, model):
+        quota_checks.append((prefix, model))
+
+    monkeypatch.setattr(pipeline, "_download_pollinations_image", unavailable_pollinations)
+    monkeypatch.setattr(pipeline, "require_free_quota", fake_require_free_quota)
+    monkeypatch.setenv("GEMINI_IMAGE_FALLBACK_ENABLED", "true")
+
+    with pytest.raises(RuntimeError, match="נכשלה גם במוצא האחרון"):
+        pipeline.generate_image_with_fallback("test scene", tmp_path / "fallback.jpg", client=fake_client)
+
+    assert quota_checks == [("GEMINI_IMAGE", pipeline.DEFAULT_IMAGE_MODEL)]
+    assert len(fake_interactions.calls) == 1
+    assert fake_interactions.calls[0]["model"] == pipeline.DEFAULT_IMAGE_MODEL
+
+
+
+def test_generate_piper_he_noa_uses_documented_cli_and_writes_audio(monkeypatch, tmp_path):
+    model_path = tmp_path / "he_IL-noa-medium.onnx"
+    config_path = tmp_path / "he_IL-noa-medium.onnx.json"
+    output_path = tmp_path / "scene_001.wav"
+    model_path.write_bytes(b"model")
+    config_path.write_text("{}", encoding="utf-8")
+    captured = {}
+
+    monkeypatch.setattr(pipeline.shutil, "which", lambda name: "/usr/bin/piper" if name == "piper" else None)
+    monkeypatch.setattr(
+        pipeline,
+        "_ensure_piper_he_noa_assets",
+        lambda: (model_path, config_path),
+    )
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        output_path.write_bytes(b"RIFF" + b"0" * 2048)
+        return SimpleNamespace(returncode=0, stderr="", stdout="")
+
+    monkeypatch.setattr(pipeline.subprocess, "run", fake_run)
+    monkeypatch.setattr(pipeline, "probe_media_duration", lambda path: 3.75)
+
+    duration = pipeline._generate_piper_he_noa("שלום ילדים", output_path)
+
+    assert duration == 3.75
+    assert captured["command"] == [
+        "/usr/bin/piper",
+        "--model",
+        str(model_path),
+        "--output_file",
+        str(output_path),
+    ]
+    assert captured["kwargs"]["input"] == "שלום ילדים\n"
+    assert output_path.is_file()
