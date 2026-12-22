@@ -126,10 +126,11 @@ def _ltx_scene(
     else:
         num_frames = default_frames
 
+    scene_description = (entry.get("image_prompt_en") or "").strip()
     raw_motion = (entry.get("motion_prompt_en") or "").strip() or (
-        "A cute original preschool story character moves gently, waves, blinks, and looks around."
+        "The original preschool story character moves gently, waves, blinks, and looks around."
     )
-    prompt = f"{raw_motion} {style_suffix}"
+    prompt = f"{scene_description} {raw_motion} {style_suffix}".strip()
     image = load_image(str(image_path)).resize((width, height))
     generator = torch.Generator(device="cuda").manual_seed(1000 + scene_num)
     result = pipe(
