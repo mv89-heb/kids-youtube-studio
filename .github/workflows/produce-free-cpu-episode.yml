@@ -1,6 +1,15 @@
 name: First Free CPU MP4 (No Paid APIs, No GPU)
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/produce-free-cpu-episode.yml"
+      - "scripts/run_free_cpu_episode.py"
+      - "assets/episodes/moonlit_meadow_3_scene_smoke_test.json"
+      - "assets/world_kids_character_master.jpg"
+      - "app/pipeline.py"
   workflow_dispatch:
     inputs:
       storyboard_json:
