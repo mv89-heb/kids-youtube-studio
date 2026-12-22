@@ -333,11 +333,9 @@
 
     .summary-bar {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding: 10px 13px;
+      flex-direction: column;
+      gap: 5px;
+      padding: 11px 14px;
       border-radius: var(--radius-sm);
       background: rgba(15, 23, 42, 0.72);
       border: 1px solid rgba(129, 140, 248, 0.28);
@@ -346,7 +344,91 @@
       margin: 12px 0 10px;
     }
 
+    .summary-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .summary-tip {
+      font-size: 0.76rem;
+      color: #93c5fd;
+      line-height: 1.45;
+    }
+
     .summary-bar strong { color: #f8fafc; }
+
+    .quick-guide {
+      margin-bottom: 14px;
+      background: rgba(30, 41, 59, 0.55);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .quick-guide > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 10px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.81rem;
+      color: #e0f2fe;
+      user-select: none;
+    }
+
+    .quick-guide > summary::-webkit-details-marker { display: none; }
+
+    .guide-toggle-lbl {
+      color: #7dd3fc;
+      font-weight: 700;
+      white-space: nowrap;
+      font-size: 0.76rem;
+    }
+
+    .guide-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 8px 13px 12px;
+      border-top: 1px solid rgba(56, 189, 248, 0.18);
+    }
+
+    .guide-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      flex-wrap: wrap;
+    }
+
+    .guide-pick-btn {
+      border: 1px solid rgba(129, 140, 248, 0.45);
+      background: rgba(99, 102, 241, 0.16);
+      color: #e0e7ff;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .guide-pick-btn:hover {
+      background: rgba(99, 102, 241, 0.3);
+    }
 
     .adv-accordion {
       margin: 12px 0 6px;
@@ -939,6 +1021,35 @@
           </div>
 
           <form id="generateForm" novalidate>
+            <details class="quick-guide" id="studioQuickGuide">
+              <summary>
+                <span>💡 <strong>ב-90% מהזמן אין מה להתלבט:</strong> בחר פרק והשאר את ברירת המחדל (1080p ב-$0).</span>
+                <span class="guide-toggle-lbl">איך לבחור? ▾</span>
+              </summary>
+              <div class="guide-rows">
+                <div class="guide-row">
+                  <span>פרק מלא ליוטיוב באיכות הכי חלקה (1080p, חינם)</span>
+                  <button type="button" class="guide-pick-btn" data-guide-pick="broadcast_1080p">בחר: שידור 1080p</button>
+                </div>
+                <div class="guide-row">
+                  <span>לקבל באותה ריצה גם פרק מלא, גם <strong>Short 9:16</strong> וגם <strong>Thumbnail</strong></span>
+                  <button type="button" class="guide-pick-btn" data-guide-pick="cartoon_short">בחר: סדרה 2D + Short</button>
+                </div>
+                <div class="guide-row">
+                  <span>בדיקה מהירה של רעיון חדש תוך 2 דקות ($0)</span>
+                  <button type="button" class="guide-pick-btn" data-guide-pick="quick_test">בחר: בדיקה מהירה</button>
+                </div>
+                <div class="guide-row">
+                  <span>פרק דגל מיוחד (השקה/חג) עם דיבוב הכי חי ומוזיקה מקורית</span>
+                  <button type="button" class="guide-pick-btn" data-guide-pick="flagship_ai">בחר: פרק דגל אולפן</button>
+                </div>
+                <div class="guide-row">
+                  <span>סיפור הרדמה בסגנון ספר מאויר 3D או Hero Shots חיים ב-AI</span>
+                  <button type="button" class="guide-pick-btn" data-guide-pick="storybook_3d">בחר: ספר איורים 3D</button>
+                </div>
+              </div>
+            </details>
+
             <div class="preset-bar" role="group" aria-label="תבניות הפקה מהירות">
               <button type="button" class="preset-chip active" data-preset="broadcast_1080p">🎬 שידור 1080p (Remotion · $0)</button>
               <button type="button" class="preset-chip" data-preset="quick_test">⚡ בדיקה מהירה (דקה · $0)</button>
@@ -1031,7 +1142,7 @@
 
             <details class="adv-accordion" id="advancedSettingsAccordion">
               <summary>
-                <span>⚙️ הגדרות מתקדמות ואיכות אולפן</span>
+                <span>⚙️ הגדרות מתקדמות (כבר מכוונות אופטימלית — אין צורך לגעת)</span>
                 <span class="adv-summary-meta" id="advSummaryMeta">מאסטרינג -14 LUFS · Canva · הורדה אוטומטית</span>
               </summary>
               <div class="adv-body">
@@ -1154,8 +1265,11 @@
             </details>
 
             <div class="summary-bar" id="launchSummaryBar">
-              <span id="launchSummaryText"><strong>Remotion 1080p בענן</strong> · 4 דק׳ · מאסטרינג -14 LUFS</span>
-              <span id="launchCostBadge" class="pill" style="padding:3px 9px;font-size:0.74rem;">עלות משוערת: $0</span>
+              <div class="summary-top">
+                <span id="launchSummaryText"><strong>Remotion 1080p בענן</strong> · 4 דק׳ · מאסטרינג -14 LUFS</span>
+                <span id="launchCostBadge" class="pill" style="padding:3px 9px;font-size:0.74rem;">עלות משוערת: $0</span>
+              </div>
+              <div class="summary-tip" id="launchSummaryTip">מומלץ לרוב הפרקים — וידאו 1080p חלק ב-30fps בחינם, פתיח/סגיר ומאסטרינג אוטומטי.</div>
             </div>
 
             <div class="btn-stack">
@@ -1462,30 +1576,36 @@
     const presetChips = Array.from(document.querySelectorAll(".preset-chip"));
     const smartLaunchBtn = document.getElementById("smartLaunchBtn");
     const launchSummaryText = document.getElementById("launchSummaryText");
+    const launchSummaryTip = document.getElementById("launchSummaryTip");
     const launchCostBadge = document.getElementById("launchCostBadge");
     const advSummaryMeta = document.getElementById("advSummaryMeta");
+    const studioQuickGuide = document.getElementById("studioQuickGuide");
     let selectedEngine = "remotion_cloud";
 
     const ENGINE_META = {
       remotion_cloud: {
         label: "Remotion 1080p בענן",
         btn: "🚀 הפק פרק Remotion 1080p בענן",
-        eta: "3–5 דק׳"
+        eta: "3–5 דק׳",
+        tip: "מומלץ לרוב הפרקים — וידאו 1080p חלק ב-30fps בחינם, קאטים דינמיים, פתיח/סגיר ומאסטרינג אוטומטי."
       },
       cartoon_cloud: {
         label: "סדרה 2D + Short בענן",
         btn: "⚡ הפק סדרה 2D + Short בענן (4 vCPU)",
-        eta: "2–4 דק׳"
+        eta: "2–4 דק׳",
+        tip: "הכי מתאים כשרוצים באותה ריצה גם פרק מלא, גם YouTube Short אנכי (9:16) וגם Thumbnail ממותג."
       },
       direct_storybook: {
         label: "ספר איורים 3D / Omni",
         btn: "🎨 התחל הפקת ספר איורים בסטודיו",
-        eta: "2–5 דק׳"
+        eta: "2–5 דק׳",
+        tip: "מתאים לסיפורי הרדמה רגועים בסגנון ספר מאויר 3D או להנפשת Hero Shots חיים ב-AI (מומלץ ל-1–3 דק׳)."
       },
       direct_cartoon: {
         label: "הפקה ישירה בשרת",
         btn: "🎬 התחל הפקה ישירה בסטודיו",
-        eta: "2–4 דק׳"
+        eta: "2–4 דק׳",
+        tip: "הרצה ישירה בשרת עם צפייה מיידית בנגן המוטמע בתוך הדף (מומלץ לבדיקות מהירות של 1–2 דק׳)."
       }
     };
 
@@ -1510,6 +1630,9 @@
         const parts = [`<strong>${meta.label}</strong>`, `${mins} דק׳`, `~${meta.eta}`];
         if (mastering) parts.push("מאסטרינג -14 LUFS");
         launchSummaryText.innerHTML = parts.join(" · ");
+      }
+      if (launchSummaryTip) {
+        launchSummaryTip.textContent = meta.tip || "";
       }
       if (launchCostBadge) {
         const paidFeatures = [];
@@ -1596,6 +1719,30 @@
           document.getElementById("use_lyria_music").checked = true;
           selectModeCard(target);
         }
+      });
+    });
+
+    // Interactive quick-guide pickers
+    Array.from(document.querySelectorAll(".guide-pick-btn")).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pick = btn.dataset.guidePick;
+        const matchingChip = presetChips.find((c) => c.dataset.preset === pick);
+        if (matchingChip) {
+          matchingChip.click();
+        } else if (pick === "cartoon_short") {
+          presetChips.forEach((p) => p.classList.remove("active"));
+          const target = modeCards.find((c) => c.dataset.engine === "cartoon_cloud") || modeCards[1];
+          document.getElementById("duration_minutes").value = "4";
+          document.getElementById("studio_mastering").checked = true;
+          selectModeCard(target);
+        } else if (pick === "storybook_3d") {
+          presetChips.forEach((p) => p.classList.remove("active"));
+          const target = modeCards.find((c) => c.dataset.mode === "storybook") || modeCards[2];
+          document.getElementById("duration_minutes").value = "3";
+          document.getElementById("studio_mastering").checked = true;
+          selectModeCard(target);
+        }
+        if (studioQuickGuide) studioQuickGuide.open = false;
       });
     });
 
