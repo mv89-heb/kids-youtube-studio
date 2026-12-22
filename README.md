@@ -13,7 +13,7 @@
 ## יכולות עיקריות
 - **סדרת "החבר הקטן" מובנית:** נעילת דמות קבועה באמצעות תמונת מאסטר (`assets/world_kids_character_master.jpg`) + 10 פרקי השקה לבחירה בלחיצה אחת וכפתור להצעת פרקים חדשים.
 - **תסריט ו-Storyboard בעברית:** Structured Output עם Pydantic דרך `google-genai` (מודל יחיד שמוגדר ב-`GEMINI_TEXT_MODEL`, ורק לאחר אימות מכסה חינמית לחשבון ולמודל המדויק. אין מעבר אוטומטי למודל אחר).
-- **איורי 16:9 עם עקביות דמות:** שימוש ב-`assets/world_kids_character_master.jpg` כרפרנס קבוע במצב סדרה דרך מודל Gemini יחיד שאומת כ-$0. אין Fallback אוטומטי ל-Pollinations; הוא חסום עד לאימות מכסה נפרדת.
+- **איורי 16:9 עם עקביות דמות:** ספק התמונות החינמי Pollinations נבדק ראשון, ורק לאחר אימות מכסה $0 נפרדת. Gemini Image הוא מוצא אחרון בלבד: הוא לא יופעל אלא אם `GEMINI_IMAGE_FALLBACK_ENABLED=true` וגם קיימת הוכחת מכסה $0 עדכנית למודל המדויק. הדגל אינו מתיר שימוש בתשלום.
 - **קריינות בעברית:** Gemini 3.8 TTS (מודל TTS יחיד שאומת כ-$0, ללא מעבר אוטומטי למודל אחר) דרך `google-genai` Interactions API בקולות `Sulafat`, `Vindemiatrix`, `Achird`, `Leda`, עם מדידת אורך מדויקת דרך `ffprobe`.
 - **עריכת וידאו ב-FFmpeg:** קליפים באיכות `720p` (`1280x720`) ב-`24fps` באורך הקריינות + `0.45` שניות, תנועת מצלמה עדינה (`zoompan` לסירוגין Zoom-In / Zoom-Out, מותאם לזיכרון Render Free), איחוד ב-`concat`, ומיקס מוזיקת רקע מאומתת רישיון (`assets/bg_music.mp3`) רק כאשר `BG_MUSIC_LICENSE_CONFIRMED=true`.
 - **פרסום ליוטיוב:** Resumable Upload דרך פרויקט Google Cloud ייעודי להעלאה בלבד, שמזהה הפרויקט שלו מתחיל ב-`mfk110-`, עם `selfDeclaredMadeForKids: true` וקטגוריה 27. פרטי OAuth נפרדים מהסטודיו.
@@ -36,7 +36,7 @@
 
 ## אימות מכסות לפני יצירת מדיה
 
-הפקת טקסט, תמונות, קריינות, מוזיקה ווידאו דרך ספק חיצוני חסומה כברירת מחדל עד לאימות מכסה חינמית בחשבון. עצם קיומו של `GEMINI_API_KEY` אינו אישור שהפעולה חינמית. Fallback אוטומטי למודל אחר או לספק אחר מושבת כדי למנוע חיוב או צריכת מכסה לא מתוכננת.
+הפקת טקסט, תמונות, קריינות, מוזיקה ווידאו דרך ספק חיצוני חסומה כברירת מחדל עד לאימות מכסה חינמית בחשבון. עצם קיומו של `GEMINI_API_KEY` אינו אישור שהפעולה חינמית. בתמונות, Pollinations נבדק ראשון; Gemini מותר כמוצא אחרון רק כאשר `GEMINI_IMAGE_FALLBACK_ENABLED=true` ובדיקת `GEMINI_IMAGE` מוכיחה מכסה $0 למודל המדויק. ברירת המחדל של הדגל היא `false`, והדגל לעולם אינו עוקף את בדיקת המכסה. אין מעבר אוטומטי לשימוש בתשלום.
 
 כדי למנוע עשרות משתני סביבה, המערכת תומכת במשתנה יחיד `MEDIA_FREE_QUOTA_EVIDENCE_JSON` ב-Render וב-GitHub Secret באותו שם. הוא מכיל רשומות נפרדות לפי ספק/פעולה: `GEMINI_TEXT`, `GEMINI_IMAGE`, `GEMINI_TTS`, `GEMINI_LYRIA`, `GEMINI_OMNI`, `POLLINATIONS_IMAGE`, `KAGGLE_GPU`, `GITHUB_ACTIONS`. אפשר להשאיר ספק ללא רשומה — הוא יישאר חסום. גם משתנים נפרדים לפי קידומת נתמכים לצורך תאימות.
 
@@ -105,7 +105,8 @@ python scripts/get_youtube_token.py client_secrets.json
 - `AUTO_PUBLISH_ENABLED` (ברירת מחדל `false`)
 - `CONTENT_RIGHTS_MANIFEST_PATH` (ברירת מחדל: `assets/content_rights_manifest.json`)
 - `GEMINI_TEXT_MODEL` (אופציונלי, ברירת מחדל: `gemini-4-hydrogen`)
-- `GEMINI_IMAGE_MODEL` (אופציונלי, ברירת מחדל: `gemini-3.1-flash-lite-image`)
+- `GEMINI_IMAGE_MODEL` (אופציונלי, ברירת מחדל: `gemini-3.1-flash-lite-image`; משמש רק כמוצא אחרון מאומת)
+- `GEMINI_IMAGE_FALLBACK_ENABLED` (אופציונלי, ברירת מחדל: `false`; מאפשר בדיקת Gemini רק אחרי כשל ספק התמונות החינמי, ועדיין מחייב ראיית מכסה $0)
 - `GEMINI_TTS_MODEL` (אופציונלי, ברירת מחדל: `gemini-3.8-flash-lite-tts`)
 
 
