@@ -1,13 +1,8 @@
 name: Remotion 2D Vector Living Episode (Parallel Matrix $0)
 
+# Media generation is manual-only. Code pushes must never start an episode render
+# or consume private-repository Actions minutes unexpectedly.
 on:
-  push:
-    branches: [main]
-    paths:
-      - engine/director.py
-      - engine/audio_engine.py
-      - remotion/src/**
-      - .github/workflows/produce-remotion-episode.yml
   workflow_dispatch:
     inputs:
       topic:
