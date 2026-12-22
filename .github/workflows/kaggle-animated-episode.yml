@@ -37,7 +37,7 @@ on:
           - "ltx"
           - "cogvideox"
       storyboard_json:
-        description: "ברירת מחדל: בדיקת עשן של 3 סצנות (LTX + CogVideoX). בחר 18_scene לפרק מלא. השאר ריק ליצירה דרך Gemini."
+        description: "ברירת מחדל: בדיקת עשן של 3 סצנות; CogVideoX רק ב-Ampere ומעלה, וב-Kaggle T4 משתמשים ב-LTX. בחר 18_scene לפרק מלא."
         required: false
         default: "assets/episodes/moonlit_meadow_3_scene_smoke_test.json"
         type: string
