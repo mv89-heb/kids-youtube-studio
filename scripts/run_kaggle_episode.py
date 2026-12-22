@@ -33,7 +33,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.pipeline import assemble_video_from_kit, run_animation_kit_pipeline
+from app.pipeline import Storyboard, assemble_video_from_kit, run_animation_kit_pipeline
 from app.rights import publication_rights_readiness
 from app.series import LAUNCH_EPISODES, suggest_new_episodes
 from app.provider_entitlements import require_free_quota
@@ -134,6 +134,7 @@ def _push_and_wait_kaggle_kernel(
     kernel_dir = staging_dir / "kernel"
     kernel_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(PROJECT_ROOT / "kaggle" / "animate_episode.py", kernel_dir / "animate_episode.py")
+    shutil.copy2(PROJECT_ROOT / "app" / "video_routing.py", kernel_dir / "video_routing.py")
 
     kernel_meta = {
         "id": f"{username}/{kernel_slug}",
@@ -202,6 +203,8 @@ def main() -> int:
     parser.add_argument("--target-age", default="4-6")
     parser.add_argument("--duration-minutes", type=int, default=3, choices=[3, 4, 5])
     parser.add_argument("--scene-count", type=int, default=0, help="Exact scene count override (e.g. 3 for a fast test)")
+    parser.add_argument("--video-engine", default="hybrid", choices=["hybrid", "ltx", "cogvideox"])
+    parser.add_argument("--storyboard-json", default="", help="Optional local Storyboard JSON; skips paid/remote text generation.")
     parser.add_argument("--voice", default="Sulafat")
     parser.add_argument("--privacy-status", default="private", choices=["private", "unlisted", "public"])
     parser.add_argument("--auto-upload", action="store_true")
@@ -213,7 +216,7 @@ def main() -> int:
     if not username or not kaggle_key:
         raise RuntimeError("Missing KAGGLE_USERNAME or KAGGLE_KEY environment variables.")
     if not os.getenv("GEMINI_API_KEY", "").strip():
-        raise RuntimeError("Missing GEMINI_API_KEY environment variable.")
+        raise RuntimeError("Missing GEMINI_API_KEY environment variable (currently required for Gemini TTS).")
 
     # Stop before creating datasets or launching a GPU kernel unless both compute
     # and the GitHub-hosted runner are covered by fresh, account-attested $0 quota.
@@ -254,9 +257,19 @@ def main() -> int:
             return {}
 
         scene_override = args.scene_count if args.scene_count and args.scene_count > 0 else None
+        storyboard_override = None
+        if args.storyboard_json.strip():
+            storyboard_path = Path(args.storyboard_json).expanduser().resolve()
+            if not storyboard_path.is_file():
+                raise FileNotFoundError(f"Storyboard JSON not found: {storyboard_path}")
+            storyboard_override = Storyboard.model_validate_json(
+                storyboard_path.read_text(encoding="utf-8")
+            )
+            logger.info("Using supplied storyboard JSON: %s", storyboard_path)
         logger.info(
-            "Step 1/4: Generating storyboard, locked 16:9 keyframes, and Hebrew Gemini TTS (scenes=%s)...",
-            scene_override or f"{args.duration_minutes * 6} default",
+            "Step 1/4: Preparing storyboard, locked character keyframes, and Hebrew TTS (scenes=%s, video_engine=%s)...",
+            len(storyboard_override.scenes) if storyboard_override else (scene_override or f"{args.duration_minutes * 6} default"),
+            args.video_engine,
         )
         run_animation_kit_pipeline(
             job_id=f"{job_id}a",
@@ -266,6 +279,8 @@ def main() -> int:
             voice=args.voice,
             series_character_lock=True,
             scene_count_override=scene_override,
+            video_engine=args.video_engine,
+            storyboard_override=storyboard_override,
             on_kit_ready_before_cleanup=preserve_kit,
         )
 
@@ -274,7 +289,7 @@ def main() -> int:
         kernel_slug = os.getenv("KAGGLE_ANIMATOR_KERNEL_SLUG", "kids-youtube-studio-i2v")
         dataset_ref = _ensure_kaggle_dataset(username, dataset_slug, dataset_upload_dir)
 
-        logger.info("Step 3/4: Running LTX-Video Image-to-Video on Kaggle Free GPU...")
+        logger.info("Step 3/4: Running hybrid LTX / CogVideoX video generation on Kaggle Free GPU...")
         kaggle_out_dir = _push_and_wait_kaggle_kernel(username, kernel_slug, dataset_ref, staging_root)
 
         animated_clips: dict[int, Path] = {}
@@ -283,8 +298,15 @@ def main() -> int:
             if digits:
                 animated_clips[int(digits)] = mp4
         logger.info("Downloaded %d animated MP4 clips from Kaggle GPU.", len(animated_clips))
+        video_manifest = {}
+        video_manifest_path = kaggle_out_dir / "video_manifest.json"
+        if video_manifest_path.is_file():
+            video_manifest = json.loads(video_manifest_path.read_text(encoding="utf-8"))
+            logger.info("Actual video providers used: %s", video_manifest.get("provider_counts", {}))
+        else:
+            logger.warning("Kaggle output did not include video_manifest.json; provider audit is incomplete.")
 
-        logger.info("Step 4/4: Assembling final animated MP4 with Hebrew Gemini TTS...")
+        logger.info("Step 4/4: Assembling final animated MP4 with synchronized Hebrew narration...")
         final_dest = out_dir / f"animated-episode-{job_id}.mp4"
 
         def copy_final(video_path: Path, _sb) -> dict:
@@ -299,6 +321,9 @@ def main() -> int:
             auto_upload=args.auto_upload,
             on_complete_before_cleanup=copy_final,
         )
+        result["video_engine"] = args.video_engine
+        result["video_providers"] = video_manifest.get("provider_counts", {})
+        result["video_provider_per_scene"] = video_manifest.get("providers", {})
         logger.info("Finished! Output saved to %s (animated scenes: %d/%d)", final_dest, result["animated_scene_count"], result["scene_count"])
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
