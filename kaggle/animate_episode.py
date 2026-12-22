@@ -41,6 +41,7 @@ def _install_deps() -> None:
             "diffusers>=0.32.2,<1.0",
             "transformers>=4.44.0,<5.0",
             "accelerate>=0.33.0",
+            "optimum-quanto>=0.2.5",
             "sentencepiece",
             "protobuf",
             "imageio",
@@ -73,11 +74,19 @@ def _load_ltx(torch: Any, model_id: str):
     return pipe
 
 
-def _load_cogvideox(torch: Any, model_id: str):
+def _load_cogvideox(torch: Any, model_id: str, quantization: str = "int8"):
     from diffusers import CogVideoXPipeline
+    from optimum.quanto import freeze, qint8, quantize
 
     pipe = CogVideoXPipeline.from_pretrained(model_id, torch_dtype=torch.float16)
-    # Sequential offload is deliberately used instead of keeping the full model on GPU.
+    if quantization.lower() in ("int8", "qint8"):
+        # Quantize the three large modules before enabling sequential CPU offload.
+        for module_name in ("text_encoder", "transformer", "vae"):
+            module = getattr(pipe, module_name, None)
+            if module is not None:
+                quantize(module, weights=qint8)
+                freeze(module)
+    # Sequential offload keeps the quantized pipeline within free Kaggle GPU memory. 
     pipe.enable_sequential_cpu_offload()
     if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_slicing"):
         pipe.vae.enable_slicing()
@@ -196,6 +205,7 @@ def main() -> None:
     engine = str(manifest.get("video_engine") or os.getenv("KAGGLE_VIDEO_ENGINE", "hybrid")).lower()
     ltx_model_id = os.getenv("KAGGLE_I2V_MODEL", "Lightricks/LTX-Video-0.9.5")
     cog_model_id = os.getenv("KAGGLE_COGVIDEOX_MODEL", "zai-org/CogVideoX-2b")
+    cog_quantization = os.getenv("KAGGLE_COGVIDEOX_QUANTIZATION", "int8").lower()
     print(
         f"[Hybrid I2V] GPU={device_name}, capability={capability}, VRAM={total_memory_gb:.1f}GB, engine={engine}",
         flush=True,
@@ -245,7 +255,7 @@ def main() -> None:
                     raise RuntimeError("CogVideoX disabled after an earlier model-load or inference failure.")
                 if cog_pipe is None:
                     print(f"[Hybrid I2V] Loading {cog_model_id} for {len(cog_items)} environment cutaways...", flush=True)
-                    cog_pipe = _load_cogvideox(torch, cog_model_id)
+                    cog_pipe = _load_cogvideox(torch, cog_model_id, cog_quantization)
                 _cogvideox_scene(cog_pipe, torch, export_to_video, entry, out_dir, style_suffix, cog_steps)
                 actual_providers[str(scene_num)] = COGVIDEOX_PROVIDER
                 print(f"[Hybrid I2V] CogVideoX completed scene {scene_num}.", flush=True)
@@ -300,6 +310,7 @@ def main() -> None:
         "engine": engine,
         "gpu": device_name,
         "vram_gb": round(total_memory_gb, 2),
+        "cogvideox_quantization": cog_quantization,
         "providers": actual_providers,
         "provider_counts": {
             provider: sum(1 for used in actual_providers.values() if used == provider)
