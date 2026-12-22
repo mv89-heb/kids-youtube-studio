@@ -90,8 +90,8 @@ def create_plan(job_id: str, plan: dict, *, topic: str | None = None) -> bool:
         inserted = conn.execute(
             """
             INSERT INTO studio_video_hub_jobs
-                (job_id, topic, duration_minutes, scene_count, segment_count, plan)
-            VALUES (%s, %s, %s, %s, %s, %s)
+                (job_id, topic, status, duration_minutes, scene_count, segment_count, plan)
+            VALUES (%s, %s, 'queued', %s, %s, %s, %s)
             ON CONFLICT (job_id) DO NOTHING
             RETURNING job_id
             """,
