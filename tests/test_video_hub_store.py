@@ -9,7 +9,7 @@ class FakeCursor:
         return self.row
 
     def fetchall(self):
-        return []
+        return self.row or []
 
 
 class FakeConnection:
