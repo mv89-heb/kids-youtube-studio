@@ -84,6 +84,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify free GitHub Actions quota before generation
+        env:
+          MEDIA_FREE_QUOTA_EVIDENCE_JSON: ${{ secrets.MEDIA_FREE_QUOTA_EVIDENCE_JSON }}
+        run: python scripts/check_free_quota.py --prefix GITHUB_ACTIONS --model github-hosted-runners
+
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
@@ -99,6 +104,7 @@ jobs:
 
       - name: Produce 2D TV cartoon episode (full 24fps on 4 vCPU)
         env:
+          MEDIA_FREE_QUOTA_EVIDENCE_JSON: ${{ secrets.MEDIA_FREE_QUOTA_EVIDENCE_JSON }}
           PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CARTOON_RENDER_FPS: "24"
