@@ -19,7 +19,7 @@ def test_animation_outputs_reject_missing_scene_instead_of_static_fallback(tmp_p
     clip = tmp_path / "scene_001.mp4"
     clip.write_bytes(b"mp4")
 
-    with pytest.raises(RuntimeError, match="missing scenes: \[2\]"):
+    with pytest.raises(RuntimeError, match=r"missing scenes: \[2\]"):
         validate_animated_scene_outputs({1: clip}, {1, 2})
 
 
@@ -27,7 +27,7 @@ def test_animation_outputs_reject_empty_or_missing_mp4(tmp_path: Path):
     empty = tmp_path / "scene_001.mp4"
     empty.write_bytes(b"")
 
-    with pytest.raises(RuntimeError, match="empty or missing MP4 files: \[1\]"):
+    with pytest.raises(RuntimeError, match=r"empty or missing MP4 files: \[1\]"):
         validate_animated_scene_outputs({1: empty}, {1})
 
 
@@ -35,9 +35,8 @@ def test_animation_outputs_reject_unexpected_scene(tmp_path: Path):
     clip = tmp_path / "scene_002.mp4"
     clip.write_bytes(b"mp4")
 
-    with pytest.raises(RuntimeError, match="unexpected scenes: \[2\]"):
+    with pytest.raises(RuntimeError, match=r"unexpected scenes: \[2\]"):
         validate_animated_scene_outputs({2: clip}, {1})
-
 
 
 def test_animation_outputs_reject_empty_storyboard():
