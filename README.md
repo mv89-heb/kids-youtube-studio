@@ -40,6 +40,8 @@
 
 ב-GitHub Actions → **Kaggle Free GPU Animated Episode** אפשר לבחור `hybrid`, `ltx` או `cogvideox`. ברירת המחדל היא `hybrid`. CogVideoX-2B מפיק קליפים של כ-6 שניות, 8fps, 720×480, ומקבל פרומפטים באנגלית בלבד. המודל ברישיון Apache 2.0. הוא עדיין דורש benchmark בחשבון Kaggle בפועל; סטטוס הקוד אינו הוכחה שהמכסה או זמן הריצה זמינים.
 
+אם GitHub Hosted Runner אינו מוקצה, אפשר להפעיל את אותו מסלול Kaggle מהמחשב המקומי באמצעות PowerShell 5.1: `scripts/run_kaggle_episode_windows.ps1`. הוראות מלאות: [`docs/WINDOWS_KAGGLE_RUNNER_HE.md`](docs/WINDOWS_KAGGLE_RUNNER_HE.md).
+
 הערה: LTX-2.5 ו-Wan 2.2 TI2V-5B אינם מוגדרים כרגע למסלול Kaggle Free: הם דורשים משאבים גדולים יותר מהמסלול הקיים. אין להוריד או להפעיל אותם אוטומטית.
 
 
