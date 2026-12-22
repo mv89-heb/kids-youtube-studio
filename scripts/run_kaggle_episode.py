@@ -235,8 +235,20 @@ def main() -> int:
         if args.privacy_status == "public" and os.getenv("AUTO_PUBLISH_ENABLED", "false").lower() != "true":
             raise RuntimeError("Public publishing is disabled (AUTO_PUBLISH_ENABLED != true).")
 
+    storyboard_override = None
+    if args.storyboard_json.strip():
+        storyboard_path = Path(args.storyboard_json).expanduser().resolve()
+        if not storyboard_path.is_file():
+            raise FileNotFoundError(f"Storyboard JSON not found: {storyboard_path}")
+        storyboard_override = Storyboard.model_validate_json(
+            storyboard_path.read_text(encoding="utf-8")
+        )
+        logger.info("Using supplied storyboard JSON: %s", storyboard_path)
+
     topic = args.topic.strip()
-    if not topic:
+    if not topic and storyboard_override is not None:
+        topic = storyboard_override.youtube_title
+    elif not topic:
         ideas, _ = suggest_new_episodes(count=3, existing_titles=[e["title"] for e in LAUNCH_EPISODES])
         topic = ideas[0]["topic"]
         logger.info("Auto-selected episode topic: %s", topic)
@@ -261,15 +273,6 @@ def main() -> int:
             return {}
 
         scene_override = args.scene_count if args.scene_count and args.scene_count > 0 else None
-        storyboard_override = None
-        if args.storyboard_json.strip():
-            storyboard_path = Path(args.storyboard_json).expanduser().resolve()
-            if not storyboard_path.is_file():
-                raise FileNotFoundError(f"Storyboard JSON not found: {storyboard_path}")
-            storyboard_override = Storyboard.model_validate_json(
-                storyboard_path.read_text(encoding="utf-8")
-            )
-            logger.info("Using supplied storyboard JSON: %s", storyboard_path)
         logger.info(
             "Step 1/4: Preparing storyboard, locked character keyframes, and Hebrew TTS (scenes=%s, video_engine=%s)...",
             len(storyboard_override.scenes) if storyboard_override else (scene_override or f"{args.duration_minutes * 6} default"),
