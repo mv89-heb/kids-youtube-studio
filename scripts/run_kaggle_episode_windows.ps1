@@ -90,18 +90,17 @@ $evidence = @{
 } | ConvertTo-Json -Depth 6 -Compress
 $env:MEDIA_FREE_QUOTA_EVIDENCE_JSON = $evidence
 
-$env:KAGGLE_USERNAME = Read-Host "Kaggle username"
-$env:KAGGLE_KEY = Read-SecretText "Kaggle API key (input is hidden)"
-if ([string]::IsNullOrWhiteSpace($env:KAGGLE_USERNAME) -or [string]::IsNullOrWhiteSpace($env:KAGGLE_KEY)) {
-    throw "Kaggle credentials cannot be empty."
-}
-
-$env:KAGGLE_TTS_PROVIDER = "piper-he-noa"
-$env:KAGGLE_IMAGE_PROVIDER = "local_reuse"
-$env:AUTO_PUBLISH_ENABLED = "false"
-$env:PYTHONUNBUFFERED = "1"
-
 try {
+    $env:KAGGLE_USERNAME = Read-Host "Kaggle username"
+    $env:KAGGLE_KEY = Read-SecretText "Kaggle API key (input is hidden)"
+    if ([string]::IsNullOrWhiteSpace($env:KAGGLE_USERNAME) -or [string]::IsNullOrWhiteSpace($env:KAGGLE_KEY)) {
+        throw "Kaggle credentials cannot be empty."
+    }
+
+    $env:KAGGLE_TTS_PROVIDER = "piper-he-noa"
+    $env:KAGGLE_IMAGE_PROVIDER = "local_reuse"
+    $env:AUTO_PUBLISH_ENABLED = "false"
+    $env:PYTHONUNBUFFERED = "1"
     Write-Host ""
     Write-Host "Checking exact Kaggle quota attestation..." -ForegroundColor Cyan
     & $pythonExe @pythonArgs scripts/check_free_quota.py --prefix KAGGLE_GPU --model kaggle-free-gpu
