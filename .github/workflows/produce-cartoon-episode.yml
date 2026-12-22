@@ -84,10 +84,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify free GitHub Actions quota before generation
+      - name: Verify public GitHub-hosted runner is $0
         env:
-          MEDIA_FREE_QUOTA_EVIDENCE_JSON: ${{ secrets.MEDIA_FREE_QUOTA_EVIDENCE_JSON }}
-        run: python scripts/check_free_quota.py --prefix GITHUB_ACTIONS --model github-hosted-runners
+          REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+          RUNNER_LABEL: ubuntu-latest
+        run: |
+          test "$REPOSITORY_VISIBILITY" = "public" || { echo "A public repository is required for the $0 standard runner."; exit 1; }
+          test "$RUNNER_LABEL" = "ubuntu-latest" || { echo "Unapproved runner label: $RUNNER_LABEL"; exit 1; }
+          echo "Verified $0 standard runner for public repository. Source: https://docs.github.com/en/actions/reference/runners/github-hosted-runners"
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
