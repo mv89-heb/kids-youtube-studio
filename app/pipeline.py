@@ -2625,6 +2625,7 @@ def run_animation_kit_pipeline(
             "video_engine": video_engine,
             "video_providers_planned": sorted({entry["video_provider"] for entry in scene_entries}),
             "image_providers": sorted(image_providers_used),
+            "image_provider_mode": image_provider_mode,
             "scene_count": total_scenes,
             "scenes": scene_entries,
         }
