@@ -135,8 +135,8 @@ def build_scenes(
             narration_he=scene.narration_he,
             image_src="assets/background.jpg",
             audio_src="assets/narration.wav",
-            audio_duration=f"{audio_duration:.3f}",
-            scene_duration=f"{scene_duration:.3f}",
+            audio_duration=f"{audio_duration:.6f}",
+            scene_duration=f"{scene_duration:.6f}",
         )
         (scene_dir / "index.html").write_text(html, encoding="utf-8")
         results.append(
