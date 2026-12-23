@@ -38,6 +38,71 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+
+  hyperframes-smoke:
+    name: HyperFrames template render smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      HYPERFRAMES_SKIP_SKILLS: "1"
+      HYPERFRAMES_NO_TELEMETRY: "1"
+      DO_NOT_TRACK: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22.19
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Cache npm and Chromium
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ~/.cache/ms-playwright
+          key: hyperframes-ci-${{ runner.os }}-${{ hashFiles('renderer/hyperframes/scene_template.html') }}
+          restore-keys: |
+            hyperframes-ci-${{ runner.os }}-
+      - name: Install FFmpeg and browser dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
+      - name: Install pinned HyperFrames, GSAP and Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/hyperframes-ci" --no-save hyperframes@0.10.60 gsap@3.14.2
+          npx --yes playwright@1.57.0 install --with-deps chromium
+      - name: Create a local, offline template fixture
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/hyperframes-smoke"
+          mkdir -p "$project/assets"
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("renderer/hyperframes/scene_template.html").read_text(encoding="utf-8")
+          values = {
+              "{{ scene_title }}": "בדיקת תבנית",
+              "{{ scene_id }}": "scene-001",
+              "{{ scene_number }}": "1",
+              "{{ narration_he }}": "שלום חברים, זהו מבחן קצר לקריינות בעברית.",
+              "{{ image_src }}": "assets/background.jpg",
+              "{{ audio_src }}": "assets/narration.wav",
+              "{{ audio_duration }}": "1.800000",
+              "{{ scene_duration }}": "2.600000",
+          }
+          for key, value in values.items():
+              source = source.replace(key, value)
+          Path(__import__("os").environ["RUNNER_TEMP"], "hyperframes-smoke", "index.html").write_text(source, encoding="utf-8")
+          PY
+          cp "$RUNNER_TEMP/hyperframes-ci/node_modules/gsap/dist/gsap.min.js" "$project/assets/gsap.min.js"
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i "color=c=0x26354c:s=1920x1080:d=1" -frames:v 1 "$project/assets/background.jpg"
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i "anullsrc=channel_layout=mono:sample_rate=22050" -t 1.8 -c:a pcm_s16le "$project/assets/narration.wav"
+      - name: Lint and render the actual RTL HyperFrames template
+        run: |
+          project="$RUNNER_TEMP/hyperframes-smoke"
+          "$RUNNER_TEMP/hyperframes-ci/node_modules/.bin/hyperframes" lint "$project"
+          "$RUNNER_TEMP/hyperframes-ci/node_modules/.bin/hyperframes" render "$project" --output "$RUNNER_TEMP/hyperframes-smoke.mp4"
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_type -of csv=p=0 "$RUNNER_TEMP/hyperframes-smoke.mp4" | grep -q video
+
   docker-build:
     name: Docker image build
     runs-on: ubuntu-latest
