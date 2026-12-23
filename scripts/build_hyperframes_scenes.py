@@ -12,9 +12,17 @@ from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+# Running a file under scripts/ puts that directory first on sys.path. Add the
+# repository root explicitly so `python scripts/build_hyperframes_scenes.py`
+# can import the application package in GitHub Actions and local shells.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+import sys
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from app import pipeline
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_STORYBOARD = PROJECT_ROOT / "assets" / "episodes" / "moonlit_meadow_18_scene.json"
 DEFAULT_TEMPLATE = PROJECT_ROOT / "renderer" / "hyperframes" / "scene_template.html"
 PIPER_ATTRIBUTION = (
