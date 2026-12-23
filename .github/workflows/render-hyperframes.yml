@@ -108,7 +108,8 @@ jobs:
           mkdir -p out/rendered
           while IFS= read -r scene_dir; do
             scene_name="$(basename "$scene_dir")"
-            echo "Rendering $scene_name"
+            echo "Checking and rendering $scene_name"
+            npx --yes hyperframes@0.10.60 lint "$scene_dir"
             npx --yes hyperframes@0.10.60 render "$scene_dir" --output "$GITHUB_WORKSPACE/out/rendered/$scene_name.mp4"
           done < <(find out/hyperframes_scenes -mindepth 1 -maxdepth 1 -type d -name 'scene-*' | sort)
 
