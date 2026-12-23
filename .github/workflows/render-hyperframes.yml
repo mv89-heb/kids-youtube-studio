@@ -57,7 +57,7 @@ jobs:
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22.19.0"
 
       - name: Cache npm downloads
         uses: actions/cache@v4
@@ -102,6 +102,14 @@ jobs:
           assert len(manifest["scenes"]) in (3, 18)
           print(f"Prepared {len(manifest['scenes'])} scenes using Piper Noa.")
           PY
+
+      - name: Install local GSAP runtime without external render-time requests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/hyperframes-deps" --no-save gsap@3.14.2
+          while IFS= read -r scene_dir; do
+            mkdir -p "$scene_dir/assets"
+            cp "$RUNNER_TEMP/hyperframes-deps/node_modules/gsap/dist/gsap.min.js" "$scene_dir/assets/gsap.min.js"
+          done < <(find out/hyperframes_scenes -mindepth 1 -maxdepth 1 -type d -name 'scene-*' | sort)
 
       - name: Render each scene with HyperFrames
         run: |
