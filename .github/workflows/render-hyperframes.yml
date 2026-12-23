@@ -27,7 +27,7 @@ concurrency:
 jobs:
   render:
     name: Build Hebrew narration and render HyperFrames MP4
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       AUTO_UPLOAD_ENABLED: "false"
