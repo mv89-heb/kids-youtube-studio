@@ -114,8 +114,8 @@ def build_scenes(
 
         image_path = assets_dir / "background.jpg"
         audio_path = assets_dir / "narration.wav"
-        _write_local_scene_image(scene, image_path)
 
+        # Audio-first: create/reuse the Hebrew voice track before preparing the visual frame.
         if force_tts or not audio_path.is_file() or audio_path.stat().st_size < 1024:
             pipeline.generate_scene_narration(
                 text_he=scene.narration_he,
@@ -126,6 +126,7 @@ def build_scenes(
             )
         audio_duration = probe_audio_duration(audio_path)
         scene_duration = audio_duration + 0.8
+        _write_local_scene_image(scene, image_path)
 
         html = template.render(
             scene_id=scene_id,
