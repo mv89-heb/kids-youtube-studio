@@ -83,7 +83,7 @@ def test_build_hyperframes_scenes_is_audio_first_rtl_and_respects_limit(monkeypa
     assert all(call[1:] == ("Noa", None, "piper-he-noa") for call in calls)
     first_html = (output_dir / "scene-001" / "index.html").read_text(encoding="utf-8")
     assert 'lang="he" dir="rtl"' in first_html
-    assert 'data-duration="4.000"' in first_html
+    assert 'data-duration="4.000000"' in first_html
     assert 'src="assets/narration.wav"' in first_html
     assert 'class="clip"' in first_html
     assert '<script src="assets/gsap.min.js"></script>' in first_html
