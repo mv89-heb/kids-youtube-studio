@@ -19,7 +19,7 @@ permissions:
 jobs:
   tests:
     name: Python tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,7 +41,7 @@ jobs:
 
   hyperframes-smoke:
     name: HyperFrames template render smoke test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       HYPERFRAMES_SKIP_SKILLS: "1"
@@ -67,7 +67,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
-      - name: Install pinned HyperFrames, GSAP and Chromium
+      - name: Install pinned HyperFrames CLI and Chromium
         run: |
           npm install --prefix "$RUNNER_TEMP/hyperframes-ci" --no-save hyperframes@0.10.60
           npx --yes playwright@1.57.0 install --with-deps chromium
@@ -104,7 +104,7 @@ jobs:
 
   docker-build:
     name: Docker image build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
