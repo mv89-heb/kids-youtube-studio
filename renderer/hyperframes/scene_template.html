@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920, initial-scale=1">
   <title>{{ scene_title }}</title>
-  <script src="assets/gsap.min.js"></script>
   <style>
     :root {
       color-scheme: dark;
@@ -20,6 +19,7 @@
       background: #17243a;
     }
     #root {
+      --scene-duration: {{ scene_duration }}s;
       position: relative;
       width: 1920px;
       height: 1080px;
@@ -45,6 +45,7 @@
       height: 100%;
       object-fit: cover;
       filter: saturate(.88) brightness(.92);
+      animation: gentle-camera-drift var(--scene-duration) ease-in-out both;
     }
     .soft-light {
       position: absolute;
@@ -65,6 +66,7 @@
         radial-gradient(circle at 18% 25%, rgba(245, 223, 180, .26), transparent 13%),
         radial-gradient(circle at 82% 18%, rgba(191, 214, 235, .18), transparent 16%);
       transform: scale(1);
+      animation: ambient-glow var(--scene-duration) ease-in-out both;
     }
     .caption {
       z-index: 3;
@@ -87,6 +89,7 @@
       color: #fffaf0;
       text-align: center;
       backdrop-filter: blur(8px);
+      animation: caption-soft-in .9s ease-out both;
     }
     .scene-title {
       margin: 0;
@@ -114,8 +117,20 @@
       font-size: 22px;
       font-variant-numeric: tabular-nums;
     }
+    @keyframes gentle-camera-drift {
+      from { transform: scale(1.015) translate3d(0, 0, 0); }
+      to { transform: scale(1.055) translate3d(-.35%, -.2%, 0); }
+    }
+    @keyframes ambient-glow {
+      from { opacity: .12; transform: translate3d(0, 1%, 0) scale(.99); }
+      to { opacity: .3; transform: translate3d(0, -1%, 0) scale(1.02); }
+    }
+    @keyframes caption-soft-in {
+      from { opacity: 0; transform: translate3d(0, 16px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
     @media (prefers-reduced-motion: reduce) {
-      .ambient { transform: none; }
+      .scene-art img, .ambient, .caption { animation: none; }
     }
   </style>
 </head>
@@ -125,6 +140,7 @@
     data-composition-id="{{ scene_id }}"
     data-start="0"
     data-duration="{{ scene_duration }}"
+    data-no-timeline
     data-width="1920"
     data-height="1080"
   >
@@ -152,13 +168,5 @@
     ></audio>
   </div>
 
-  <script>
-    window.__timelines = window.__timelines || {};
-    const timeline = gsap.timeline({ paused: true });
-    timeline.from("#scene-image", { scale: 1.045, duration: 1.2, ease: "sine.out" }, 0);
-    timeline.from("#ambient-light", { opacity: 0.08, duration: 2.4, ease: "sine.inOut" }, 0);
-    timeline.from("#caption", { opacity: 0, y: 18, duration: 0.85, ease: "power1.out" }, 0.25);
-    window.__timelines["{{ scene_id }}"] = timeline;
-  </script>
 </body>
 </html>
