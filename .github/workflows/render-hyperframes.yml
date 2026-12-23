@@ -1,0 +1,151 @@
+name: HyperFrames Audio-First Episode ($0, Piper Noa)
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_scenes:
+        description: "מספר סצנות לרינדור"
+        required: true
+        default: "3"
+        type: choice
+        options:
+          - "3"
+          - "18"
+      output_file:
+        description: "שם קובץ ה-MP4 הסופי"
+        required: true
+        default: "episode_hyperframes.mp4"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hyperframes-render-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: Build Hebrew narration and render HyperFrames MP4
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      AUTO_UPLOAD_ENABLED: "false"
+      AUTO_PUBLISH_ENABLED: "false"
+      KAGGLE_TTS_PROVIDER: "piper-he-noa"
+      BG_MUSIC_LICENSE_CONFIRMED: ${{ secrets.BG_MUSIC_LICENSE_CONFIRMED }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify the run stays on the free public GitHub runner
+        env:
+          REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+        run: |
+          test "$REPOSITORY_VISIBILITY" = "public" || { echo "A public repository is required for the zero-cost standard runner."; exit 1; }
+          test "$AUTO_UPLOAD_ENABLED" = "false"
+          test "$AUTO_PUBLISH_ENABLED" = "false"
+          echo "No paid APIs, no GPU service, and no YouTube upload are configured."
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-chromium-${{ runner.os }}-
+
+      - name: Install FFmpeg, fonts, Python dependencies and Piper
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt "piper-tts>=1.6.0,<2"
+
+      - name: Install Chromium and HyperFrames CLI
+        run: |
+          npx --yes playwright@1.57.0 install --with-deps chromium
+          npx --yes hyperframes@0.10.60 --help
+          npx --yes hyperframes@0.10.60 doctor
+
+      - name: Build per-scene Audio-First HTML projects with Piper Noa
+        env:
+          MAX_SCENES: ${{ inputs.max_scenes }}
+        run: |
+          python scripts/build_hyperframes_scenes.py --limit "$MAX_SCENES" --output-dir out/hyperframes_scenes
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("out/hyperframes_scenes/build_manifest.json").read_text(encoding="utf-8"))
+          assert manifest["tts_provider"] == "piper-he-noa"
+          assert manifest["youtube_auto_upload"] is False
+          assert len(manifest["scenes"]) in (3, 18)
+          print(f"Prepared {len(manifest['scenes'])} scenes using Piper Noa.")
+          PY
+
+      - name: Render each scene with HyperFrames
+        run: |
+          mkdir -p out/rendered
+          while IFS= read -r scene_dir; do
+            scene_name="$(basename "$scene_dir")"
+            echo "Rendering $scene_name"
+            npx --yes hyperframes@0.10.60 render "$scene_dir" --output "$GITHUB_WORKSPACE/out/rendered/$scene_name.mp4"
+          done < <(find out/hyperframes_scenes -mindepth 1 -maxdepth 1 -type d -name 'scene-*' | sort)
+
+      - name: Concatenate scenes and optionally mix licensed background music
+        env:
+          OUTPUT_FILE: ${{ inputs.output_file }}
+        run: |
+          set -euo pipefail
+          output_name="$(basename "$OUTPUT_FILE")"
+          case "$output_name" in
+            *.mp4) ;;
+            *) echo "output_file must end in .mp4"; exit 1 ;;
+          esac
+          mkdir -p out/final
+          concat_list="$GITHUB_WORKSPACE/out/concat-list.txt"
+          : > "$concat_list"
+          while IFS= read -r clip; do
+            printf "file '%s'\n" "$GITHUB_WORKSPACE/$clip" >> "$concat_list"
+          done < <(find out/rendered -maxdepth 1 -type f -name 'scene-*.mp4' | sort)
+          test -s "$concat_list"
+          concat_video="$GITHUB_WORKSPACE/out/concatenated.mp4"
+          ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$concat_list" -c copy "$concat_video"
+
+          final_video="$GITHUB_WORKSPACE/out/final/$output_name"
+          if [ -f assets/bg_music.mp3 ] && [ "$BG_MUSIC_LICENSE_CONFIRMED" = "true" ]; then
+            ffmpeg -hide_banner -loglevel error -y \
+              -i "$concat_video" -stream_loop -1 -i assets/bg_music.mp3 \
+              -filter_complex "[1:a]volume=0.10[music];[0:a][music]amix=inputs=2:duration=first:dropout_transition=2[aout]" \
+              -map 0:v:0 -map "[aout]" -c:v copy -c:a aac -b:a 192k -shortest "$final_video"
+          else
+            cp "$concat_video" "$final_video"
+            echo "Background music skipped: asset missing or license confirmation absent."
+          fi
+
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_type -of csv=p=0 "$final_video" | grep -q video
+          duration="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$final_video")"
+          python -c "import sys; assert float(sys.argv[1]) > 0, 'MP4 duration must be positive'" "$duration"
+          ls -lh "$final_video"
+
+      - name: Upload HyperFrames MP4 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyperframes-episode-mp4
+          path: out/final/*.mp4
+          if-no-files-found: error
+          retention-days: 7
