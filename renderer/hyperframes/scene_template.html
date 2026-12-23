@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920, initial-scale=1">
   <title>{{ scene_title }}</title>
+  <script src="assets/gsap.min.js"></script>
   <style>
     :root {
       color-scheme: dark;
@@ -141,6 +142,7 @@
     </section>
 
     <audio
+      class="clip"
       id="piper-noa-narration"
       src="{{ audio_src }}"
       data-start="0"
