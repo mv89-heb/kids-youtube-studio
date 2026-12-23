@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, initial-scale=1">
+  <title>{{ scene_title }}</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Noto Sans Hebrew", "Arial", sans-serif;
+      background: #17243a;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      margin: 0;
+      overflow: hidden;
+      background: #17243a;
+    }
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      isolation: isolate;
+      background: linear-gradient(145deg, #243752 0%, #4c5870 48%, #d2a982 100%);
+    }
+    .clip {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .scene-art {
+      z-index: 0;
+      overflow: hidden;
+      background: #25334b;
+    }
+    .scene-art img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: saturate(.88) brightness(.92);
+      transform: scale(1.015);
+    }
+    .soft-light {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 50% 42%, rgba(255, 238, 197, .08), transparent 54%),
+        linear-gradient(180deg, rgba(14, 26, 47, .02) 42%, rgba(12, 23, 40, .54) 100%);
+    }
+    .ambient {
+      position: absolute;
+      inset: -8%;
+      z-index: 2;
+      pointer-events: none;
+      opacity: .28;
+      background:
+        radial-gradient(circle at 18% 25%, rgba(245, 223, 180, .26), transparent 13%),
+        radial-gradient(circle at 82% 18%, rgba(191, 214, 235, .18), transparent 16%);
+      transform: scale(1);
+    }
+    .caption {
+      z-index: 3;
+      top: auto;
+      bottom: 76px;
+      left: 150px;
+      right: 150px;
+      height: auto;
+      min-height: 190px;
+      padding: 34px 58px 38px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      border: 1px solid rgba(255, 255, 255, .22);
+      border-radius: 34px;
+      background: rgba(22, 35, 55, .76);
+      box-shadow: 0 16px 48px rgba(10, 18, 32, .14);
+      color: #fffaf0;
+      text-align: center;
+      backdrop-filter: blur(8px);
+    }
+    .scene-title {
+      margin: 0;
+      color: #f5dfb7;
+      font-size: 27px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      opacity: .92;
+    }
+    .narration {
+      margin: 0;
+      max-width: 1600px;
+      font-size: 43px;
+      line-height: 1.48;
+      font-weight: 500;
+      text-wrap: pretty;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, .18);
+    }
+    .scene-index {
+      position: absolute;
+      z-index: 4;
+      top: 48px;
+      right: 62px;
+      color: rgba(255, 250, 240, .72);
+      font-size: 22px;
+      font-variant-numeric: tabular-nums;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ambient { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <div
+    id="root"
+    data-composition-id="{{ scene_id }}"
+    data-start="0"
+    data-duration="{{ scene_duration }}"
+    data-width="1920"
+    data-height="1080"
+  >
+    <section class="clip scene-art" id="scene-art" data-start="0" data-duration="{{ scene_duration }}" data-track-index="0">
+      <img id="scene-image" src="{{ image_src }}" alt="">
+      <div class="soft-light"></div>
+      <div class="ambient" id="ambient-light"></div>
+    </section>
+
+    <div class="scene-index" dir="rtl">סצנה {{ scene_number }}</div>
+
+    <section class="clip caption" id="caption" data-start="0" data-duration="{{ scene_duration }}" data-track-index="1" dir="rtl">
+      <h1 class="scene-title">{{ scene_title }}</h1>
+      <p class="narration">{{ narration_he }}</p>
+    </section>
+
+    <audio
+      id="piper-noa-narration"
+      src="{{ audio_src }}"
+      data-start="0"
+      data-duration="{{ audio_duration }}"
+      data-track-index="2"
+      data-volume="1"
+    ></audio>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const timeline = gsap.timeline({ paused: true });
+    timeline.from("#scene-image", { scale: 1.045, duration: 1.2, ease: "sine.out" }, 0);
+    timeline.from("#ambient-light", { opacity: 0.08, duration: 2.4, ease: "sine.inOut" }, 0);
+    timeline.from("#caption", { opacity: 0, y: 18, duration: 0.85, ease: "power1.out" }, 0.25);
+    window.__timelines["{{ scene_id }}"] = timeline;
+  </script>
+</body>
+</html>
