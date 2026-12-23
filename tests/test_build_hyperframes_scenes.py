@@ -86,8 +86,9 @@ def test_build_hyperframes_scenes_is_audio_first_rtl_and_respects_limit(monkeypa
     assert 'data-duration="4.000000"' in first_html
     assert 'src="assets/narration.wav"' in first_html
     assert 'class="clip"' in first_html
-    assert '<script src="assets/gsap.min.js"></script>' in first_html
-    assert 'window.__timelines["scene-001"] = timeline' in first_html
+    assert "data-no-timeline" in first_html
+    assert "@keyframes gentle-camera-drift" in first_html
+    assert "@keyframes caption-soft-in" in first_html
     assert "החבר יוצא לטיול" in first_html
     assert (output_dir / "build_manifest.json").is_file()
     manifest = json.loads((output_dir / "build_manifest.json").read_text(encoding="utf-8"))
