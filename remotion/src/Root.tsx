@@ -6,7 +6,7 @@ import { ShowBumper } from "./components/ShowBumpers";
 
 export const DEFAULT_EPISODE: EpisodeSpec = {
   episode_id: "ep_001_sunset_bedtime",
-  title: "נומי הדובון והשקיעה",
+  title: "החבר הקטן והשקיעה",
   render_mode: "preview",
   fps: 30,
   resolution: { width: 1920, height: 1080 },

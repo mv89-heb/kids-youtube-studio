@@ -96,7 +96,7 @@ class EpisodeSceneSpec(BaseModel):
 
 
 class EpisodePlan(BaseModel):
-    title: str = Field(description="Engaging Hebrew episode title starring נומי הדובון (max 85 chars).")
+    title: str = Field(description="Engaging Hebrew episode title starring החבר הקטן from עולם הקטנטנים (max 85 chars).")
     youtube_description: str = Field(description="Warm Hebrew YouTube description for parents and kids.")
     tags: list[str] = Field(default_factory=list)
     scenes: list[EpisodeSceneSpec] = Field(min_length=2, max_length=24)
@@ -166,7 +166,7 @@ def generate_episode_json(
         raise RuntimeError("GEMINI_API_KEY is not configured.")
 
     prompt = (
-        "אתה במאי אנימציה רגועה (Low-Stimulation) לסדרת ילדים מקורית בעברית בכיכובו של 'נומי הדובון'.\n"
+        "אתה במאי אנימציה רגועה (Low-Stimulation) לסדרת ילדים מקורית בעברית בכיכובו של 'החבר הקטן' מהסדרה 'עולם הקטנטנים'.\n"
         f"נושא הפרק: {topic}\n"
         f"מספר סצנות מדויק: {scene_count}\n\n"
         "דרישות מחייבות:\n"

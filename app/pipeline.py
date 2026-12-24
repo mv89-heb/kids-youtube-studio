@@ -1577,7 +1577,7 @@ def run_video_pipeline(
     duration_minutes: int = 4,
     voice: str = "Sulafat",
     privacy_status: str = "private",
-    auto_upload: bool = True,
+    auto_upload: bool = False,
     series_character_lock: bool = True,
     animation_mode: Literal["cartoon_tv", "puppet_2d", "storybook"] = "storybook",
     show_subtitles: bool = False,

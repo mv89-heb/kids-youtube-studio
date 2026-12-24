@@ -5,24 +5,81 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kids YouTube Studio — {{ series_name }}</title>
   <style>
+    /* Hallmark restyle: warm coral anchor, cream ground, one colour system. */
     :root {
-      --bg: #f6f7fb;
-      --surface: #ffffff;
-      --surface-2: #eef2f7;
-      --surface-hover: #e2e8f0;
-      --border: rgba(100, 116, 139, 0.18);
-      --border-strong: rgba(100, 116, 139, 0.32);
-      --text: #1e293b;
-      --muted: #64748b;
-      --accent: #6366f1;
-      --accent-2: #8b5cf6;
-      --accent-hover: #6366f1;
-      --accent-glow: rgba(99, 102, 241, 0.28);
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --err: #ef4444;
-      --radius: 16px;
-      --radius-sm: 11px;
+      --bg: #fff8f2;
+      --surface: #fffdf9;
+      --surface-2: #fdeadd;
+      --surface-hover: #fbd9c4;
+      --border: rgba(154, 84, 32, 0.18);
+      --border-strong: rgba(154, 84, 32, 0.34);
+      --text: #33241a;
+      --muted: #7a5c4a;
+      --accent: #e4572e;
+      --accent-2: #0e7c7b;
+      --accent-hover: #c9451f;
+      --accent-glow: rgba(228, 87, 46, 0.25);
+      --ok: #2e7d4f;
+      --warn: #b7791f;
+      --err: #c0392b;
+      --radius: 18px;
+      --radius-sm: 12px;
+          --font: "Segoe UI", "Heebo", "Noto Sans Hebrew", system-ui, -apple-system, Arial, sans-serif;
+          --tone-1: rgba(255, 255, 255, 0.82);
+      --tone-2: rgba(0, 0, 0, 0.32);
+      --tone-3: rgba(129, 140, 248, 0.45);
+      --tone-4: rgba(0, 0, 0, 0.35);
+      --tone-5: rgba(34, 197, 94, 0.55);
+      --tone-6: rgba(255, 255, 255, 0.72);
+      --tone-7: rgba(15, 23, 42, 0.04);
+      --tone-8: rgba(165, 180, 252, 0.35);
+      --tone-9: rgba(99, 102, 241, 0.3);
+      --tone-10: rgba(15, 23, 42, 0.08);
+      --tone-11: rgba(0, 0, 0, 0.28);
+      --tone-12: rgba(129, 140, 248, 0.55);
+      --tone-13: rgba(99, 102, 241, 0.2);
+      --tone-14: rgba(241, 245, 249, 0.72);
+      --tone-15: rgba(129, 140, 248, 0.28);
+      --tone-16: var(--accent-2);
+      --tone-17: rgba(226, 232, 240, 0.55);
+      --tone-18: rgba(56, 189, 248, 0.28);
+      --tone-19: #075985;
+      --tone-20: #7dd3fc;
+      --tone-21: rgba(56, 189, 248, 0.18);
+      --tone-22: rgba(241, 245, 249, 0.6);
+      --tone-23: rgba(99, 102, 241, 0.16);
+      --tone-24: rgba(241, 245, 249, 0.55);
+      --tone-25: #1e40af;
+      --tone-26: rgba(34, 197, 94, 0.22);
+      --tone-27: rgba(148, 163, 184, 0.35);
+      --tone-28: rgba(241, 245, 249, 0.65);
+      --tone-29: rgba(99, 102, 241, 0.22);
+      --tone-30: rgba(34, 197, 94, 0.18);
+      --tone-31: #15803d;
+      --tone-32: rgba(99, 102, 241, 0.4);
+      --tone-33: rgba(99, 102, 241, 0.08);
+      --tone-34: rgba(99, 102, 241, 0.32);
+      --tone-35: rgba(129, 140, 248, 0.42);
+      --tone-36: rgba(99, 102, 241, 0.12);
+      --tone-37: rgba(99, 102, 241, 0.24);
+      --tone-38: rgba(239, 68, 68, 0.12);
+      --tone-39: rgba(239, 68, 68, 0.4);
+      --tone-40: #991b1b;
+      --tone-41: rgba(34, 197, 94, 0.12);
+      --tone-42: rgba(34, 197, 94, 0.4);
+      --tone-43: #166534;
+      --tone-44: rgba(99, 102, 241, 0.18);
+      --tone-45: rgba(34, 197, 94, 0.45);
+      --tone-46: rgba(148, 163, 184, 0.14);
+      --tone-47: rgba(99, 102, 241, 0.5);
+      --tone-48: rgba(239, 68, 68, 0.18);
+      --tone-49: var(--err);
+      --tone-50: rgba(239, 68, 68, 0.45);
+      --tone-51: #090d16;
+      --tone-52: rgba(34, 197, 94, 0.08);
+      --tone-53: rgba(34, 197, 94, 0.35);
+      --tone-54: rgba(129, 140, 248, 0.65);
+      --tone-55: rgba(255, 255, 255, 0.06);
     }
 
     * { box-sizing: border-box; }
@@ -30,11 +87,8 @@
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: "Segoe UI", "Heebo", "Noto Sans Hebrew", system-ui, -apple-system, Arial, sans-serif;
-      background:
-        radial-gradient(ellipse 80% 50% at 80% -10%, rgba(99, 102, 241, 0.18), transparent 60%),
-        radial-gradient(ellipse 60% 45% at 10% 10%, rgba(14, 165, 233, 0.10), transparent 55%),
-        var(--bg);
+      font-family: var(--font);
+      background: var(--bg);
       color: var(--text);
       line-height: 1.55;
       padding: 20px 18px 64px;
@@ -53,12 +107,12 @@
       justify-content: space-between;
       gap: 16px;
       padding: 16px 20px;
-      background: rgba(255, 255, 255, 0.82);
+      background: var(--tone-1);
       backdrop-filter: blur(14px);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       margin-bottom: 18px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+      box-shadow: 0 14px 36px var(--tone-2);
     }
 
     .brand-wrap {
@@ -71,13 +125,13 @@
       width: 48px;
       height: 48px;
       border-radius: 14px;
-      background: linear-gradient(135deg, #cbd5e1 0%, #e2e8f0 100%);
-      border: 2px solid rgba(129, 140, 248, 0.45);
+      background: var(--accent);
+      border: 2px solid var(--tone-3);
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 6px 20px var(--tone-4);
       flex-shrink: 0;
     }
 
@@ -117,7 +171,7 @@
       background: var(--surface-2);
       border: 1px solid var(--border);
       font-size: 0.78rem;
-      color: #334155;
+      color: var(--text);
       white-space: nowrap;
     }
 
@@ -128,12 +182,12 @@
       background: var(--muted);
       flex-shrink: 0;
     }
-    .dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(34, 197, 94, 0.55); }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--tone-5); }
     .dot.warn { background: var(--warn); }
 
     .clock {
       font-variant-numeric: tabular-nums;
-      color: #334155;
+      color: var(--text);
       font-weight: 600;
       font-size: 0.82rem;
     }
@@ -144,7 +198,7 @@
       flex-wrap: wrap;
       gap: 8px;
       padding: 6px;
-      background: rgba(255, 255, 255, 0.72);
+      background: var(--tone-6);
       border: 1px solid var(--border);
       border-radius: 14px;
       margin-bottom: 20px;
@@ -161,31 +215,31 @@
       padding: 10px 16px;
       background: transparent;
       color: var(--muted);
-      font-family: inherit;
+      font-family: var(--font);
       font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.16s ease;
+      transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease, opacity 0.16s ease;
     }
 
     .nav-tab:hover {
       color: var(--text);
-      background: rgba(15, 23, 42, 0.04);
+      background: var(--tone-7);
     }
 
     .nav-tab.active {
-      color: #ffffff;
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.92), rgba(79, 70, 229, 0.92));
-      border-color: rgba(165, 180, 252, 0.35);
-      box-shadow: 0 4px 16px rgba(99, 102, 241, 0.3);
+      color: var(--surface);
+      background: var(--accent);
+      border-color: var(--tone-8);
+      box-shadow: 0 4px 16px var(--tone-9);
     }
 
     .tab-badge {
       font-size: 0.72rem;
       padding: 1px 7px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.08);
-      color: #334155;
+      background: var(--tone-10);
+      color: var(--text);
     }
 
     .tab-panel { display: none; }
@@ -213,7 +267,7 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 22px;
-      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 12px 34px var(--tone-11);
     }
 
     .card-header {
@@ -239,9 +293,9 @@
     .section-label {
       font-size: 0.78rem;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-      color: #4f46e5;
+      
+      
+      color: var(--accent);
       margin: 16px 0 10px;
     }
 
@@ -252,7 +306,7 @@
       font-size: 0.86rem;
       font-weight: 600;
       margin-bottom: 6px;
-      color: #334155;
+      color: var(--text);
     }
 
     input[type="text"],
@@ -265,7 +319,7 @@
       color: var(--text);
       padding: 11px 13px;
       font-size: 0.93rem;
-      font-family: inherit;
+      font-family: var(--font);
       outline: none;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
@@ -273,7 +327,7 @@
     input[type="text"]:focus,
     select:focus,
     textarea:focus {
-      border-color: var(--accent);
+      
       box-shadow: 0 0 0 3px var(--accent-glow);
     }
 
@@ -298,26 +352,26 @@
     .preset-chip {
       border: 1px solid var(--border);
       background: var(--surface-2);
-      color: #334155;
+      color: var(--text);
       border-radius: 999px;
       padding: 6px 12px;
       font-size: 0.78rem;
       font-weight: 600;
-      font-family: inherit;
+      font-family: var(--font);
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
     }
 
     .preset-chip:hover {
       background: var(--surface-hover);
-      border-color: rgba(129, 140, 248, 0.55);
+      border-color: var(--tone-12);
       color: var(--text);
     }
 
     .preset-chip.active {
-      background: rgba(99, 102, 241, 0.2);
+      background: var(--tone-13);
       border-color: var(--accent);
-      color: #3730a3;
+      color: var(--accent-hover);
     }
 
     .mode-grid {
@@ -337,10 +391,10 @@
       gap: 5px;
       padding: 11px 14px;
       border-radius: var(--radius-sm);
-      background: rgba(241, 245, 249, 0.72);
-      border: 1px solid rgba(129, 140, 248, 0.28);
+      background: var(--tone-14);
+      border: 1px solid var(--tone-15);
       font-size: 0.8rem;
-      color: #334155;
+      color: var(--text);
       margin: 12px 0 10px;
     }
 
@@ -355,16 +409,16 @@
 
     .summary-tip {
       font-size: 0.76rem;
-      color: #1d4ed8;
+      color: var(--tone-16);
       line-height: 1.45;
     }
 
-    .summary-bar strong { color: #1e293b; }
+    .summary-bar strong { color: var(--text); }
 
     .quick-guide {
       margin-bottom: 14px;
-      background: rgba(226, 232, 240, 0.55);
-      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: var(--tone-17);
+      border: 1px solid var(--tone-18);
       border-radius: 12px;
       overflow: hidden;
     }
@@ -378,14 +432,14 @@
       justify-content: space-between;
       gap: 10px;
       font-size: 0.81rem;
-      color: #075985;
+      color: var(--tone-19);
       user-select: none;
     }
 
     .quick-guide > summary::-webkit-details-marker { display: none; }
 
     .guide-toggle-lbl {
-      color: #7dd3fc;
+      color: var(--tone-20);
       font-weight: 700;
       white-space: nowrap;
       font-size: 0.76rem;
@@ -396,7 +450,7 @@
       flex-direction: column;
       gap: 7px;
       padding: 8px 13px 12px;
-      border-top: 1px solid rgba(56, 189, 248, 0.18);
+      border-top: 1px solid var(--tone-21);
     }
 
     .guide-row {
@@ -406,33 +460,33 @@
       gap: 10px;
       padding: 7px 10px;
       border-radius: 9px;
-      background: rgba(241, 245, 249, 0.6);
+      background: var(--tone-22);
       border: 1px solid var(--border);
       font-size: 0.78rem;
-      color: #334155;
+      color: var(--text);
       flex-wrap: wrap;
     }
 
     .guide-pick-btn {
-      border: 1px solid rgba(129, 140, 248, 0.45);
-      background: rgba(99, 102, 241, 0.16);
-      color: #3730a3;
+      border: 1px solid var(--tone-3);
+      background: var(--tone-23);
+      color: var(--accent-hover);
       border-radius: 8px;
       padding: 4px 10px;
       font-size: 0.74rem;
       font-weight: 700;
-      font-family: inherit;
+      font-family: var(--font);
       cursor: pointer;
       white-space: nowrap;
     }
 
     .guide-pick-btn:hover {
-      background: rgba(99, 102, 241, 0.3);
+      background: var(--tone-9);
     }
 
     .adv-accordion {
       margin: 12px 0 6px;
-      background: rgba(241, 245, 249, 0.55);
+      background: var(--tone-24);
       border: 1px solid var(--border);
       border-radius: 12px;
       overflow: hidden;
@@ -448,7 +502,7 @@
       gap: 10px;
       font-size: 0.86rem;
       font-weight: 700;
-      color: #1e40af;
+      color: var(--tone-25);
       user-select: none;
     }
 
@@ -505,46 +559,47 @@
       gap: 8px;
       margin-top: 10px;
       padding-top: 10px;
-      border-top: 1px solid rgba(34, 197, 94, 0.22);
+      border-top: 1px solid var(--tone-26);
     }
 
     .seo-btn {
-      border: 1px solid rgba(148, 163, 184, 0.35);
-      background: rgba(241, 245, 249, 0.65);
-      color: #334155;
+      border: 1px solid var(--tone-27);
+      background: var(--tone-28);
+      color: var(--text);
       border-radius: 8px;
       padding: 6px 10px;
       font-size: 0.76rem;
       font-weight: 600;
-      font-family: inherit;
+      font-family: var(--font);
       cursor: pointer;
     }
 
     .seo-btn:hover {
-      background: rgba(99, 102, 241, 0.22);
+      background: var(--tone-29);
       border-color: var(--accent);
     }
 
-    .mode-card {
+    .mode-option {
       position: relative;
       text-align: right;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: 1px solid var(--border);
+      border-radius: 0;
       padding: 12px 13px;
       color: var(--text);
-      font-family: inherit;
+      font-family: var(--font);
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
     }
 
-    .mode-card:hover {
+    .mode-option:hover {
       background: var(--surface-hover);
-      border-color: rgba(129, 140, 248, 0.55);
+      border-color: var(--tone-12);
     }
 
-    .mode-card.selected {
-      background: rgba(99, 102, 241, 0.16);
+    .mode-option.selected {
+      background: var(--tone-23);
       border-color: var(--accent);
       box-shadow: 0 0 0 2px var(--accent-glow);
     }
@@ -555,8 +610,8 @@
       font-weight: 700;
       padding: 2px 7px;
       border-radius: 999px;
-      background: rgba(34, 197, 94, 0.18);
-      color: #15803d;
+      background: var(--tone-30);
+      color: var(--tone-31);
       margin-bottom: 6px;
     }
 
@@ -594,8 +649,8 @@
     }
 
     .toggle-row.series-lock {
-      border-color: rgba(99, 102, 241, 0.4);
-      background: rgba(99, 102, 241, 0.08);
+      border-color: var(--tone-32);
+      background: var(--tone-33);
     }
 
     .toggle-text { flex: 1; }
@@ -629,7 +684,7 @@
     .switch-slider {
       position: absolute;
       inset: 0;
-      background: #cbd5e1;
+      background: var(--surface-hover);
       border-radius: 999px;
       transition: background 0.18s ease;
     }
@@ -641,10 +696,10 @@
       height: 18px;
       right: 3px;
       top: 3px;
-      background: #ffffff;
+      background: var(--surface);
       border-radius: 50%;
       transition: transform 0.18s ease;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 1px 4px var(--tone-4);
     }
 
     .switch-wrap input:checked + .switch-slider {
@@ -670,11 +725,11 @@
       padding: 13px 18px;
       font-size: 0.98rem;
       font-weight: 700;
-      font-family: inherit;
-      color: #ffffff;
-      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+      font-family: var(--font);
+      color: var(--surface);
+      background: var(--accent);
       cursor: pointer;
-      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.32);
+      box-shadow: 0 6px 20px var(--tone-34);
       transition: transform 0.1s ease, filter 0.15s ease, opacity 0.15s ease;
     }
 
@@ -683,21 +738,21 @@
     button.primary:disabled { opacity: 0.55; cursor: not-allowed; }
 
     button.secondary, a.secondary {
-      border: 1px solid rgba(129, 140, 248, 0.42);
+      border: 1px solid var(--tone-35);
       border-radius: 10px;
       padding: 9px 14px;
       font-size: 0.85rem;
       font-weight: 600;
-      font-family: inherit;
-      color: #4338ca;
-      background: rgba(99, 102, 241, 0.12);
+      font-family: var(--font);
+      color: var(--accent-hover);
+      background: var(--tone-36);
       cursor: pointer;
       text-decoration: none;
       transition: background 0.15s ease, border-color 0.15s ease;
     }
 
     button.secondary:hover:not(:disabled), a.secondary:hover {
-      background: rgba(99, 102, 241, 0.24);
+      background: var(--tone-37);
       border-color: var(--accent-hover);
     }
     button.secondary:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -716,9 +771,9 @@
       display: none;
     }
     .inline-notice.show { display: block; }
-    .inline-notice.err { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #991b1b; }
-    .inline-notice.ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #166534; }
-    .inline-notice.info { background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.4); color: #4338ca; }
+    .inline-notice.err { background: var(--tone-38); border: 1px solid var(--tone-39); color: var(--tone-40); }
+    .inline-notice.ok { background: var(--tone-41); border: 1px solid var(--tone-42); color: var(--tone-43); }
+    .inline-notice.info { background: var(--tone-36); border: 1px solid var(--tone-32); color: var(--accent-hover); }
 
     /* Live Production Monitor & 5-Step Stepper */
     .empty-state {
@@ -750,19 +805,19 @@
       font-size: 0.72rem;
       color: var(--muted);
       font-weight: 600;
-      transition: all 0.2s ease;
+      transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
     }
 
     .step-item.active {
       border-color: var(--accent);
-      background: rgba(99, 102, 241, 0.18);
-      color: #3730a3;
+      background: var(--tone-44);
+      color: var(--accent-hover);
     }
 
     .step-item.done {
-      border-color: rgba(34, 197, 94, 0.45);
-      background: rgba(34, 197, 94, 0.12);
-      color: #15803d;
+      border-color: var(--tone-45);
+      background: var(--tone-41);
+      color: var(--tone-31);
     }
 
     .meta-row {
@@ -782,10 +837,10 @@
       font-weight: 700;
       border: 1px solid var(--border);
     }
-    .badge.queued { background: rgba(148, 163, 184, 0.14); color: #334155; }
-    .badge.running { background: rgba(99, 102, 241, 0.2); color: #4338ca; border-color: rgba(99, 102, 241, 0.5); }
-    .badge.completed { background: rgba(34, 197, 94, 0.18); color: #15803d; border-color: rgba(34, 197, 94, 0.45); }
-    .badge.failed { background: rgba(239, 68, 68, 0.18); color: #b91c1c; border-color: rgba(239, 68, 68, 0.45); }
+    .badge.queued { background: var(--tone-46); color: var(--text); }
+    .badge.running { background: var(--tone-13); color: var(--accent-hover); border-color: var(--tone-47); }
+    .badge.completed { background: var(--tone-30); color: var(--tone-31); border-color: var(--tone-45); }
+    .badge.failed { background: var(--tone-48); color: var(--tone-49); border-color: var(--tone-50); }
 
     .bar-track {
       width: 100%;
@@ -801,11 +856,11 @@
       height: 100%;
       width: 0%;
       border-radius: 999px;
-      background: linear-gradient(90deg, #6366f1, #38bdf8);
-      transition: width 0.35s ease;
+      background: var(--accent);
+      
     }
-    .bar-fill.done { background: linear-gradient(90deg, #22c55e, #16a34a); }
-    .bar-fill.err { background: linear-gradient(90deg, #ef4444, #f87171); }
+    .bar-fill.done { background: var(--ok); }
+    .bar-fill.err { background: var(--err); }
 
     .progress-stats {
       display: flex;
@@ -817,15 +872,15 @@
     }
 
     .log-box {
-      background: #090d16;
+      background: var(--tone-51);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px 12px;
       max-height: 210px;
       overflow-y: auto;
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-family: var(--font);
       font-size: 0.78rem;
-      color: #334155;
+      color: var(--text);
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -838,8 +893,8 @@
       margin-top: 14px;
       padding: 14px;
       border-radius: 12px;
-      background: rgba(34, 197, 94, 0.08);
-      border: 1px solid rgba(34, 197, 94, 0.35);
+      background: var(--tone-52);
+      border: 1px solid var(--tone-53);
       font-size: 0.87rem;
     }
     .result-box.show { display: block; }
@@ -860,14 +915,14 @@
       font-size: 0.83rem;
       font-weight: 700;
       text-decoration: none;
-      color: #ffffff;
-      background: linear-gradient(135deg, #22c55e, #16a34a);
+      color: var(--surface);
+      background: var(--accent);
       transition: filter 0.15s ease;
     }
     .dl-btn:hover { filter: brightness(1.08); }
-    .dl-btn.short { background: linear-gradient(135deg, #ec4899, #8b5cf6); }
-    .dl-btn.thumb { background: linear-gradient(135deg, #0ea5e9, #2563eb); }
-    .dl-btn.yt { background: linear-gradient(135deg, #ef4444, #dc2626); }
+    .dl-btn.short { background: var(--accent); }
+    .dl-btn.thumb { background: var(--accent); }
+    .dl-btn.yt { background: var(--accent); }
 
     /* Episode Library & Category Filter Pills */
     .filter-bar {
@@ -885,16 +940,16 @@
       padding: 5px 13px;
       font-size: 0.8rem;
       font-weight: 600;
-      font-family: inherit;
+      font-family: var(--font);
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
     }
 
     .filter-pill:hover { color: var(--text); border-color: var(--border-strong); }
     .filter-pill.active {
-      background: rgba(99, 102, 241, 0.22);
+      background: var(--tone-29);
       border-color: var(--accent);
-      color: #3730a3;
+      color: var(--accent-hover);
     }
 
     .episodes-grid {
@@ -915,20 +970,20 @@
       border-radius: 13px;
       padding: 14px 16px;
       color: var(--text);
-      font-family: inherit;
+      font-family: var(--font);
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
     }
 
     .episode-card:hover {
       background: var(--surface-hover);
-      border-color: rgba(129, 140, 248, 0.65);
+      border-color: var(--tone-54);
       transform: translateY(-1px);
     }
 
     .episode-card.selected {
       border-color: var(--accent);
-      background: rgba(99, 102, 241, 0.16);
+      background: var(--tone-23);
       box-shadow: 0 0 0 2px var(--accent-glow);
     }
 
@@ -940,14 +995,14 @@
       margin-bottom: 6px;
     }
 
-    .ep-num { font-size: 0.75rem; font-weight: 700; color: #4f46e5; }
+    .ep-num { font-size: 0.75rem; font-weight: 700; color: var(--accent); }
     .ep-cat {
       font-size: 0.73rem;
       padding: 2px 9px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.06);
+      background: var(--tone-55);
       border: 1px solid var(--border);
-      color: #334155;
+      color: var(--text);
     }
     .ep-title { font-size: 0.96rem; font-weight: 700; margin-bottom: 4px; }
     .ep-meta { font-size: 0.78rem; color: var(--muted); }
@@ -960,16 +1015,16 @@
     @media (max-width: 780px) {
       .conn-grid { grid-template-columns: 1fr; }
     }
-  
-    /* Colorful bright studio theme (2026-12-24) */
-    :root{--bg:#fdf7ff;--surface:#ffffff;--surface-2:#f3efff;--surface-hover:#e9e2ff;--border:rgba(124,58,237,.16);--border-strong:rgba(124,58,237,.32);--text:#2b2140;--muted:#6d6390;--accent:#7c3aed;--accent-2:#06b6d4;--accent-hover:#6d28d9;--accent-glow:rgba(124,58,237,.25);--radius:18px;--radius-sm:12px}
-    body{background:radial-gradient(circle at 12% 8%,rgba(249,115,22,.16),transparent 40%),radial-gradient(circle at 88% 12%,rgba(6,182,212,.18),transparent 42%),radial-gradient(circle at 50% 100%,rgba(124,58,237,.14),transparent 50%),var(--bg)!important;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif}
-    .card,.panel,section,.login-card{box-shadow:0 10px 30px rgba(124,58,237,.10),0 2px 8px rgba(43,33,64,.06)}
-    button,.btn{border-radius:12px;font-weight:700;transition:transform .12s ease,filter .15s ease,box-shadow .15s ease}
-    button:hover,.btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
-    button[type="submit"],.btn-primary,.primary{background:linear-gradient(135deg,#7c3aed,#06b6d4)!important;color:#fff!important;box-shadow:0 8px 20px rgba(124,58,237,.30)}
-    h1,h2,h3{letter-spacing:-.01em}
-    input:focus,select:focus,textarea:focus{border-color:#7c3aed!important;box-shadow:0 0 0 3px rgba(124,58,237,.22)!important;outline:none}
+
+    /* Hallmark restyle floor */
+    html, body { overflow-x: clip; }
+    h1, h2, h3 { text-wrap: balance; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+    .nav-tab svg { width: 18px; height: 18px; flex-shrink: 0; vertical-align: -3px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+    }
   </style>
 </head>
 <body>
@@ -977,7 +1032,7 @@
     <header class="topbar">
       <div class="brand-wrap">
         <div class="brand-logo">
-          <img src="/api/assets/character-master" alt="{{ series_name }}" onerror="this.style.display='none';this.parentElement.textContent='🎬';" />
+          <img src="/api/assets/character-master" alt="{{ series_name }}" onerror="this.style.display='none';" />
         </div>
         <div class="brand">
           <h1>{{ series_name }} — Studio</h1>
@@ -1008,18 +1063,18 @@
 
     <nav class="nav-tabs" role="tablist" aria-label="ניווט בסטודיו">
       <button type="button" class="nav-tab active" data-tab="studioTab" role="tab" aria-selected="true">
-        ✨ הפקת פרק
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.2"/></svg> הפקת פרק
       </button>
       <button type="button" class="nav-tab" data-tab="episodesTab" role="tab" aria-selected="false">
-        📚 ספריית פרקים <span class="tab-badge" id="episodesCountBadge">{{ launch_episodes | length }}</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg> ספריית פרקים <span class="tab-badge" id="episodesCountBadge">{{ launch_episodes | length }}</span>
       </button>
       <button type="button" class="nav-tab" data-tab="kitsTab" role="tab" aria-selected="false">
-        🎞️ ערכת הנפשה (ZIP)
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 5v14M17 5v14M3 10h4M3 14h4M17 10h4M17 14h4"/></svg> ערכת הנפשה (ZIP)
       </button>
       <button type="button" class="nav-tab" data-tab="automationTab" role="tab" aria-selected="false">
-        ⚙️ אוטומציה וחיבורים
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg> אוטומציה וחיבורים
       </button>
-      <a class="nav-tab" href="/video-hub" role="link">🧠 AI Video Hub</a>
+      <a class="nav-tab" href="/video-hub" role="link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l6 3.5-6 3.5z"/></svg> AI Video Hub</a>
     </nav>
 
     <!-- TAB 1: STUDIO WORKSPACE -->
@@ -1034,13 +1089,13 @@
           <form id="generateForm" novalidate>
             <details class="quick-guide" id="studioQuickGuide">
               <summary>
-                <span>💡 <strong>ב-90% מהזמן אין מה להתלבט:</strong> בחר פרק והשאר את ברירת המחדל (1080p ב-$0).</span>
+                <span><strong>ב-90% מהזמן אין מה להתלבט:</strong> בחר פרק והשאר את ברירת המחדל (1080p ב-$0).</span>
                 <span class="guide-toggle-lbl">איך לבחור? ▾</span>
               </summary>
               <div class="guide-rows">
                 <div class="guide-row">
-                  <span>פרק מלא ליוטיוב באיכות הכי חלקה (1080p, חינם)</span>
-                  <button type="button" class="guide-pick-btn" data-guide-pick="broadcast_1080p">בחר: שידור 1080p</button>
+                  <span>פרק מלא ליוטיוב (Remotion, טרם אומת מקצה לקצה)</span>
+                  <button type="button" class="guide-pick-btn" data-guide-pick="broadcast_1080p">בחר: Remotion ניסיוני</button>
                 </div>
                 <div class="guide-row">
                   <span>לקבל באותה ריצה גם פרק מלא, גם <strong>Short 9:16</strong> וגם <strong>Thumbnail</strong></span>
@@ -1062,9 +1117,9 @@
             </details>
 
             <div class="preset-bar" role="group" aria-label="תבניות הפקה מהירות">
-              <button type="button" class="preset-chip active" data-preset="broadcast_1080p">🎬 שידור 1080p (Remotion · $0)</button>
-              <button type="button" class="preset-chip" data-preset="quick_test">⚡ בדיקה מהירה (דקה · $0)</button>
-              <button type="button" class="preset-chip" data-preset="flagship_ai">✨ פרק דגל אולפן (Flash TTS + Lyria)</button>
+              <button type="button" class="preset-chip active" data-preset="broadcast_1080p">Remotion ניסיוני · $0</button>
+              <button type="button" class="preset-chip" data-preset="quick_test">בדיקה מהירה (דקה · $0)</button>
+              <button type="button" class="preset-chip" data-preset="flagship_ai">פרק דגל אולפן (Flash TTS + Lyria)</button>
             </div>
 
             <div class="field">
@@ -1080,21 +1135,21 @@
             </div>
 
             <div class="section-label">מנוע הפקה וסגנון</div>
-            <div class="mode-grid" id="modeCards">
-              <button type="button" class="mode-card selected" data-engine="remotion_cloud" data-mode="cartoon_tv">
+            <div class="mode-grid" id="modeOptions">
+              <button type="button" class="mode-option selected" data-engine="remotion_cloud" data-mode="cartoon_tv">
                 <span class="mode-tag">מומלץ · 1080p</span>
-                <span class="mode-title">Remotion 1080p (ענן)</span>
+                <span class="mode-title">Remotion (ניסיוני)</span>
                 <span class="mode-desc">30fps, 4 Jobs מקבילים, קאטים דינמיים, ליפ-סינק 5 מצבים ופתיח/סגיר</span>
               </button>
-              <button type="button" class="mode-card" data-engine="cartoon_cloud" data-mode="cartoon_tv">
+              <button type="button" class="mode-option" data-engine="cartoon_cloud" data-mode="cartoon_tv">
                 <span class="mode-title">סדרה 2D + Short (ענן)</span>
                 <span class="mode-desc">4 vCPU מהיר, 6 דמויות, דיאלוג חי, Short 9:16 ו-Thumbnail</span>
               </button>
-              <button type="button" class="mode-card" data-engine="direct" data-mode="storybook">
+              <button type="button" class="mode-option" data-engine="direct" data-mode="storybook">
                 <span class="mode-title">ספר איורים 3D / Omni AI</span>
                 <span class="mode-desc">איורי 16:9 קולנועיים + אפשרות להנפשת Hero Shots חיים</span>
               </button>
-              <button type="button" class="mode-card" data-engine="direct" data-mode="cartoon_tv">
+              <button type="button" class="mode-option" data-engine="direct" data-mode="cartoon_tv">
                 <span class="mode-title">הפקה ישירה בשרת</span>
                 <span class="mode-desc">סדרה 2D ישירות ב-Render עם תצוגה מקדימה מוטמעת (מומלץ ל-1–2 דק׳)</span>
               </button>
@@ -1153,7 +1208,7 @@
 
             <details class="adv-accordion" id="advancedSettingsAccordion">
               <summary>
-                <span>⚙️ הגדרות מתקדמות (כבר מכוונות אופטימלית — אין צורך לגעת)</span>
+                <span>הגדרות מתקדמות (כבר מכוונות אופטימלית — אין צורך לגעת)</span>
                 <span class="adv-summary-meta" id="advSummaryMeta">מאסטרינג -14 LUFS · Canva · הורדה אוטומטית</span>
               </summary>
               <div class="adv-body">
@@ -1230,7 +1285,7 @@
                 <label class="toggle-row" for="use_lyria_music">
                   <span class="toggle-text">
                     <span class="toggle-title">פסקול מקורי מותאם לפרק (Lyria 3.5)</span>
-                    <span class="toggle-sub">יוצר מוזיקה מקורית ברמת אולפן ללא זכויות יוצרים (Fallback אוטומטי ל-$0).</span>
+                    <span class="toggle-sub">יוצר מוזיקה מקורית כשהספק מאומת כחינמי; אחרת חוזר ל-$0 בלי מוזיקה.</span>
                   </span>
                   <span class="switch-wrap">
                     <input type="checkbox" id="use_lyria_music" name="use_lyria_music" {{ 'checked' if env.ai_media.lyria_enabled else '' }} />
@@ -1277,26 +1332,26 @@
 
             <div class="summary-bar" id="launchSummaryBar">
               <div class="summary-top">
-                <span id="launchSummaryText"><strong>Remotion 1080p בענן</strong> · 4 דק׳ · מאסטרינג -14 LUFS</span>
+                <span id="launchSummaryText"><strong>Remotion (ניסיוני, טרם אומת)</strong> · 4 דק׳ · מאסטרינג -14 LUFS</span>
                 <span id="launchCostBadge" class="pill" style="padding:3px 9px;font-size:0.74rem;">עלות משוערת: $0</span>
               </div>
-              <div class="summary-tip" id="launchSummaryTip">מומלץ לרוב הפרקים — וידאו 1080p חלק ב-30fps בחינם, פתיח/סגיר ומאסטרינג אוטומטי.</div>
+              <div class="summary-tip" id="launchSummaryTip">מסלול Remotion ניסיוני — טרם אומת מקצה לקצה; המסלול המאומת הוא HyperFrames + FFmpeg.</div>
             </div>
 
             <div class="btn-stack">
-              <button type="button" class="primary" id="smartLaunchBtn">🚀 הפק פרק Remotion 1080p בענן</button>
+              <button type="button" class="primary" id="smartLaunchBtn">הפק פרק Remotion (ניסיוני)</button>
               <div class="secondary-actions-row">
-                <button type="button" class="secondary" id="previewScriptBtn">📝 ערוך תסריט לפני הפקה</button>
-                <button type="button" class="secondary" id="generateKitBtn">📦 ערכת הנפשה (ZIP)</button>
+                <button type="button" class="secondary" id="previewScriptBtn">ערוך תסריט לפני הפקה</button>
+                <button type="button" class="secondary" id="generateKitBtn">ערכת הנפשה (ZIP)</button>
               </div>
               <!-- Hidden legacy dispatch triggers kept synced for full JS/test compatibility -->
               <button type="submit" id="submitBtn" style="display:none">התחל הפקת פרק מצויר</button>
               <button type="button" id="dispatchRemotionBtn" style="display:none">Remotion</button>
               <button type="button" id="dispatchGithubBtn" style="display:none">2D Cloud</button>
             </div>
-            <div id="scriptEditorBox" style="display:none;margin-top:14px;padding:14px;background:var(--surface-2);border:1px solid rgba(99,102,241,0.45);border-radius:12px;">
+            <div id="scriptEditorBox" style="display:none;margin-top:14px;padding:14px;background:var(--surface-2);border:1px solid var(--accent-glow);border-radius:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-                <strong style="font-size:0.9rem;color:#3730a3;">עריכת תסריט לפני רינדור</strong>
+                <strong style="font-size:0.9rem;color:var(--accent-hover);">עריכת תסריט לפני רינדור</strong>
                 <button type="button" class="secondary" id="closeScriptEditorBtn" style="padding:3px 9px;font-size:0.75rem;">סגור</button>
               </div>
               <div class="field" style="margin-bottom:10px;">
@@ -1322,7 +1377,7 @@
           <div class="empty-state" id="emptyState" style="text-align:right;padding:14px 16px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <strong style="font-size:0.95rem;color:var(--text);">מוכנות אולפן ושידור</strong>
-              <button type="button" class="secondary" id="openConnectionsQuickBtn" style="padding:4px 10px;font-size:0.75rem;">ניהול חיבורים ⚙️</button>
+              <button type="button" class="secondary" id="openConnectionsQuickBtn" style="padding:4px 10px;font-size:0.75rem;">ניהול חיבורים</button>
             </div>
             <div class="readiness-list">
               <div class="readiness-item">
@@ -1351,7 +1406,7 @@
             <div class="meta-row">
               <span>מזהה ריצה: <strong id="jobIdLabel">—</strong></span>
               <div style="display:flex;align-items:center;gap:8px;">
-                <button type="button" class="secondary" id="cancelJobBtn" style="display:none;padding:3px 9px;font-size:0.74rem;border-color:rgba(239,68,68,0.5);color:#b91c1c;">שחרר משימה תקועה</button>
+                <button type="button" class="secondary" id="cancelJobBtn" style="display:none;padding:3px 9px;font-size:0.74rem;border-color:var(--err);color:var(--err);">שחרר משימה תקועה</button>
                 <span class="badge queued" id="statusBadge">ממתין</span>
               </div>
             </div>
@@ -1386,7 +1441,7 @@
           <div id="ghRunsPanel" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
               <div style="display:flex;align-items:center;gap:8px;">
-                <strong style="font-size:0.95rem;">⚡ ריצות GitHub Actions פעילות ואחרונות</strong>
+                <strong style="font-size:0.95rem;">ריצות GitHub Actions פעילות ואחרונות</strong>
                 <span class="badge queued" id="ghActiveBadge" style="display:none;">0 פעילות</span>
               </div>
               <div style="display:flex;align-items:center;gap:8px;">
@@ -1409,7 +1464,7 @@
           <h2>ספריית פרקים — {{ series_name }}</h2>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <span class="clock" id="suggestStatus">לחיצה על פרק טוענת אותו ישירות לסטודיו</span>
-            <button type="button" class="secondary" id="suggestBtn">✨ הצע 5 פרקים חדשים</button>
+            <button type="button" class="secondary" id="suggestBtn">הצע 5 פרקים חדשים</button>
           </div>
         </div>
         <div class="filter-bar" id="categoryFilterBar"></div>
@@ -1512,7 +1567,7 @@
           <div class="download-actions" style="margin-top:0;margin-bottom:12px;">
             {% if env.canva_links.folder_url %}
             <a href="{{ env.canva_links.folder_url }}" target="_blank" rel="noopener noreferrer" class="dl-btn thumb">
-              🎨 פתח תיקיית Canva — {{ series_name }}
+              פתח תיקיית Canva — {{ series_name }}
             </a>
             {% endif %}
             {% if env.canva_links.thumbnail_edit_url %}
@@ -1539,12 +1594,12 @@
           <div class="download-actions" style="margin-top:0;margin-bottom:12px;">
             {% if env.canva_links.invideo_timeline_url %}
             <a href="{{ env.canva_links.invideo_timeline_url }}" target="_blank" rel="noopener noreferrer" class="dl-btn short">
-              🎬 פתח טיימליין פיילוט ב-invideo (1080p)
+              פתח טיימליין פיילוט ב-invideo (1080p)
             </a>
             {% endif %}
             {% if env.canva_links.invideo_project_url %}
             <a href="{{ env.canva_links.invideo_project_url }}" target="_blank" rel="noopener noreferrer" class="dl-btn">
-              📂 פרויקט invideo — עולם הקטנטנים
+              פרויקט invideo — עולם הקטנטנים
             </a>
             {% endif %}
           </div>
@@ -1583,7 +1638,7 @@
 
     // Unified Engine Selector, Production Presets, Live Summary & Saved Studio Preferences
     const animationModeSelect = document.getElementById("animation_mode");
-    const modeCards = Array.from(document.querySelectorAll(".mode-card"));
+    const modeOptions = Array.from(document.querySelectorAll(".mode-option"));
     const presetChips = Array.from(document.querySelectorAll(".preset-chip"));
     const smartLaunchBtn = document.getElementById("smartLaunchBtn");
     const launchSummaryText = document.getElementById("launchSummaryText");
@@ -1595,26 +1650,26 @@
 
     const ENGINE_META = {
       remotion_cloud: {
-        label: "Remotion 1080p בענן",
-        btn: "🚀 הפק פרק Remotion 1080p בענן",
+        label: "Remotion (ניסיוני, טרם אומת)",
+        btn: "הפק פרק Remotion (ניסיוני)",
         eta: "3–5 דק׳",
-        tip: "מומלץ לרוב הפרקים — וידאו 1080p חלק ב-30fps בחינם, קאטים דינמיים, פתיח/סגיר ומאסטרינג אוטומטי."
+        tip: "מסלול Remotion ניסיוני — טרם אומת מקצה לקצה; המסלול המאומת הוא HyperFrames + FFmpeg."
       },
       cartoon_cloud: {
         label: "סדרה 2D + Short בענן",
-        btn: "⚡ הפק סדרה 2D + Short בענן (4 vCPU)",
+        btn: "הפק סדרה 2D + Short בענן (4 vCPU)",
         eta: "2–4 דק׳",
         tip: "הכי מתאים כשרוצים באותה ריצה גם פרק מלא, גם YouTube Short אנכי (9:16) וגם Thumbnail ממותג."
       },
       direct_storybook: {
         label: "ספר איורים 3D / Omni",
-        btn: "🎨 התחל הפקת ספר איורים בסטודיו",
+        btn: "התחל הפקת ספר איורים בסטודיו",
         eta: "2–5 דק׳",
         tip: "מתאים לסיפורי הרדמה רגועים בסגנון ספר מאויר 3D או להנפשת Hero Shots חיים ב-AI (מומלץ ל-1–3 דק׳)."
       },
       direct_cartoon: {
         label: "הפקה ישירה בשרת",
-        btn: "🎬 התחל הפקה ישירה בסטודיו",
+        btn: "התחל הפקה ישירה בסטודיו",
         eta: "2–4 דק׳",
         tip: "הרצה ישירה בשרת עם צפייה מיידית בנגן המוטמע בתוך הדף (מומלץ לבדיקות מהירות של 1–2 דק׳)."
       }
@@ -1690,12 +1745,12 @@
     function selectModeCard(card) {
       selectedEngine = card.dataset.engine || "direct";
       animationModeSelect.value = card.dataset.mode || "cartoon_tv";
-      modeCards.forEach((c) => c.classList.toggle("selected", c === card));
+      modeOptions.forEach((c) => c.classList.toggle("selected", c === card));
       updateStudioSummary();
       saveStudioPrefs();
     }
 
-    modeCards.forEach((card) => {
+    modeOptions.forEach((card) => {
       card.addEventListener("click", () => {
         presetChips.forEach((p) => p.classList.remove("active"));
         selectModeCard(card);
@@ -1707,7 +1762,7 @@
         presetChips.forEach((p) => p.classList.toggle("active", p === chip));
         const preset = chip.dataset.preset;
         if (preset === "broadcast_1080p") {
-          const target = modeCards.find((c) => c.dataset.engine === "remotion_cloud") || modeCards[0];
+          const target = modeOptions.find((c) => c.dataset.engine === "remotion_cloud") || modeOptions[0];
           document.getElementById("duration_minutes").value = "4";
           document.getElementById("studio_mastering").checked = true;
           document.getElementById("studio_tts_quality").checked = false;
@@ -1715,7 +1770,7 @@
           document.getElementById("use_omni_hero_shots").checked = false;
           selectModeCard(target);
         } else if (preset === "quick_test") {
-          const target = modeCards.find((c) => c.dataset.engine === "cartoon_cloud") || modeCards[1];
+          const target = modeOptions.find((c) => c.dataset.engine === "cartoon_cloud") || modeOptions[1];
           document.getElementById("duration_minutes").value = "1";
           document.getElementById("studio_mastering").checked = true;
           document.getElementById("studio_tts_quality").checked = false;
@@ -1723,7 +1778,7 @@
           document.getElementById("use_omni_hero_shots").checked = false;
           selectModeCard(target);
         } else if (preset === "flagship_ai") {
-          const target = modeCards.find((c) => c.dataset.engine === "remotion_cloud") || modeCards[0];
+          const target = modeOptions.find((c) => c.dataset.engine === "remotion_cloud") || modeOptions[0];
           document.getElementById("duration_minutes").value = "4";
           document.getElementById("studio_mastering").checked = true;
           document.getElementById("studio_tts_quality").checked = true;
@@ -1742,13 +1797,13 @@
           matchingChip.click();
         } else if (pick === "cartoon_short") {
           presetChips.forEach((p) => p.classList.remove("active"));
-          const target = modeCards.find((c) => c.dataset.engine === "cartoon_cloud") || modeCards[1];
+          const target = modeOptions.find((c) => c.dataset.engine === "cartoon_cloud") || modeOptions[1];
           document.getElementById("duration_minutes").value = "4";
           document.getElementById("studio_mastering").checked = true;
           selectModeCard(target);
         } else if (pick === "storybook_3d") {
           presetChips.forEach((p) => p.classList.remove("active"));
-          const target = modeCards.find((c) => c.dataset.mode === "storybook") || modeCards[2];
+          const target = modeOptions.find((c) => c.dataset.mode === "storybook") || modeOptions[2];
           document.getElementById("duration_minutes").value = "3";
           document.getElementById("studio_mastering").checked = true;
           selectModeCard(target);
@@ -1800,13 +1855,13 @@
           const el = document.getElementById(k);
           if (el && typeof p[k] === "boolean") el.checked = p[k];
         });
-        const matchCard = modeCards.find(
+        const matchCard = modeOptions.find(
           (c) => c.dataset.engine === p.engine && (!p.animation_mode || c.dataset.mode === p.animation_mode)
         );
         if (matchCard) {
           selectedEngine = matchCard.dataset.engine;
           animationModeSelect.value = matchCard.dataset.mode;
-          modeCards.forEach((c) => c.classList.toggle("selected", c === matchCard));
+          modeOptions.forEach((c) => c.classList.toggle("selected", c === matchCard));
         }
       }
     } catch (_) {}
@@ -1842,7 +1897,7 @@
         }
       } catch (err) {
         automationStatus.textContent = err.message || "שגיאה בטעינת מצב האוטומציה.";
-        automationStatus.style.color = "#b91c1c";
+        automationStatus.style.color = "var(--err)";
       } finally {
         refreshAutomationBtn.disabled = false;
       }
@@ -2094,7 +2149,7 @@
         suggestStatus.textContent = "שגיאה בטעינת רעיונות חדשים.";
       } finally {
         suggestBtn.disabled = false;
-        suggestBtn.textContent = "✨ הצע 5 פרקים חדשים";
+        suggestBtn.textContent = "הצע 5 פרקים חדשים";
       }
     });
 
@@ -2208,7 +2263,7 @@
           const canvaBtn = document.createElement("button");
           canvaBtn.type = "button";
           canvaBtn.className = "dl-btn";
-          canvaBtn.textContent = "🎨 ערוך Thumbnail ב-Canva";
+          canvaBtn.textContent = "ערוך Thumbnail ב-Canva";
           canvaBtn.addEventListener("click", async () => {
             canvaBtn.disabled = true;
             canvaBtn.textContent = "שולח ל-Canva...";
@@ -2222,7 +2277,7 @@
               }
             } catch (err) {
               showNotice("err", err.message || "לא ניתן לשלוח ל-Canva כרגע.");
-              canvaBtn.textContent = "🎨 ערוך Thumbnail ב-Canva";
+              canvaBtn.textContent = "ערוך Thumbnail ב-Canva";
             } finally {
               canvaBtn.disabled = false;
             }
@@ -2233,7 +2288,7 @@
           const a = document.createElement("a");
           a.href = r.kit_download_url;
           a.className = "dl-btn";
-          a.textContent = "📦 הורד ערכת הנפשה (ZIP)";
+          a.textContent = "הורד ערכת הנפשה (ZIP)";
           a.setAttribute("download", "");
           actions.appendChild(a);
         }
@@ -2568,7 +2623,7 @@
           const cancelBtn = document.createElement("button");
           cancelBtn.type = "button";
           cancelBtn.className = "secondary";
-          cancelBtn.style.cssText = "padding:3px 9px;font-size:0.75rem;border-color:rgba(239,68,68,0.45);color:#b91c1c;";
+          cancelBtn.style.cssText = "padding:3px 9px;font-size:0.75rem;border-color:rgba(239,68,68,0.45);color:var(--err);";
           cancelBtn.textContent = "בטל ריצה";
           cancelBtn.addEventListener("click", async () => {
             cancelBtn.disabled = true;
@@ -2594,7 +2649,7 @@
         ghLink.href = run.html_url;
         ghLink.target = "_blank";
         ghLink.rel = "noopener noreferrer";
-        ghLink.style.cssText = "font-size:0.75rem;color:#1d4ed8;margin-inline-start:auto;text-decoration:none;";
+        ghLink.style.cssText = "font-size:0.75rem;color:var(--accent-2);margin-inline-start:auto;text-decoration:none;";
         ghLink.textContent = "לוגים בגיטהאב ↗";
         actionsRow.appendChild(ghLink);
 
@@ -2649,7 +2704,7 @@
         formNotice.innerHTML =
           escapeHtml(data.message || "") +
           (data.actions_url
-            ? ` <a href="${escapeHtml(data.actions_url)}" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;font-weight:700;text-decoration:underline;">פתח את GitHub Actions ↗</a>`
+            ? ` <a href="${escapeHtml(data.actions_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-2);font-weight:700;text-decoration:underline;">פתח את GitHub Actions ↗</a>`
             : "");
         if (data.dispatched && data.workflow_file) {
           resultBox.classList.remove("show");
@@ -2667,10 +2722,10 @@
     }
 
     dispatchRemotionBtn.addEventListener("click", () =>
-      dispatchToGithub(dispatchRemotionBtn, "remotion", "🚀 הפק ב-Remotion (1080p, 4 Jobs מקבילים — נומי ועולם חי)")
+      dispatchToGithub(dispatchRemotionBtn, "remotion", "הפק ב-Remotion (ניסיוני, טרם אומת מקצה לקצה — החבר הקטן ועולם חי)")
     );
     dispatchGithubBtn.addEventListener("click", () =>
-      dispatchToGithub(dispatchGithubBtn, "cartoon", "⚡ הפק 2D מהר ב-GitHub Actions (4 vCPU + Short 9:16 + Thumbnail)")
+      dispatchToGithub(dispatchGithubBtn, "cartoon", "הפק 2D מהר ב-GitHub Actions (4 vCPU + Short 9:16 + Thumbnail)")
     );
 
     // Inline Script Preview & Edit before rendering
@@ -2776,7 +2831,7 @@
         showNotice("err", err.message || "שגיאה בהפקת התסריט.");
       } finally {
         previewScriptBtn.disabled = false;
-        previewScriptBtn.textContent = "📝 הצג וערוך תסריט לפני רינדור";
+        previewScriptBtn.textContent = "הצג וערוך תסריט לפני רינדור";
       }
     });
 
@@ -3008,7 +3063,7 @@
           canvaCheckResult.style.color = data.ok ? "#15803d" : "#b45309";
         } catch (err) {
           canvaCheckResult.textContent = err.message || "שגיאה בבדיקת Canva.";
-          canvaCheckResult.style.color = "#b91c1c";
+          canvaCheckResult.style.color = "var(--err)";
         } finally {
           canvaCheckBtn.disabled = false;
         }

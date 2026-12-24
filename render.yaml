@@ -34,8 +34,17 @@ services:
         value: "assets/content_rights_manifest.json"
       - key: BG_MUSIC_LICENSE_CONFIRMED
         value: "false"
+      # Durable state ($0): DATABASE_URL must point to an EXTERNAL free
+      # Postgres (e.g. Supabase/Neon free tier) -- it is the only storage
+      # that survives a Render restart/redeploy on the free plan, whose
+      # filesystem (incl. /tmp exports) is ephemeral. No paid Render disk.
+      # Job state + artifact metadata persist there via app/job_store.py;
+      # video files stay short-lived in /tmp by design.
+      # See docs/DURABLE_STORAGE_HE.md.
       - key: DATABASE_URL
         sync: false
+      - key: JOB_STORE_BACKEND
+        value: "auto"
       - key: AUTOMATION_WEBHOOK_TOKEN
         sync: false
       - key: AUTOMATION_ENABLED

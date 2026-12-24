@@ -13,7 +13,7 @@ def _manifest_path() -> Path:
     configured = os.getenv("CONTENT_RIGHTS_MANIFEST_PATH", "").strip()
     return Path(configured) if configured else DEFAULT_MANIFEST
 
-def publication_rights_readiness() -> dict[str, Any]:
+def publication_rights_readiness(video_model: str | None = None) -> dict[str, Any]:
     """Check owner-reviewed rights evidence; never infer or manufacture a license."""
     path = _manifest_path()
     if not path.is_file():
@@ -37,10 +37,14 @@ def publication_rights_readiness() -> dict[str, Any]:
     required_types = set(REQUIRED_ASSET_TYPES)
     if os.getenv("BG_MUSIC_LICENSE_CONFIRMED", "false").strip().lower() == "true":
         required_types.add("music")
+    model = (video_model or os.getenv("VIDEO_GENERATION_MODEL", "")).strip()
+    if model:
+        required_types.add("video_generation")
     for asset_type in sorted(required_types):
         candidates = [item for item in assets if isinstance(item, dict) and item.get("type") == asset_type]
         valid = any(
-            item.get("commercial_use_confirmed") is True
+            (asset_type != "video_generation" or model.lower() in str(item.get("model", "")).strip().lower())
+            and item.get("commercial_use_confirmed") is True
             and str(item.get("provider", "")).strip()
             and str(item.get("license", "")).strip()
             and str(item.get("evidence_url", "")).strip().startswith("https://")

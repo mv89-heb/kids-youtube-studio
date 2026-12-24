@@ -6,6 +6,7 @@ downgrade CogVideoX to LTX without calling any paid service.
 """
 from __future__ import annotations
 
+import math
 from typing import Mapping, Sequence
 
 LTX_PROVIDER = "ltx-i2v-0.9.5"
@@ -30,12 +31,17 @@ def supports_cogvideox(
 ) -> bool:
     """Conservative Kaggle GPU gate for CogVideoX-2B Diffusers inference."""
     name = (device_name or "").lower()
-    if total_memory_gb < 14.0:
+    # Unknown/non-finite VRAM must fail closed: NaN comparisons are False, so
+    # a bare "< 14.0" check would wave a NaN reading through the gate.
+    if not math.isfinite(total_memory_gb) or total_memory_gb < 14.0:
         return False
     # CogVideoX-2B's published low-memory guidance targets Ampere and newer.
     # Kaggle's common T4 is Turing (compute capability 7.5): INT8 support alone
     # does not make it an Ampere GPU, so keep it on the tested LTX fallback path.
-    major = int(compute_capability[0]) if compute_capability else 0
+    try:
+        major = int(compute_capability[0]) if compute_capability else 0
+    except (TypeError, ValueError):
+        return False
     return major >= 8 and any(token in name for token in ("l4", "a10", "a100", "h100", "rtx"))
 
 

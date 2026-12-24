@@ -35,9 +35,9 @@ def test_extract_remotion_lip_sync_quantizes_closed_half_open(tmp_path):
 
 def test_episode_plan_schema_validates_unified_remotion_spec():
     raw = {
-        "title": "נומי הדובון והשקיעה",
+        "title": "החבר הקטן והשקיעה",
         "youtube_description": "פרק ערב רגוע",
-        "tags": ["נומי", "ילדים"],
+        "tags": ["החבר הקטן", "עולם הקטנטנים", "ילדים"],
         "scenes": [
             {
                 "scene_id": "sc_01",
@@ -81,7 +81,7 @@ def test_episode_plan_schema_validates_unified_remotion_spec():
                     {
                         "speaker": "mom",
                         "voice": "Sulafat",
-                        "text": "חלומות מתוקים, נומי חמוד.",
+                        "text": "חלומות מתוקים, חבר קטן.",
                         "emotion": "sleepy",
                         "action": "sleep",
                         "from_x": 0.5,

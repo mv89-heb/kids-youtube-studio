@@ -67,6 +67,7 @@ from app import video_hub_store
 from app.video_hub_integrations import list_integrations, route_scene_preview
 from app.provider_entitlements import ProviderExecutionBlocked, require_free_quota
 from app import automation_store
+from app.job_store import create_job_store_from_env
 from app.series import (
     LAUNCH_EPISODES,
     SERIES_NAME_HE,
@@ -380,9 +381,28 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Cache-Control"] = "no-store"
     return response
 
-# Thread-safe in-memory job store
+# Job state: in-memory cache (same dict shape the Worker has always used)
+# write-through to a durable store (app.job_store). With DATABASE_URL set
+# (external free Postgres) state survives a Render restart; without it the
+# store is local SQLite (JOB_STORE_DB_PATH/DATA_DIR) or memory-only.
+# Video files themselves stay short-lived in /tmp by design; only job
+# state and artifact metadata are persisted. See docs/DURABLE_STORAGE_HE.md.
 _JOBS_LOCK = threading.Lock()
 _JOBS: dict[str, dict] = {}
+try:
+    _JOB_STORE = create_job_store_from_env()
+except Exception:
+    logger.exception("Invalid job-store configuration; falling back to memory-only job state")
+    from app.job_store import MemoryJobStore
+
+    _JOB_STORE = MemoryJobStore()
+if not _JOB_STORE.render_durable:
+    logger.warning(
+        "Job store backend=%s is not Render-durable: job state will not survive "
+        "a Render restart/redeploy. Set DATABASE_URL to an external free "
+        "Postgres to make it durable (docs/DURABLE_STORAGE_HE.md).",
+        _JOB_STORE.backend,
+    )
 MAX_STORED_JOBS = 25
 EXPORT_DIR = Path(os.getenv("EXPORT_DIR", "/tmp/kids-youtube-studio-exports"))
 KIT_DIR = Path(os.getenv("KIT_DIR", "/tmp/kids-youtube-studio-kits"))
@@ -396,6 +416,127 @@ _SHORT_EXPORTS: dict[str, Path] = {}
 _THUMB_EXPORTS: dict[str, Path] = {}
 _KITS: dict[str, dict] = {}
 _JOB_ID_RE = re.compile(r"^[a-f0-9]{8,32}$")
+
+
+def _persist_job_snapshot(job: dict) -> None:
+    """Write-through one job record; storage failure never breaks a job."""
+    try:
+        _JOB_STORE.upsert_job(job)
+    except Exception:
+        logger.exception("Could not persist job %s state", job.get("job_id"))
+
+
+def _persist_job(job_id: str) -> None:
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        snapshot = dict(job) if job else None
+    if snapshot is not None:
+        _persist_job_snapshot(snapshot)
+
+
+def _persist_all_jobs() -> None:
+    """Persist every cached job (covers creation + stale-job sweep) and prune."""
+    with _JOBS_LOCK:
+        snapshots = [dict(job) for job in _JOBS.values()]
+    for snapshot in snapshots:
+        _persist_job_snapshot(snapshot)
+    try:
+        _JOB_STORE.prune_jobs(keep=MAX_STORED_JOBS)
+    except Exception:
+        logger.exception("Could not prune stored jobs")
+
+
+def _record_artifact(job_id: str, kind: str, path: Path, **extra) -> None:
+    """Record artifact metadata only -- never the video file itself."""
+    try:
+        _JOB_STORE.upsert_artifact(
+            {
+                "job_id": job_id,
+                "kind": kind,
+                "filename": path.name,
+                "size_bytes": path.stat().st_size if path.is_file() else 0,
+                "created_at_ts": time.time(),
+                "expires_at_ts": time.time() + EXPORT_TTL_SECONDS,
+                **extra,
+            }
+        )
+    except Exception:
+        logger.exception("Could not record %s artifact metadata for job %s", kind, job_id)
+
+
+def _forget_artifact(job_id: str, kind: str) -> None:
+    try:
+        _JOB_STORE.delete_artifact(job_id, kind)
+    except Exception:
+        logger.exception("Could not delete %s artifact metadata for job %s", kind, job_id)
+
+
+def _hydrate_from_job_store() -> None:
+    """Restore job state + artifact metadata after a restart.
+
+    Jobs that were queued/running when the process died cannot resume
+    (their worker thread is gone), so they are marked failed with a
+    clear restart reason instead of blocking the queue forever.
+    Artifact files live in /tmp: metadata whose file is gone (fresh
+    container) is dropped, and downloads then correctly return 404.
+    """
+    try:
+        stored_jobs = _JOB_STORE.list_jobs(limit=MAX_STORED_JOBS)
+    except Exception:
+        logger.exception("Could not load stored jobs; starting with empty job state")
+        return
+    now_str = datetime.now().strftime("%H:%M:%S")
+    for job in stored_jobs:
+        job_id = str(job.get("job_id") or "")
+        if not job_id:
+            continue
+        if job.get("status") in {"queued", "running"}:
+            job["status"] = "failed"
+            job["message"] = "המשימה הופסקה עקב הפעלה מחדש של השרת."
+            job["error"] = "Interrupted by server restart; please run the job again."
+            job["updated_at"] = now_str
+            _persist_job_snapshot(job)
+        _JOBS[job_id] = job
+    try:
+        artifacts = _JOB_STORE.list_artifacts()
+    except Exception:
+        logger.exception("Could not load stored artifact metadata")
+        return
+    caches = {"video": _EXPORTS, "short": _SHORT_EXPORTS, "thumbnail": _THUMB_EXPORTS}
+    for artifact in artifacts:
+        job_id = str(artifact.get("job_id") or "")
+        kind = str(artifact.get("kind") or "")
+        if float(artifact.get("expires_at_ts") or 0) < time.time():
+            _forget_artifact(job_id, kind)
+            continue
+        if kind in caches:
+            candidate = EXPORT_DIR / str(artifact.get("filename") or "")
+            if candidate.is_file():
+                caches[kind][job_id] = candidate
+            else:
+                _forget_artifact(job_id, kind)
+        elif kind == "kit":
+            kit_dir = KIT_DIR / job_id
+            if (kit_dir / "kit_manifest.json").is_file():
+                _KITS[job_id] = {
+                    "kit_id": job_id,
+                    "dir": kit_dir,
+                    "zip_path": kit_dir / f"animation_kit_{job_id}.zip",
+                    "youtube_title": artifact.get("youtube_title", ""),
+                    "scene_count": artifact.get("scene_count", 0),
+                    "created_at": artifact.get("created_at", ""),
+                }
+            else:
+                _forget_artifact(job_id, kind)
+    if stored_jobs:
+        logger.info(
+            "Restored %d job record(s) from %s job store",
+            len(_JOBS),
+            _JOB_STORE.backend,
+        )
+
+
+_hydrate_from_job_store()
 
 
 def _evict_export_bundle(primary_mp4: Path) -> None:
@@ -413,6 +554,8 @@ def _evict_export_bundle(primary_mp4: Path) -> None:
     _EXPORTS.pop(old_id, None)
     _SHORT_EXPORTS.pop(old_id, None)
     _THUMB_EXPORTS.pop(old_id, None)
+    for kind in ("video", "short", "thumbnail"):
+        _forget_artifact(old_id, kind)
 
 
 def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
@@ -436,6 +579,7 @@ def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
     destination = EXPORT_DIR / f"{job_id}.mp4"
     shutil.copy2(source_path, destination)
     _EXPORTS[job_id] = destination
+    _record_artifact(job_id, "video", destination)
     meta: dict = {"download_url": f"/api/download/{job_id}", "download_expires_in_hours": 12}
 
     short_src = source_path.parent / "final_short_9x16.mp4"
@@ -443,6 +587,7 @@ def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
         short_dest = EXPORT_DIR / f"{job_id}_short.mp4"
         shutil.copy2(short_src, short_dest)
         _SHORT_EXPORTS[job_id] = short_dest
+        _record_artifact(job_id, "short", short_dest)
         meta["short_download_url"] = f"/api/download-short/{job_id}"
 
     thumb_src = source_path.parent / "episode_thumbnail.jpg"
@@ -450,6 +595,7 @@ def _preserve_generated_video(job_id: str, source_path: Path) -> dict:
         thumb_dest = EXPORT_DIR / f"{job_id}_thumb.jpg"
         shutil.copy2(thumb_src, thumb_dest)
         _THUMB_EXPORTS[job_id] = thumb_dest
+        _record_artifact(job_id, "thumbnail", thumb_dest)
         meta["thumbnail_download_url"] = f"/api/download-thumbnail/{job_id}"
 
     return meta
@@ -469,12 +615,14 @@ def _preserve_animation_kit(job_id: str, source_work_dir: Path, zip_path: Path, 
                 shutil.rmtree(old_dir, ignore_errors=True)
                 existing_dirs.remove(old_dir)
                 _KITS.pop(old_dir.name, None)
+                _forget_artifact(old_dir.name, "kit")
         except OSError:
             logger.warning("Could not expire old kit %s", old_dir.name)
     while len(existing_dirs) >= MAX_STORED_KITS:
         oldest = existing_dirs.pop(0)
         shutil.rmtree(oldest, ignore_errors=True)
         _KITS.pop(oldest.name, None)
+        _forget_artifact(oldest.name, "kit")
 
     dest_dir = KIT_DIR / job_id
     if dest_dir.exists():
@@ -500,6 +648,14 @@ def _preserve_animation_kit(job_id: str, source_work_dir: Path, zip_path: Path, 
         "created_at": _now_full_24h(),
     }
     _KITS[job_id] = kit_meta
+    _record_artifact(
+        job_id,
+        "kit",
+        dest_zip,
+        youtube_title=kit_meta["youtube_title"],
+        scene_count=kit_meta["scene_count"],
+        created_at=kit_meta["created_at"],
+    )
     return {
         "kit_download_url": f"/api/download-kit/{job_id}",
         "kit_expires_in_hours": 12,
@@ -587,7 +743,7 @@ class GenerateRequest(BaseModel):
         default="private",
         description="סטטוס פרסום ביוטיוב",
     )
-    auto_upload: bool = Field(default=True, description="האם להעלות אוטומטית ליוטיוב")
+    auto_upload: bool = Field(default=False, description="האם להעלות אוטומטית ליוטיוב")
     series_character_lock: bool = Field(
         default=True,
         description="נעילת הדמות המקורית הקבועה של עולם הקטנטנים",
@@ -640,6 +796,8 @@ def _update_job(job_id: str, **updates) -> None:
         job.update(updates)
         job["updated_at"] = _now_24h()
         job["last_activity_ts"] = time.time()
+        snapshot = dict(job)
+    _persist_job_snapshot(snapshot)
 
 
 def _persist_automation_job_state(job_id: str, status: str, error: str | None = None) -> None:
@@ -653,6 +811,7 @@ def _persist_automation_job_state(job_id: str, status: str, error: str | None = 
 
 def _append_log(job_id: str, message: str) -> None:
     entry = f"[{_now_24h()}] {message}"
+    snapshot = None
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)
         if not job:
@@ -662,6 +821,9 @@ def _append_log(job_id: str, message: str) -> None:
             logs.append(entry)
             if len(logs) > 60:
                 del logs[:-60]
+            snapshot = dict(job)
+    if snapshot is not None:
+        _persist_job_snapshot(snapshot)
 
 
 def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
@@ -902,6 +1064,7 @@ async def health_details():
         "time": _now_24h(),
         "binaries": checks,
         "jobs_by_status": by_status,
+        "job_store": _JOB_STORE.describe(),
     }
 
 
@@ -1605,6 +1768,7 @@ async def start_generation(payload: GenerateRequest):
             if oldest_key != job_id:
                 del _JOBS[oldest_key]
 
+    _persist_all_jobs()
     worker = threading.Thread(
         target=_run_job_worker,
         args=(job_id, payload),
@@ -1679,6 +1843,7 @@ async def start_animation_kit(payload: GenerateRequest):
             if oldest_key != job_id:
                 del _JOBS[oldest_key]
 
+    _persist_all_jobs()
     worker = threading.Thread(
         target=_run_kit_worker,
         args=(job_id, payload),
@@ -1850,6 +2015,7 @@ async def assemble_animation_kit(
         finally:
             shutil.rmtree(upload_staging_dir, ignore_errors=True)
 
+    _persist_all_jobs()
     worker = threading.Thread(
         target=_run_and_cleanup_uploads,
         name=f"assemble-{job_id}",
@@ -1866,9 +2032,22 @@ async def assemble_animation_kit(
     }
 
 
+def _resolve_export_file(job_id: str, cache: dict, filename: str) -> Optional[Path]:
+    """Cache first, then the on-disk export (survives a same-disk restart)."""
+    cached = cache.get(job_id)
+    if cached is not None and cached.is_file():
+        return cached
+    if _JOB_ID_RE.match(job_id or ""):
+        candidate = EXPORT_DIR / filename
+        if candidate.is_file():
+            cache[job_id] = candidate
+            return candidate
+    return cached
+
+
 @app.get("/api/download/{job_id}", dependencies=[Depends(require_studio_auth)])
 async def download_video(job_id: str):
-    video_path = _EXPORTS.get(job_id)
+    video_path = _resolve_export_file(job_id, _EXPORTS, f"{job_id}.mp4")
     if video_path is None or not video_path.is_file():
         raise HTTPException(status_code=404, detail="קובץ הסרטון אינו זמין או שפג תוקפו.")
     return FileResponse(
@@ -1882,7 +2061,7 @@ async def download_video(job_id: str):
 async def download_short_video(job_id: str):
     if not _JOB_ID_RE.match(job_id or ""):
         raise HTTPException(status_code=404, detail="מזהה ריצה לא תקין.")
-    short_path = _SHORT_EXPORTS.get(job_id)
+    short_path = _resolve_export_file(job_id, _SHORT_EXPORTS, f"{job_id}_short.mp4")
     if short_path is None or not short_path.is_file():
         raise HTTPException(status_code=404, detail="קובץ ה-Short האנכי אינו זמין או שפג תוקפו.")
     return FileResponse(
@@ -1896,7 +2075,7 @@ async def download_short_video(job_id: str):
 async def download_thumbnail(job_id: str):
     if not _JOB_ID_RE.match(job_id or ""):
         raise HTTPException(status_code=404, detail="מזהה ריצה לא תקין.")
-    thumb_path = _THUMB_EXPORTS.get(job_id)
+    thumb_path = _resolve_export_file(job_id, _THUMB_EXPORTS, f"{job_id}_thumb.jpg")
     if thumb_path is None or not thumb_path.is_file():
         raise HTTPException(status_code=404, detail="תמונת ה-Thumbnail אינה זמינה או שפג תוקפה.")
     return FileResponse(
@@ -1972,7 +2151,9 @@ async def cancel_stuck_job(job_id: str):
             job["message"] = "המשימה בוטלה ידנית ושוחרר התור להפקה חדשה."
             job["error"] = "בוטל ידנית מהסטודיו."
             job["updated_at"] = _now_24h()
-        return {"job_id": job_id, "status": job["status"]}
+        snapshot = dict(job)
+    _persist_job_snapshot(snapshot)
+    return {"job_id": job_id, "status": snapshot["status"]}
 
 
 @app.get("/api/jobs", dependencies=[Depends(require_studio_auth)])

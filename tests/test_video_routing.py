@@ -70,6 +70,39 @@ def test_ltx_engine_never_routes_to_cogvideox_even_on_supported_gpu():
     ) == LTX_PROVIDER
 
 
+def test_requested_cogvideox_downgrades_to_ltx_on_kaggle_t4():
+    # The exact Kaggle free-GPU case: explicit cogvideox request, T4 (Turing
+    # 7.5, ~15GB usable) must still land on LTX, with or without INT8.
+    for quantization in ("int8", "none"):
+        assert resolve_video_provider(
+            {"visual_role": "environment_broll"},
+            "cogvideox",
+            "Tesla T4",
+            (7, 5),
+            15.0,
+            quantization=quantization,
+        ) == LTX_PROVIDER
+    assert not supports_cogvideox("NVIDIA T4", (7, 5), 16.0, quantization="int8")
+
+
+def test_cogvideox_gate_boundaries_and_fail_closed_inputs():
+    import math
+
+    # Exactly at the 14GB floor on Ampere passes; just below it does not.
+    assert supports_cogvideox("NVIDIA L4", (8, 9), 14.0)
+    assert not supports_cogvideox("NVIDIA L4", (8, 9), 13.9)
+    # Ampere-class names Kaggle/other hosts may report.
+    assert supports_cogvideox("NVIDIA A10G", (8, 6), 22.0)
+    assert supports_cogvideox("NVIDIA GeForce RTX 4090", (8, 9), 24.0)
+    # Turing RTX and Pascal stay blocked despite the "rtx"/VRAM signals.
+    assert not supports_cogvideox("NVIDIA GeForce RTX 2080 Ti", (7, 5), 22.0)
+    # Unknown or corrupt readings fail closed instead of passing the gate.
+    assert not supports_cogvideox("NVIDIA L4", (8, 9), math.nan)
+    assert not supports_cogvideox("NVIDIA L4", (8, 9), math.inf)
+    assert not supports_cogvideox("NVIDIA L4", (), 22.0)
+    assert not supports_cogvideox("", (8, 9), 22.0)
+
+
 def test_unknown_engine_is_rejected():
     with pytest.raises(ValueError, match="Unsupported KAGGLE_VIDEO_ENGINE"):
         resolve_video_provider({}, "unknown", "Tesla T4", (7, 5), 15.0)

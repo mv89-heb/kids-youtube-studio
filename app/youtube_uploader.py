@@ -76,6 +76,8 @@ def upload_video_to_youtube(
     - Uploads the first scene image as thumbnail inside try/except so unverified
       channels do not fail the pipeline.
     """
+    if os.getenv("AUTO_UPLOAD_ENABLED", "false").strip().lower() != "true":
+        raise RuntimeError("העלאה חסומה: AUTO_UPLOAD_ENABLED אינו true.")
     if not video_path.exists():
         raise FileNotFoundError(f"קובץ הווידאו להעלאה לא נמצא: {video_path}")
 
