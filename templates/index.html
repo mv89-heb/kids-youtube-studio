@@ -6,17 +6,17 @@
   <title>Kids YouTube Studio — {{ series_name }}</title>
   <style>
     :root {
-      --bg: #080c14;
-      --surface: #111827;
-      --surface-2: #172033;
-      --surface-hover: #1e2a42;
-      --border: rgba(148, 163, 184, 0.16);
-      --border-strong: rgba(148, 163, 184, 0.28);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --bg: #f6f7fb;
+      --surface: #ffffff;
+      --surface-2: #eef2f7;
+      --surface-hover: #e2e8f0;
+      --border: rgba(100, 116, 139, 0.18);
+      --border-strong: rgba(100, 116, 139, 0.32);
+      --text: #1e293b;
+      --muted: #64748b;
       --accent: #6366f1;
       --accent-2: #8b5cf6;
-      --accent-hover: #818cf8;
+      --accent-hover: #6366f1;
       --accent-glow: rgba(99, 102, 241, 0.28);
       --ok: #22c55e;
       --warn: #f59e0b;
@@ -53,7 +53,7 @@
       justify-content: space-between;
       gap: 16px;
       padding: 16px 20px;
-      background: rgba(17, 24, 39, 0.82);
+      background: rgba(255, 255, 255, 0.82);
       backdrop-filter: blur(14px);
       border: 1px solid var(--border);
       border-radius: var(--radius);
@@ -71,7 +71,7 @@
       width: 48px;
       height: 48px;
       border-radius: 14px;
-      background: linear-gradient(135deg, #334155 0%, #1e293b 100%);
+      background: linear-gradient(135deg, #cbd5e1 0%, #e2e8f0 100%);
       border: 2px solid rgba(129, 140, 248, 0.45);
       display: flex;
       align-items: center;
@@ -117,7 +117,7 @@
       background: var(--surface-2);
       border: 1px solid var(--border);
       font-size: 0.78rem;
-      color: #cbd5e1;
+      color: #334155;
       white-space: nowrap;
     }
 
@@ -133,7 +133,7 @@
 
     .clock {
       font-variant-numeric: tabular-nums;
-      color: #e2e8f0;
+      color: #334155;
       font-weight: 600;
       font-size: 0.82rem;
     }
@@ -144,7 +144,7 @@
       flex-wrap: wrap;
       gap: 8px;
       padding: 6px;
-      background: rgba(17, 24, 39, 0.72);
+      background: rgba(255, 255, 255, 0.72);
       border: 1px solid var(--border);
       border-radius: 14px;
       margin-bottom: 20px;
@@ -170,7 +170,7 @@
 
     .nav-tab:hover {
       color: var(--text);
-      background: rgba(255, 255, 255, 0.04);
+      background: rgba(15, 23, 42, 0.04);
     }
 
     .nav-tab.active {
@@ -184,8 +184,8 @@
       font-size: 0.72rem;
       padding: 1px 7px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
-      color: #e2e8f0;
+      background: rgba(15, 23, 42, 0.08);
+      color: #334155;
     }
 
     .tab-panel { display: none; }
@@ -241,7 +241,7 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.03em;
-      color: #a5b4fc;
+      color: #4f46e5;
       margin: 16px 0 10px;
     }
 
@@ -252,7 +252,7 @@
       font-size: 0.86rem;
       font-weight: 600;
       margin-bottom: 6px;
-      color: #e2e8f0;
+      color: #334155;
     }
 
     input[type="text"],
@@ -298,7 +298,7 @@
     .preset-chip {
       border: 1px solid var(--border);
       background: var(--surface-2);
-      color: #cbd5e1;
+      color: #334155;
       border-radius: 999px;
       padding: 6px 12px;
       font-size: 0.78rem;
@@ -317,7 +317,7 @@
     .preset-chip.active {
       background: rgba(99, 102, 241, 0.2);
       border-color: var(--accent);
-      color: #e0e7ff;
+      color: #3730a3;
     }
 
     .mode-grid {
@@ -337,10 +337,10 @@
       gap: 5px;
       padding: 11px 14px;
       border-radius: var(--radius-sm);
-      background: rgba(15, 23, 42, 0.72);
+      background: rgba(241, 245, 249, 0.72);
       border: 1px solid rgba(129, 140, 248, 0.28);
       font-size: 0.8rem;
-      color: #cbd5e1;
+      color: #334155;
       margin: 12px 0 10px;
     }
 
@@ -355,15 +355,15 @@
 
     .summary-tip {
       font-size: 0.76rem;
-      color: #93c5fd;
+      color: #1d4ed8;
       line-height: 1.45;
     }
 
-    .summary-bar strong { color: #f8fafc; }
+    .summary-bar strong { color: #1e293b; }
 
     .quick-guide {
       margin-bottom: 14px;
-      background: rgba(30, 41, 59, 0.55);
+      background: rgba(226, 232, 240, 0.55);
       border: 1px solid rgba(56, 189, 248, 0.28);
       border-radius: 12px;
       overflow: hidden;
@@ -378,7 +378,7 @@
       justify-content: space-between;
       gap: 10px;
       font-size: 0.81rem;
-      color: #e0f2fe;
+      color: #075985;
       user-select: none;
     }
 
@@ -406,17 +406,17 @@
       gap: 10px;
       padding: 7px 10px;
       border-radius: 9px;
-      background: rgba(15, 23, 42, 0.6);
+      background: rgba(241, 245, 249, 0.6);
       border: 1px solid var(--border);
       font-size: 0.78rem;
-      color: #cbd5e1;
+      color: #334155;
       flex-wrap: wrap;
     }
 
     .guide-pick-btn {
       border: 1px solid rgba(129, 140, 248, 0.45);
       background: rgba(99, 102, 241, 0.16);
-      color: #e0e7ff;
+      color: #3730a3;
       border-radius: 8px;
       padding: 4px 10px;
       font-size: 0.74rem;
@@ -432,7 +432,7 @@
 
     .adv-accordion {
       margin: 12px 0 6px;
-      background: rgba(15, 23, 42, 0.55);
+      background: rgba(241, 245, 249, 0.55);
       border: 1px solid var(--border);
       border-radius: 12px;
       overflow: hidden;
@@ -448,7 +448,7 @@
       gap: 10px;
       font-size: 0.86rem;
       font-weight: 700;
-      color: #dbeafe;
+      color: #1e40af;
       user-select: none;
     }
 
@@ -510,8 +510,8 @@
 
     .seo-btn {
       border: 1px solid rgba(148, 163, 184, 0.35);
-      background: rgba(15, 23, 42, 0.65);
-      color: #e2e8f0;
+      background: rgba(241, 245, 249, 0.65);
+      color: #334155;
       border-radius: 8px;
       padding: 6px 10px;
       font-size: 0.76rem;
@@ -556,7 +556,7 @@
       padding: 2px 7px;
       border-radius: 999px;
       background: rgba(34, 197, 94, 0.18);
-      color: #86efac;
+      color: #15803d;
       margin-bottom: 6px;
     }
 
@@ -629,7 +629,7 @@
     .switch-slider {
       position: absolute;
       inset: 0;
-      background: #334155;
+      background: #cbd5e1;
       border-radius: 999px;
       transition: background 0.18s ease;
     }
@@ -689,7 +689,7 @@
       font-size: 0.85rem;
       font-weight: 600;
       font-family: inherit;
-      color: #c7d2fe;
+      color: #4338ca;
       background: rgba(99, 102, 241, 0.12);
       cursor: pointer;
       text-decoration: none;
@@ -716,9 +716,9 @@
       display: none;
     }
     .inline-notice.show { display: block; }
-    .inline-notice.err { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; }
-    .inline-notice.ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
-    .inline-notice.info { background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.4); color: #c7d2fe; }
+    .inline-notice.err { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #991b1b; }
+    .inline-notice.ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #166534; }
+    .inline-notice.info { background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.4); color: #4338ca; }
 
     /* Live Production Monitor & 5-Step Stepper */
     .empty-state {
@@ -756,13 +756,13 @@
     .step-item.active {
       border-color: var(--accent);
       background: rgba(99, 102, 241, 0.18);
-      color: #e0e7ff;
+      color: #3730a3;
     }
 
     .step-item.done {
       border-color: rgba(34, 197, 94, 0.45);
       background: rgba(34, 197, 94, 0.12);
-      color: #86efac;
+      color: #15803d;
     }
 
     .meta-row {
@@ -782,10 +782,10 @@
       font-weight: 700;
       border: 1px solid var(--border);
     }
-    .badge.queued { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; }
-    .badge.running { background: rgba(99, 102, 241, 0.2); color: #c7d2fe; border-color: rgba(99, 102, 241, 0.5); }
-    .badge.completed { background: rgba(34, 197, 94, 0.18); color: #86efac; border-color: rgba(34, 197, 94, 0.45); }
-    .badge.failed { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
+    .badge.queued { background: rgba(148, 163, 184, 0.14); color: #334155; }
+    .badge.running { background: rgba(99, 102, 241, 0.2); color: #4338ca; border-color: rgba(99, 102, 241, 0.5); }
+    .badge.completed { background: rgba(34, 197, 94, 0.18); color: #15803d; border-color: rgba(34, 197, 94, 0.45); }
+    .badge.failed { background: rgba(239, 68, 68, 0.18); color: #b91c1c; border-color: rgba(239, 68, 68, 0.45); }
 
     .bar-track {
       width: 100%;
@@ -804,7 +804,7 @@
       background: linear-gradient(90deg, #6366f1, #38bdf8);
       transition: width 0.35s ease;
     }
-    .bar-fill.done { background: linear-gradient(90deg, #22c55e, #4ade80); }
+    .bar-fill.done { background: linear-gradient(90deg, #22c55e, #16a34a); }
     .bar-fill.err { background: linear-gradient(90deg, #ef4444, #f87171); }
 
     .progress-stats {
@@ -825,7 +825,7 @@
       overflow-y: auto;
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
       font-size: 0.78rem;
-      color: #cbd5e1;
+      color: #334155;
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -894,7 +894,7 @@
     .filter-pill.active {
       background: rgba(99, 102, 241, 0.22);
       border-color: var(--accent);
-      color: #e0e7ff;
+      color: #3730a3;
     }
 
     .episodes-grid {
@@ -940,14 +940,14 @@
       margin-bottom: 6px;
     }
 
-    .ep-num { font-size: 0.75rem; font-weight: 700; color: #a5b4fc; }
+    .ep-num { font-size: 0.75rem; font-weight: 700; color: #4f46e5; }
     .ep-cat {
       font-size: 0.73rem;
       padding: 2px 9px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid var(--border);
-      color: #cbd5e1;
+      color: #334155;
     }
     .ep-title { font-size: 0.96rem; font-weight: 700; margin-bottom: 4px; }
     .ep-meta { font-size: 0.78rem; color: var(--muted); }
@@ -1286,7 +1286,7 @@
             </div>
             <div id="scriptEditorBox" style="display:none;margin-top:14px;padding:14px;background:var(--surface-2);border:1px solid rgba(99,102,241,0.45);border-radius:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-                <strong style="font-size:0.9rem;color:#e0e7ff;">עריכת תסריט לפני רינדור</strong>
+                <strong style="font-size:0.9rem;color:#3730a3;">עריכת תסריט לפני רינדור</strong>
                 <button type="button" class="secondary" id="closeScriptEditorBtn" style="padding:3px 9px;font-size:0.75rem;">סגור</button>
               </div>
               <div class="field" style="margin-bottom:10px;">
@@ -1341,7 +1341,7 @@
             <div class="meta-row">
               <span>מזהה ריצה: <strong id="jobIdLabel">—</strong></span>
               <div style="display:flex;align-items:center;gap:8px;">
-                <button type="button" class="secondary" id="cancelJobBtn" style="display:none;padding:3px 9px;font-size:0.74rem;border-color:rgba(239,68,68,0.5);color:#fca5a5;">שחרר משימה תקועה</button>
+                <button type="button" class="secondary" id="cancelJobBtn" style="display:none;padding:3px 9px;font-size:0.74rem;border-color:rgba(239,68,68,0.5);color:#b91c1c;">שחרר משימה תקועה</button>
                 <span class="badge queued" id="statusBadge">ממתין</span>
               </div>
             </div>
@@ -1817,7 +1817,7 @@
         automationStatus.textContent = ready
           ? "פעילה — תזמון יומי מחובר למסד הנתונים ול-Neon."
           : "ממתינה להגדרה — יש לבדוק את משתני האוטומציה ב-Render.";
-        automationStatus.style.color = ready ? "#86efac" : "#fcd34d";
+        automationStatus.style.color = ready ? "#15803d" : "#b45309";
         automationRuns.innerHTML = "";
         const runs = Array.isArray(data.runs) ? data.runs : [];
         if (!runs.length) {
@@ -1832,7 +1832,7 @@
         }
       } catch (err) {
         automationStatus.textContent = err.message || "שגיאה בטעינת מצב האוטומציה.";
-        automationStatus.style.color = "#fca5a5";
+        automationStatus.style.color = "#b91c1c";
       } finally {
         refreshAutomationBtn.disabled = false;
       }
@@ -2137,7 +2137,7 @@
 
         const metaEl = document.createElement("div");
         metaEl.style.marginTop = "4px";
-        metaEl.style.color = "#cbd5e1";
+        metaEl.style.color = "#334155";
         metaEl.style.fontSize = "0.82rem";
         const ttsLabel = r.tts_provider ? ` • קריינות: ${r.tts_provider}` : "";
         if (r.mode === "animation_kit") {
@@ -2303,7 +2303,7 @@
           if (downloadsToRun.length) {
             const dlNote = document.createElement("div");
             dlNote.style.marginTop = "9px";
-            dlNote.style.color = "#86efac";
+            dlNote.style.color = "#15803d";
             dlNote.style.fontSize = "0.82rem";
             dlNote.textContent = downloadsToRun.length >= 3
               ? "✓ ההורדה האוטומטית למחשב הופעלה (פרק מלא + Short 9:16 + Thumbnail)."
@@ -2317,14 +2317,14 @@
         if (r.upload_blocked_reason) {
           const blockEl = document.createElement("div");
           blockEl.style.marginTop = "8px";
-          blockEl.style.color = "#fde68a";
+          blockEl.style.color = "#b45309";
           blockEl.textContent = r.upload_blocked_reason;
           resultBox.appendChild(blockEl);
         }
         if (r.thumbnail_warning) {
           const warnEl = document.createElement("div");
           warnEl.style.marginTop = "6px";
-          warnEl.style.color = "#fde68a";
+          warnEl.style.color = "#b45309";
           warnEl.textContent = r.thumbnail_warning;
           resultBox.appendChild(warnEl);
         }
@@ -2524,7 +2524,7 @@
           card.appendChild(track);
 
           const stepLine = document.createElement("div");
-          stepLine.style.cssText = "font-size:0.76rem;color:#bae6fd;display:flex;justify-content:space-between;gap:8px;";
+          stepLine.style.cssText = "font-size:0.76rem;color:#0369a1;display:flex;justify-content:space-between;gap:8px;";
           stepLine.textContent =
             (run.current_step ? `שלב: ${run.current_step}` : "מעבד ב-GitHub Actions...") +
             (run.jobs_summary ? ` (${run.jobs_summary})` : "");
@@ -2558,7 +2558,7 @@
           const cancelBtn = document.createElement("button");
           cancelBtn.type = "button";
           cancelBtn.className = "secondary";
-          cancelBtn.style.cssText = "padding:3px 9px;font-size:0.75rem;border-color:rgba(239,68,68,0.45);color:#fca5a5;";
+          cancelBtn.style.cssText = "padding:3px 9px;font-size:0.75rem;border-color:rgba(239,68,68,0.45);color:#b91c1c;";
           cancelBtn.textContent = "בטל ריצה";
           cancelBtn.addEventListener("click", async () => {
             cancelBtn.disabled = true;
@@ -2584,7 +2584,7 @@
         ghLink.href = run.html_url;
         ghLink.target = "_blank";
         ghLink.rel = "noopener noreferrer";
-        ghLink.style.cssText = "font-size:0.75rem;color:#93c5fd;margin-inline-start:auto;text-decoration:none;";
+        ghLink.style.cssText = "font-size:0.75rem;color:#1d4ed8;margin-inline-start:auto;text-decoration:none;";
         ghLink.textContent = "לוגים בגיטהאב ↗";
         actionsRow.appendChild(ghLink);
 
@@ -2639,7 +2639,7 @@
         formNotice.innerHTML =
           escapeHtml(data.message || "") +
           (data.actions_url
-            ? ` <a href="${escapeHtml(data.actions_url)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;font-weight:700;text-decoration:underline;">פתח את GitHub Actions ↗</a>`
+            ? ` <a href="${escapeHtml(data.actions_url)}" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;font-weight:700;text-decoration:underline;">פתח את GitHub Actions ↗</a>`
             : "");
         if (data.dispatched && data.workflow_file) {
           resultBox.classList.remove("show");
@@ -2702,7 +2702,7 @@
         const box = document.createElement("div");
         box.style.cssText = "padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:9px;";
         const head = document.createElement("div");
-        head.style.cssText = "font-size:0.78rem;font-weight:700;color:#a5b4fc;margin-bottom:5px;";
+        head.style.cssText = "font-size:0.78rem;font-weight:700;color:#4f46e5;margin-bottom:5px;";
         head.textContent = `סצנה ${sc.scene_number || sIdx + 1}`;
         box.appendChild(head);
 
@@ -2995,10 +2995,10 @@
           const data = await res.json();
           if (!res.ok) throw new Error(data.detail || "שגיאה בבדיקת Canva.");
           canvaCheckResult.textContent = data.message || (data.ok ? "מחובר ל-Canva" : "לא מחובר");
-          canvaCheckResult.style.color = data.ok ? "#86efac" : "#fcd34d";
+          canvaCheckResult.style.color = data.ok ? "#15803d" : "#b45309";
         } catch (err) {
           canvaCheckResult.textContent = err.message || "שגיאה בבדיקת Canva.";
-          canvaCheckResult.style.color = "#fca5a5";
+          canvaCheckResult.style.color = "#b91c1c";
         } finally {
           canvaCheckBtn.disabled = false;
         }

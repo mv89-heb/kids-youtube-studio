@@ -418,3 +418,49 @@ def test_login_page_fails_closed_when_password_is_not_configured(monkeypatch):
     monkeypatch.delenv("STUDIO_ACCESS_PASSWORD", raising=False)
     assert client.get("/login").status_code == 503
     assert client.post("/login", data={"username": "admin", "password": "x"}).status_code == 503
+
+
+def test_login_rate_limited_after_repeated_failures(monkeypatch):
+    from app import main
+
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    with main._auth_failures_lock:
+        main._auth_failures.clear()
+
+    for _ in range(main._AUTH_FAILURE_LIMIT):
+        response = client.post(
+            "/login", data={"username": "admin", "password": "wrong-password"}
+        )
+        assert response.status_code == 401
+
+    blocked = client.post(
+        "/login", data={"username": "admin", "password": "wrong-password"}
+    )
+    assert blocked.status_code == 429
+    assert blocked.headers.get("retry-after") == str(main._AUTH_FAILURE_WINDOW_SECONDS)
+
+    # Even the correct password is refused while the window is active.
+    blocked_correct = client.post(
+        "/login", data={"username": "admin", "password": "test-password-123"}
+    )
+    assert blocked_correct.status_code == 429
+
+    with main._auth_failures_lock:
+        main._auth_failures.clear()
+
+
+def test_api_basic_auth_rate_limited_after_repeated_failures(monkeypatch):
+    from app import main
+
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    with main._auth_failures_lock:
+        main._auth_failures.clear()
+
+    for _ in range(main._AUTH_FAILURE_LIMIT):
+        assert client.get("/api/episodes", auth=("admin", "wrong")).status_code == 401
+
+    blocked = client.get("/api/episodes", auth=("admin", "wrong"))
+    assert blocked.status_code == 429
+
+    with main._auth_failures_lock:
+        main._auth_failures.clear()
