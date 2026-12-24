@@ -10,3 +10,5 @@ google-api-python-client==2.204.1
 google-auth==2.63.7
 google-auth-oauthlib==1.6.0
 psycopg[binary]>=3.2,<4
+piper-tts>=1.2.0,<2
+numpy>=1.26,<3

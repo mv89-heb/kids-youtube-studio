@@ -86,7 +86,6 @@ def enrich_episode_with_audio(episode_path: Path, public_dir: Path) -> dict:
 
     # Lyria is paid-only and permanently blocked in $0 mode, including when
     # ENABLE_LYRIA_MUSIC is set. Always use the local procedural music bed.
-    mood = infer_episode_music_mood(episode.get("title", ""), "")
     bed_path = audio_dir / "bg_bed.wav"
     synthesize_cartoon_music_bed(bed_path, loop_seconds=16.0, mood=mood)
     episode["bg_music_file"] = "audio/bg_bed.wav"

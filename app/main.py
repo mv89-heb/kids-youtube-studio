@@ -59,6 +59,7 @@ from app.pipeline import (
     run_animation_kit_pipeline,
     run_video_pipeline,
 )
+from app.local_episode import run_local_episode
 from app.youtube_uploader import check_youtube_oauth
 from app.rights import publication_rights_readiness
 from app.video_hub import evaluate_execution, list_providers
@@ -724,6 +725,23 @@ def _env_readiness() -> dict:
     }
 
 
+def _quota_block_detail(readiness: dict) -> str:
+    """Human Hebrew explanation of exactly why the Gemini route is blocked."""
+    labels = {"text": "טקסט (Gemini)", "image": "תמונות", "tts": "קריינות (Gemini TTS)"}
+    quota = (readiness.get("ai_media") or {}).get("quota_status") or {}
+    parts = []
+    for key, label in labels.items():
+        status = quota.get(key) or {}
+        if not status.get("verified"):
+            reasons = "; ".join(status.get("reasons") or ["לא אומתה מכסה חינמית עדכנית"])
+            parts.append(f"{label}: {reasons}")
+    detail = "הפקת Gemini חסומה — לא אומתה מכסה חינמית בעלות $0. "
+    if parts:
+        detail += " | ".join(parts) + ". "
+    detail += "אפשר להפיק מיד במסלול המקומי החינמי (תסריט מוכן + Piper) בלי Gemini."
+    return detail
+
+
 class GenerateRequest(BaseModel):
     topic: str = Field(..., min_length=2, max_length=260, description="נושא הסרטון")
     target_age: str = Field(default="4-6", min_length=1, max_length=30, description="גיל יעד")
@@ -891,6 +909,39 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
         )
         _append_log(job_id, f"שגיאה: {err_text}")
         _persist_automation_job_state(job_id, "failed", error=err_text)
+
+
+def _run_local_job_worker(job_id: str, payload: GenerateRequest) -> None:
+    """Free local production: prepared script + Piper + FFmpeg, no Gemini."""
+    _update_job(job_id, status="running", progress=2, message="מתחיל הפקה מקומית חינמית...")
+    _append_log(job_id, "הפקה מקומית ($0): תסריט מוכן + קריינות Piper + FFmpeg, בלי Gemini.")
+
+    def on_progress(pct: int, message: str, extra: Optional[dict]) -> None:
+        update_fields: dict = {"progress": pct, "message": message}
+        if extra:
+            for key in ("youtube_title", "scene_count", "current_scene", "total_scenes"):
+                if key in extra:
+                    update_fields[key] = extra[key]
+        _update_job(job_id, **update_fields)
+        _append_log(job_id, message)
+
+    try:
+        result = run_local_episode(
+            job_id=job_id,
+            storyboard_override=payload.storyboard_override,
+            show_subtitles=True,
+            progress_callback=on_progress,
+            on_complete_before_cleanup=lambda video_path, _sb: _preserve_generated_video(job_id, video_path),
+        )
+        _update_job(job_id, status="completed", progress=100,
+                    message="הפרק המקומי מוכן להורדה!", result=result, error=None)
+        _append_log(job_id, "ההפקה המקומית הסתיימה בהצלחה.")
+        _persist_automation_job_state(job_id, "completed")
+    except Exception as exc:
+        logger.exception("Local job %s failed", job_id)
+        _update_job(job_id, status="failed", message="ההפקה המקומית הופסקה עקב שגיאה.", error=str(exc))
+        _append_log(job_id, f"שגיאה: {exc}")
+        _persist_automation_job_state(job_id, "failed", error=str(exc))
 
 
 def _run_kit_worker(job_id: str, payload: GenerateRequest) -> None:
@@ -1675,7 +1726,7 @@ async def preview_storyboard(payload: GenerateRequest):
     if not readiness["gemini_key_configured"]:
         raise HTTPException(status_code=503, detail="מפתח Gemini חסר. יש להגדיר GEMINI_API_KEY ב-Render.")
     if not readiness["gemini_ready"]:
-        raise HTTPException(status_code=503, detail="תצוגת התסריט חסומה: לא אומתה מכסה חינמית עדכנית ל-Gemini Text.")
+        raise HTTPException(status_code=503, detail=_quota_block_detail(readiness))
     use_cartoon_tv = payload.animation_mode == "cartoon_tv"
     use_bg_only = use_cartoon_tv or payload.animation_mode == "puppet_2d"
     try:
@@ -1758,10 +1809,7 @@ async def start_generation(payload: GenerateRequest):
                 detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.",
             )
         if not readiness["gemini_ready"]:
-            raise HTTPException(
-                status_code=503,
-                detail="יצירת מדיה חסומה: לא אומתה מכסה חינמית עדכנית בעלות $0 לכל מודלי הטקסט, התמונות והקריינות.",
-            )
+            raise HTTPException(status_code=503, detail=_quota_block_detail(readiness))
         _JOBS[job_id] = job_record
         if len(_JOBS) > MAX_STORED_JOBS:
             oldest_key = next(iter(_JOBS))
@@ -1782,6 +1830,53 @@ async def start_generation(payload: GenerateRequest):
         "status": "queued",
         "started_time": now_str,
     }
+
+
+@app.post("/api/generate-local", dependencies=[Depends(require_studio_auth)])
+async def start_local_generation(payload: GenerateRequest):
+    """Start the $0 local route. No Gemini key or quota evidence required."""
+    if payload.auto_upload:
+        raise HTTPException(
+            status_code=403,
+            detail="המסלול המקומי מפיק להורדה בלבד. העלאה ליוטיוב דורשת בדיקת זכויות ואישור נפרד.",
+        )
+    job_id = uuid.uuid4().hex[:12]
+    now_str = _now_24h()
+    job_record = {
+        "job_id": job_id,
+        "mode": "local_free",
+        "status": "queued",
+        "progress": 0,
+        "message": "ההפקה המקומית נוספה לתור...",
+        "topic": payload.topic,
+        "target_age": payload.target_age,
+        "duration_minutes": payload.duration_minutes,
+        "voice": "Noa (Piper Hebrew)",
+        "privacy_status": "private",
+        "auto_upload": False,
+        "youtube_title": None,
+        "current_scene": 0,
+        "total_scenes": 18,
+        "created_at": _now_full_24h(),
+        "started_time": now_str,
+        "updated_at": now_str,
+        "logs": [f"[{now_str}] משימת הפקה מקומית נוצרה (מזהה: {job_id})"],
+        "result": None,
+        "error": None,
+    }
+    with _JOBS_LOCK:
+        active_jobs = sum(1 for job in _JOBS.values() if job.get("status") in {"queued", "running"})
+        if active_jobs >= 1:
+            raise HTTPException(status_code=429, detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.")
+        _JOBS[job_id] = job_record
+        if len(_JOBS) > MAX_STORED_JOBS:
+            oldest_key = next(iter(_JOBS))
+            if oldest_key != job_id:
+                del _JOBS[oldest_key]
+    _persist_all_jobs()
+    threading.Thread(target=_run_local_job_worker, args=(job_id, payload),
+                     name=f"local-job-{job_id}", daemon=True).start()
+    return {"job_id": job_id, "status": "queued", "started_time": now_str, "engine": "local_free"}
 
 
 @app.post("/api/generate-kit", dependencies=[Depends(require_studio_auth)])
@@ -1833,10 +1928,7 @@ async def start_animation_kit(payload: GenerateRequest):
                 detail="כבר מתבצעת הפקה אחת. המתן לסיומה לפני הפקה נוספת.",
             )
         if not readiness["gemini_ready"]:
-            raise HTTPException(
-                status_code=503,
-                detail="יצירת מדיה חסומה: לא אומתה מכסה חינמית עדכנית בעלות $0 לכל מודלי הטקסט, התמונות והקריינות.",
-            )
+            raise HTTPException(status_code=503, detail=_quota_block_detail(readiness))
         _JOBS[job_id] = job_record
         if len(_JOBS) > MAX_STORED_JOBS:
             oldest_key = next(iter(_JOBS))

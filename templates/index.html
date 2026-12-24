@@ -1339,7 +1339,8 @@
             </div>
 
             <div class="btn-stack">
-              <button type="button" class="primary" id="smartLaunchBtn">הפק פרק Remotion (ניסיוני)</button>
+              <button type="button" class="primary" id="localLaunchBtn">הפק פרק מקומי חינמי ($0) — תסריט מוכן + קריינות Piper</button>
+              <button type="button" class="secondary" id="smartLaunchBtn">הפק פרק Remotion (ניסיוני)</button>
               <div class="secondary-actions-row">
                 <button type="button" class="secondary" id="previewScriptBtn">ערוך תסריט לפני הפקה</button>
                 <button type="button" class="secondary" id="generateKitBtn">ערכת הנפשה (ZIP)</button>
@@ -2835,7 +2836,7 @@
       }
     });
 
-    async function launchProduction(storyboardOverride = null) {
+    async function launchProduction(storyboardOverride = null, endpoint = "/api/generate") {
       clearNotice();
       if (topicInput.value.trim().length < 2) {
         showNotice("err", "יש להזין נושא לסרטון או לבחור פרק מספריית הפרקים.");
@@ -2848,7 +2849,7 @@
       jobErrorBox.classList.remove("show");
 
       try {
-        const res = await fetch("/api/generate", {
+        const res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
@@ -2876,6 +2877,19 @@
       draftStoryboard.youtube_title = scriptTitleInput.value.trim() || draftStoryboard.youtube_title;
       launchProduction(draftStoryboard);
     });
+
+    const localLaunchBtn = document.getElementById("localLaunchBtn");
+    if (localLaunchBtn) {
+      localLaunchBtn.addEventListener("click", async () => {
+        if (!topicInput.value.trim()) topicInput.value = "החבר הקטן באחו לאור ירח";
+        localLaunchBtn.disabled = true;
+        try {
+          await launchProduction(draftStoryboard, "/api/generate-local");
+        } finally {
+          localLaunchBtn.disabled = false;
+        }
+      });
+    }
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
