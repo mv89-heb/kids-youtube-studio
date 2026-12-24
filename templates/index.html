@@ -1284,22 +1284,22 @@
 
                 <label class="toggle-row" for="use_lyria_music">
                   <span class="toggle-text">
-                    <span class="toggle-title">פסקול מקורי מותאם לפרק (Lyria 3.5)</span>
-                    <span class="toggle-sub">יוצר מוזיקה מקורית כשהספק מאומת כחינמי; אחרת חוזר ל-$0 בלי מוזיקה.</span>
+                    <span class="toggle-title">פסקול Lyria 3.5 — חסום במסלול $0</span>
+                    <span class="toggle-sub">מודל בתשלום בלבד. לא יופעל; משתמשים בפסקול מקומי $0.</span>
                   </span>
                   <span class="switch-wrap">
-                    <input type="checkbox" id="use_lyria_music" name="use_lyria_music" {{ 'checked' if env.ai_media.lyria_enabled else '' }} />
+                    <input type="checkbox" id="use_lyria_music" name="use_lyria_music" disabled />
                     <span class="switch-slider"></span>
                   </span>
                 </label>
 
                 <label class="toggle-row" for="use_omni_hero_shots">
                   <span class="toggle-text">
-                    <span class="toggle-title">הנפשת Hero Shots חיים (Gemini Omni 1.2 Flash)</span>
-                    <span class="toggle-sub">מנפיש את סצנת הפתיחה והשיא בווידאו AI חי (מצב ספר איורים, עם Fallback ל-$0).</span>
+                    <span class="toggle-title">Gemini Omni — חסום במסלול $0</span>
+                    <span class="toggle-sub">מודל בתשלום בלבד. לא יופעל; וידאו דרך Kaggle בלבד.</span>
                   </span>
                   <span class="switch-wrap">
-                    <input type="checkbox" id="use_omni_hero_shots" name="use_omni_hero_shots" {{ 'checked' if env.ai_media.omni_hero_enabled else '' }} />
+                    <input type="checkbox" id="use_omni_hero_shots" name="use_omni_hero_shots" disabled />
                     <span class="switch-slider"></span>
                   </span>
                 </label>
@@ -1604,8 +1604,8 @@
             {% endif %}
           </div>
           <div class="hint" style="line-height:1.7;">
-            • <strong>מוזיקה מקורית (Lyria 3.5):</strong> {{ 'פעיל' if env.ai_media.lyria_enabled else 'כבוי ($0 ברירת מחדל — הפעל עם ENABLE_LYRIA_MUSIC=true)' }}.<br />
-            • <strong>וידאו Hero Shots (Gemini Omni 1.2 Flash):</strong> {{ 'פעיל' if env.ai_media.omni_hero_enabled else 'כבוי ($0 ברירת מחדל — הפעל עם ENABLE_OMNI_HERO_SHOTS=true)' }}.<br />
+            • <strong>מוזיקה מקורית (Lyria 3.5):</strong> חסומה קבוע במסלול $0 כי היא בתשלום בלבד.<br />
+            • <strong>וידאו Hero Shots (Gemini Omni):</strong> חסום קבוע במסלול $0 כי הוא בתשלום בלבד; וידאו דרך Kaggle.<br />
             • <strong>דיבוב אולפן (Gemini 3.8 Flash TTS):</strong> {{ 'פעיל (Studio)' if env.ai_media.studio_tts_enabled else 'מצב מהיר (הפעל עם GEMINI_TTS_QUALITY=studio)' }}.
           </div>
         </section>
@@ -1782,7 +1782,7 @@
           document.getElementById("duration_minutes").value = "4";
           document.getElementById("studio_mastering").checked = true;
           document.getElementById("studio_tts_quality").checked = true;
-          document.getElementById("use_lyria_music").checked = true;
+          document.getElementById("use_lyria_music").checked = false;
           selectModeCard(target);
         }
       });
