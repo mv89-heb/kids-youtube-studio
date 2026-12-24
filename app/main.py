@@ -13,6 +13,7 @@ import shutil
 import threading
 import time
 import uuid
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
@@ -75,6 +76,48 @@ app = FastAPI(
 )
 
 _basic_auth = HTTPBasic(auto_error=False)
+
+# In-memory rate limiting for failed authentication attempts (login + API basic auth).
+# Single-process deployment (Render Free) makes an in-memory store sufficient;
+# no new dependency needed. Keyed by client IP + username.
+_AUTH_FAILURE_LIMIT = 5
+_AUTH_FAILURE_WINDOW_SECONDS = 300
+_auth_failures: dict[str, deque] = defaultdict(deque)
+_auth_failures_lock = threading.Lock()
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if forwarded:
+        return forwarded
+    return request.client.host if request.client else "unknown"
+
+
+def _auth_rate_limited(request: Request, username: str) -> bool:
+    key = f"{_client_ip(request)}:{username.strip().lower()}"
+    now = time.monotonic()
+    with _auth_failures_lock:
+        attempts = _auth_failures[key]
+        while attempts and attempts[0] <= now - _AUTH_FAILURE_WINDOW_SECONDS:
+            attempts.popleft()
+        return len(attempts) >= _AUTH_FAILURE_LIMIT
+
+
+def _record_auth_failure(request: Request, username: str) -> None:
+    key = f"{_client_ip(request)}:{username.strip().lower()}"
+    now = time.monotonic()
+    with _auth_failures_lock:
+        attempts = _auth_failures[key]
+        while attempts and attempts[0] <= now - _AUTH_FAILURE_WINDOW_SECONDS:
+            attempts.popleft()
+        attempts.append(now)
+
+
+def _clear_auth_failures(request: Request, username: str) -> None:
+    key = f"{_client_ip(request)}:{username.strip().lower()}"
+    with _auth_failures_lock:
+        _auth_failures.pop(key, None)
+
 _SESSION_COOKIE_NAME = "studio_session"
 _SESSION_TTL_SECONDS = 12 * 60 * 60
 
@@ -143,6 +186,16 @@ def require_studio_auth(
         and secrets.compare_digest(credentials.password, expected_password)
     )
     cookie_valid = _verify_session_token(request.cookies.get(_SESSION_COOKIE_NAME), expected_password)
+    if basic_valid:
+        _clear_auth_failures(request, credentials.username)
+    elif credentials is not None:
+        if _auth_rate_limited(request, credentials.username):
+            raise HTTPException(
+                status_code=429,
+                detail="יותר מדי ניסיונות הזדהות כושלים. נסה שוב בעוד מספר דקות.",
+                headers={"Retry-After": str(_AUTH_FAILURE_WINDOW_SECONDS)},
+            )
+        _record_auth_failure(request, credentials.username)
     if not (basic_valid or cookie_valid):
         raise HTTPException(
             status_code=401,
@@ -343,11 +396,23 @@ async def studio_login_submit(
             status_code=503,
             detail="הסטודיו נעול: מנהל המערכת חייב להגדיר STUDIO_ACCESS_PASSWORD ב-Render.",
         )
+    if _auth_rate_limited(request, username):
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={
+                "error": "יותר מדי ניסיונות כניסה כושלים. נסה שוב בעוד מספר דקות.",
+                "next_path": _safe_next_path(next_path),
+            },
+            status_code=429,
+            headers={"Retry-After": str(_AUTH_FAILURE_WINDOW_SECONDS)},
+        )
     valid = (
         secrets.compare_digest(username.strip(), "admin")
         and secrets.compare_digest(password, expected_password)
     )
     if not valid:
+        _record_auth_failure(request, username)
         return templates.TemplateResponse(
             request=request,
             name="login.html",
@@ -357,6 +422,7 @@ async def studio_login_submit(
             },
             status_code=401,
         )
+    _clear_auth_failures(request, username)
     response = RedirectResponse(url=_safe_next_path(next_path), status_code=303)
     response.set_cookie(
         key=_SESSION_COOKIE_NAME,
