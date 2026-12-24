@@ -41,7 +41,7 @@ services:
       - key: AUTOMATION_ENABLED
         value: "true"
       - key: AUTO_UPLOAD_ENABLED
-        value: "true"
+        value: "false"
       - key: AUTO_UPLOAD_PRIVACY_STATUS
         value: "private"
       - key: CANVA_CLIENT_ID
