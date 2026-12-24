@@ -960,6 +960,16 @@
     @media (max-width: 780px) {
       .conn-grid { grid-template-columns: 1fr; }
     }
+  
+    /* Colorful bright studio theme (2026-12-24) */
+    :root{--bg:#fdf7ff;--surface:#ffffff;--surface-2:#f3efff;--surface-hover:#e9e2ff;--border:rgba(124,58,237,.16);--border-strong:rgba(124,58,237,.32);--text:#2b2140;--muted:#6d6390;--accent:#7c3aed;--accent-2:#06b6d4;--accent-hover:#6d28d9;--accent-glow:rgba(124,58,237,.25);--radius:18px;--radius-sm:12px}
+    body{background:radial-gradient(circle at 12% 8%,rgba(249,115,22,.16),transparent 40%),radial-gradient(circle at 88% 12%,rgba(6,182,212,.18),transparent 42%),radial-gradient(circle at 50% 100%,rgba(124,58,237,.14),transparent 50%),var(--bg)!important;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif}
+    .card,.panel,section,.login-card{box-shadow:0 10px 30px rgba(124,58,237,.10),0 2px 8px rgba(43,33,64,.06)}
+    button,.btn{border-radius:12px;font-weight:700;transition:transform .12s ease,filter .15s ease,box-shadow .15s ease}
+    button:hover,.btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
+    button[type="submit"],.btn-primary,.primary{background:linear-gradient(135deg,#7c3aed,#06b6d4)!important;color:#fff!important;box-shadow:0 8px 20px rgba(124,58,237,.30)}
+    h1,h2,h3{letter-spacing:-.01em}
+    input:focus,select:focus,textarea:focus{border-color:#7c3aed!important;box-shadow:0 0 0 3px rgba(124,58,237,.22)!important;outline:none}
   </style>
 </head>
 <body>

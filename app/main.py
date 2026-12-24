@@ -25,6 +25,24 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.auth import (  # noqa: F401  (re-exported for compatibility)
+    _AUTH_FAILURE_LIMIT,
+    _AUTH_FAILURE_WINDOW_SECONDS,
+    _SESSION_COOKIE_NAME,
+    _SESSION_TTL_SECONDS,
+    _auth_failures,
+    _auth_failures_lock,
+    _auth_rate_limited,
+    _basic_auth,
+    _clear_auth_failures,
+    _client_ip,
+    _create_session_token,
+    _is_https_request,
+    _record_auth_failure,
+    _safe_next_path,
+    _verify_session_token,
+    require_studio_auth,
+)
 from app.ai_media_studio import get_ai_media_readiness
 from app.canva_client import (
     check_canva_connection,
@@ -74,135 +92,6 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
-
-_basic_auth = HTTPBasic(auto_error=False)
-
-# In-memory rate limiting for failed authentication attempts (login + API basic auth).
-# Single-process deployment (Render Free) makes an in-memory store sufficient;
-# no new dependency needed. Keyed by client IP + username.
-_AUTH_FAILURE_LIMIT = 5
-_AUTH_FAILURE_WINDOW_SECONDS = 300
-_auth_failures: dict[str, deque] = defaultdict(deque)
-_auth_failures_lock = threading.Lock()
-
-
-def _client_ip(request: Request) -> str:
-    forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    if forwarded:
-        return forwarded
-    return request.client.host if request.client else "unknown"
-
-
-def _auth_rate_limited(request: Request, username: str) -> bool:
-    key = f"{_client_ip(request)}:{username.strip().lower()}"
-    now = time.monotonic()
-    with _auth_failures_lock:
-        attempts = _auth_failures[key]
-        while attempts and attempts[0] <= now - _AUTH_FAILURE_WINDOW_SECONDS:
-            attempts.popleft()
-        return len(attempts) >= _AUTH_FAILURE_LIMIT
-
-
-def _record_auth_failure(request: Request, username: str) -> None:
-    key = f"{_client_ip(request)}:{username.strip().lower()}"
-    now = time.monotonic()
-    with _auth_failures_lock:
-        attempts = _auth_failures[key]
-        while attempts and attempts[0] <= now - _AUTH_FAILURE_WINDOW_SECONDS:
-            attempts.popleft()
-        attempts.append(now)
-
-
-def _clear_auth_failures(request: Request, username: str) -> None:
-    key = f"{_client_ip(request)}:{username.strip().lower()}"
-    with _auth_failures_lock:
-        _auth_failures.pop(key, None)
-
-_SESSION_COOKIE_NAME = "studio_session"
-_SESSION_TTL_SECONDS = 12 * 60 * 60
-
-
-def _session_signing_key(expected_password: str) -> bytes:
-    return hmac.new(
-        expected_password.encode("utf-8"),
-        b"kids-youtube-studio-session-v1",
-        hashlib.sha256,
-    ).digest()
-
-
-def _create_session_token(expected_password: str) -> str:
-    expires_at = str(int(time.time()) + _SESSION_TTL_SECONDS)
-    sig = hmac.new(
-        _session_signing_key(expected_password),
-        expires_at.encode("ascii"),
-        hashlib.sha256,
-    ).hexdigest()
-    return f"{expires_at}.{sig}"
-
-
-def _verify_session_token(token: Optional[str], expected_password: str) -> bool:
-    if not token or "." not in token:
-        return False
-    expires_str, provided_sig = token.split(".", 1)
-    if not expires_str.isdigit() or not provided_sig:
-        return False
-    if int(expires_str) < int(time.time()):
-        return False
-    expected_sig = hmac.new(
-        _session_signing_key(expected_password),
-        expires_str.encode("ascii"),
-        hashlib.sha256,
-    ).hexdigest()
-    return secrets.compare_digest(provided_sig, expected_sig)
-
-
-def _safe_next_path(next_path: Optional[str]) -> str:
-    cleaned = (next_path or "/").strip()
-    if cleaned.startswith("/") and not cleaned.startswith("//") and not cleaned.startswith("/login"):
-        return cleaned
-    return "/"
-
-
-def _is_https_request(request: Request) -> bool:
-    proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
-    return request.url.scheme == "https" or proto == "https"
-
-
-def require_studio_auth(
-    request: Request,
-    credentials: Optional[HTTPBasicCredentials] = Depends(_basic_auth),
-) -> None:
-    """Fail closed unless the operator supplies HTTP Basic credentials or a valid signed session cookie."""
-    expected_password = os.getenv("STUDIO_ACCESS_PASSWORD", "").strip()
-    if not expected_password:
-        raise HTTPException(
-            status_code=503,
-            detail="הסטודיו נעול: מנהל המערכת חייב להגדיר STUDIO_ACCESS_PASSWORD ב-Render.",
-        )
-
-    basic_valid = (
-        credentials is not None
-        and secrets.compare_digest(credentials.username, "admin")
-        and secrets.compare_digest(credentials.password, expected_password)
-    )
-    cookie_valid = _verify_session_token(request.cookies.get(_SESSION_COOKIE_NAME), expected_password)
-    if basic_valid:
-        _clear_auth_failures(request, credentials.username)
-    elif credentials is not None:
-        if _auth_rate_limited(request, credentials.username):
-            raise HTTPException(
-                status_code=429,
-                detail="יותר מדי ניסיונות הזדהות כושלים. נסה שוב בעוד מספר דקות.",
-                headers={"Retry-After": str(_AUTH_FAILURE_WINDOW_SECONDS)},
-            )
-        _record_auth_failure(request, credentials.username)
-    if not (basic_valid or cookie_valid):
-        raise HTTPException(
-            status_code=401,
-            detail="נדרשת הזדהות כדי לגשת לסטודיו.",
-            headers={"WWW-Authenticate": 'Basic realm="Kids YouTube Studio", charset="UTF-8"'},
-        )
-
 
 @app.get("/api/video-hub/providers", dependencies=[Depends(require_studio_auth)])
 async def video_hub_providers():
@@ -985,6 +874,35 @@ async def suggest_episodes_endpoint(payload: SuggestEpisodesRequest):
 async def health():
     # Public, low-information health check for Render; never disclose secret readiness.
     return {"status": "ok", "time": _now_24h()}
+
+
+@app.get("/health/details", dependencies=[Depends(require_studio_auth)])
+async def health_details():
+    """Authenticated deployment check: binaries and job counts, no secrets."""
+    import shutil as _shutil
+
+    checks = {
+        "ffmpeg": bool(_shutil.which("ffmpeg")),
+        "ffprobe": bool(_shutil.which("ffprobe")),
+        "node": bool(_shutil.which("node")),
+        "hyperframes": bool(_shutil.which("hyperframes")),
+        "chromium": bool(_shutil.which("chromium") or _shutil.which("chromium-browser")),
+    }
+    with _JOBS_LOCK:
+        jobs = list(_JOBS.values())
+    by_status: dict[str, int] = {}
+    for job in jobs:
+        status = str(job.get("status", "unknown"))
+        by_status[status] = by_status.get(status, 0) + 1
+    degraded = [name for name, ok in checks.items() if not ok]
+    if degraded:
+        logger.warning("health/details degraded, missing binaries: %s", ", ".join(degraded))
+    return {
+        "status": "ok" if not degraded else "degraded",
+        "time": _now_24h(),
+        "binaries": checks,
+        "jobs_by_status": by_status,
+    }
 
 
 @app.post("/api/automation/tick")

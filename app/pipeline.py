@@ -33,6 +33,13 @@ from google import genai
 from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 from pydantic import BaseModel, Field
 
+from app.pipeline_models import (  # noqa: F401  (re-exported for compatibility)
+    CinematicDirection,
+    DialogueBeat,
+    Scene,
+    StoryPlan,
+    Storyboard,
+)
 from app.ai_media_studio import STUDIO_TTS_MODEL, generate_lyria_music, generate_omni_hero_clip
 from app.canva_client import generate_thumbnail_via_canva, get_canva_readiness
 from app.cartoon_engine import (
@@ -121,120 +128,6 @@ def normalize_voice(voice: str) -> str:
     return mapped if mapped in ALLOWED_VOICES else ALLOWED_VOICES[0]
 
 ProgressCallback = Callable[[int, str, Optional[dict]], None]
-
-
-class DialogueBeat(BaseModel):
-    """Single short conversational beat for living multi-character 2D TV episodes."""
-
-    speaker: SpeakerId = Field(
-        default="hero",
-        description="Cast member speaking this line: hero (החבר הקטן), mom (אמא), dad (אבא), friend (נועה), or narrator.",
-    )
-    text_he: str = Field(
-        description="Short lively spoken Hebrew line (5 to 14 words, ~2 to 4.5 seconds)."
-    )
-    emotion: EmotionType = Field(
-        default="happy",
-        description="Character facial expression & vocal mood for this beat.",
-    )
-    action: ActionType = Field(
-        default="idle",
-        description="Physical 2D cartoon action performed during this beat.",
-    )
-    camera_shot: CameraShotType = Field(
-        default="two_shot",
-        description="TV camera framing cut for this beat (wide, two_shot, closeup, reaction).",
-    )
-    sfx: SfxKind = Field(
-        default="none",
-        description="Optional gentle cartoon SFX accent at beat start.",
-    )
-
-
-class CinematicDirection(BaseModel):
-    """Episode-specific direction for the existing scene renderer."""
-    camera_move: Literal['push_in', 'pull_back', 'track_left', 'track_right', 'hold'] = 'push_in'
-    focus_anchor_en: str = Field(default='', description='Visible story object or detail to follow.')
-    continuity_note_en: str = Field(default='', description='Location, object position and lighting continuity.')
-    music_cue: Literal['gentle', 'curious', 'reveal', 'resolve'] = 'gentle'
-
-
-class Scene(BaseModel):
-    """Single storyboard scene with Hebrew narration, optional dialogue beats, and illustration prompt."""
-
-    scene_number: int = Field(ge=1, description="1-based scene index.")
-    story_step: str = Field(default="", description="Narrative purpose of this scene in the episode.")
-    visual_action_he: str = Field(default="", description="One visible action or discovery that advances the story.")
-    visual_role: Literal["character_action", "environment_broll"] = Field(
-        default="character_action",
-        description="Use environment_broll only for a character-free establishing shot, nature cutaway, or close-up of a story object; use character_action whenever the hero or another cast member is visible.",
-    )
-    background_id: str = Field(
-        default="",
-        description="Stable identifier for the same location and camera layout across adjacent scenes. Empty if unknown.",
-    )
-    narration_he: str = Field(
-        description="Warm, child-friendly Hebrew narration text, 18 to 28 words (or combined scene dialogue)."
-    )
-    image_prompt_en: str = Field(
-        description=(
-            "Detailed English illustration prompt for a bright children's storybook "
-            "scene in 16:9 widescreen, no text or letters."
-        )
-    )
-    motion_prompt_en: str = Field(
-        default="",
-        description=(
-            "Short 1-sentence English Image-to-Video animation prompt describing gentle "
-            "character expressions, small movements, and calm ambient motion for a 5-second clip."
-        ),
-    )
-    setting_time: SettingTimeType = Field(
-        default="day",
-        description="Time-of-day lighting atmosphere for this scene (morning, day, sunset, night).",
-    )
-    dialogue_beats: list[DialogueBeat] = Field(
-        default_factory=list,
-        description="Optional list of 2-3 short lively dialogue beats between cast members for cartoon_tv mode.",
-    )
-    cinematic_direction: CinematicDirection = Field(default_factory=CinematicDirection)
-
-
-class StoryPlan(BaseModel):
-    """A compact episode outline, generated before the scene list."""
-
-    goal: str = Field(default="", description="What the protagonist wants in this episode.")
-    obstacle: str = Field(default="", description="A small, age-appropriate obstacle.")
-    attempts: list[str] = Field(default_factory=list, description="Distinct attempts and their consequences.")
-    resolution: str = Field(default="", description="How the protagonist helps resolve the obstacle.")
-    emotional_ending: str = Field(default="", description="A concrete, reassuring final moment.")
-
-
-class Storyboard(BaseModel):
-    """Structured storyboard generated by Gemini."""
-
-    youtube_title: str = Field(
-        description="Engaging Hebrew YouTube video title for kids (max 95 characters)."
-    )
-    youtube_description: str = Field(
-        description="Friendly Hebrew YouTube description for children and parents."
-    )
-    tags: list[str] = Field(
-        description="8 to 15 relevant Hebrew and kids educational YouTube tags."
-    )
-    character_visual_anchor_en: str = Field(
-        description=(
-            "Consistent visual description in English of the main character "
-            "(species/age, face, hair/fur, outfit, colors, storybook illustration style)."
-        )
-    )
-    story_plan: StoryPlan = Field(
-        default_factory=StoryPlan,
-        description="Plan the causal story arc before writing the scenes.",
-    )
-    scenes: list[Scene] = Field(
-        description="Ordered list of story scenes (18 to 30 scenes for 3-5 minutes)."
-    )
 
 
 def get_work_dir(job_id: str) -> Path:
@@ -1040,7 +933,7 @@ def create_scene_clip(
         "-preset",
         "superfast",
         "-crf",
-        "23",
+        "20",
         "-pix_fmt",
         "yuv420p",
         "-r",
@@ -1052,7 +945,7 @@ def create_scene_clip(
         "-ac",
         "2",
         "-b:a",
-        "128k",
+        "160k",
         "-movflags",
         "+faststart",
         str(output_path),
@@ -1124,7 +1017,7 @@ def create_animated_scene_clip(
             "-preset",
             "superfast",
             "-crf",
-            "23",
+            "20",
             "-pix_fmt",
             "yuv420p",
             "-r",
@@ -1136,7 +1029,7 @@ def create_animated_scene_clip(
             "-ac",
             "2",
             "-b:a",
-            "128k",
+            "160k",
             "-movflags",
             "+faststart",
             str(output_path),
@@ -1168,7 +1061,7 @@ def create_animated_scene_clip(
             "-preset",
             "superfast",
             "-crf",
-            "23",
+            "20",
             "-pix_fmt",
             "yuv420p",
             "-r",
@@ -1180,7 +1073,7 @@ def create_animated_scene_clip(
             "-ac",
             "2",
             "-b:a",
-            "128k",
+            "160k",
             "-movflags",
             "+faststart",
             str(output_path),
@@ -1217,7 +1110,7 @@ def create_animated_scene_clip(
             "-preset",
             "superfast",
             "-crf",
-            "23",
+            "20",
             "-pix_fmt",
             "yuv420p",
             "-r",
@@ -1229,7 +1122,7 @@ def create_animated_scene_clip(
             "-ac",
             "2",
             "-b:a",
-            "128k",
+            "160k",
             "-movflags",
             "+faststart",
             str(output_path),
@@ -1276,7 +1169,7 @@ def _normalize_bumper_clip(source_path: Path, output_path: Path) -> Path:
         "-preset",
         "superfast",
         "-crf",
-        "23",
+        "20",
         "-pix_fmt",
         "yuv420p",
         "-r",
@@ -1288,7 +1181,7 @@ def _normalize_bumper_clip(source_path: Path, output_path: Path) -> Path:
         "-ac",
         "2",
         "-b:a",
-        "128k",
+        "160k",
         "-movflags",
         "+faststart",
         str(output_path),
@@ -1601,7 +1494,7 @@ def create_vertical_short_from_episode(
         "-preset",
         "superfast",
         "-crf",
-        "23",
+        "20",
         "-pix_fmt",
         "yuv420p",
         "-r",
@@ -1613,7 +1506,7 @@ def create_vertical_short_from_episode(
         "-ac",
         "2",
         "-b:a",
-        "128k",
+        "160k",
         "-movflags",
         "+faststart",
         str(output_path),

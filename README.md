@@ -148,3 +148,20 @@ No background music is included in the new channel build until a rights-verified
 ## HyperFrames בשרת Render
 
 תמונת ה־Docker כוללת Node.js 22, FFmpeg, Chromium ו־HyperFrames 0.10.68, כך שרינדור בשרת אפשרי טכנית. עם זאת, Render Free מוגבל ל־512MB זיכרון: רינדור HyperFrames עם Chromium עלול להיכשל מחוסר זיכרון (OOM), במיוחד בסצנות ארוכות או ברזולוציה גבוהה. המסלול האמין לרינדור מלא נשאר GitHub Actions; בשרת יש להשתמש ברינדור קצר/קל בלבד ולצפות לכשל אפשרי.
+
+## מנוע ראשי ומנועים מוקפאים (2026-12-24)
+
+- **מנוע ראשי:** HyperFrames (רינדור HTML/CSS עם כתוביות RTL) ב־GitHub Actions, ו־FFmpeg להרכבה, מעברים ומאסטרינג בשרת.
+- **מוקפאים (קוד נשמר, לא מפתחים):** Remotion, Kaggle GPU, cartoon/puppet כמסלולים עצמאיים — משמשים רק כרכיבים קיימים בתוך ה־pipeline.
+- סיבה: ריבוי מנועים חופפים מקשה על תחזוקה ואיכות. שיפור חדש נכנס למנוע הראשי בלבד.
+
+## ניטור ובדיקת פריסה
+
+- `GET /health` — בדיקה ציבורית ל־Render (בלי מידע רגיש).
+- `GET /health/details` — בדיקה מאומתת: זמינות ffmpeg/ffprobe/node/hyperframes/chromium וספירת jobs לפי סטטוס. חוסר בבינארי נרשם בלוג כ־warning.
+- אחרי פריסה: לוודא `/health` מחזיר ok, ואז `/health/details` עם הזדהות. אין שירות ניטור חיצוני בתשלום.
+
+## איכות וידאו (2026-12-24)
+
+- קידוד H.264 ב־CRF 20 (במקום 23) ואודיו AAC ב־160k (במקום 128k) ב־pipeline — חד יותר, קובץ גדול יותר, בלי עלות נוספת.
+- רזולוציה 720p/24fps נשארת כברירת מחדל בטוחה ל־Render Free; כתוביות עברית ניתנות להפעלה בממשק.

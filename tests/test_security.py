@@ -464,3 +464,14 @@ def test_api_basic_auth_rate_limited_after_repeated_failures(monkeypatch):
 
     with main._auth_failures_lock:
         main._auth_failures.clear()
+
+
+def test_health_details_requires_auth_and_reports_binaries(monkeypatch):
+    monkeypatch.setenv("STUDIO_ACCESS_PASSWORD", "test-password-123")
+    assert client.get("/health/details").status_code == 401
+    response = client.get("/health/details", auth=_auth())
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] in {"ok", "degraded"}
+    assert "ffmpeg" in payload["binaries"]
+    assert "jobs_by_status" in payload
