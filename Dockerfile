@@ -2,13 +2,20 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    HYPERFRAMES_SKIP_SKILLS=1 \
+    HYPERFRAMES_NO_TELEMETRY=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     fonts-noto-core \
     fonts-dejavu-core \
     ca-certificates \
+    curl \
+    gnupg \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && npm install -g hyperframes@0.10.68 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
