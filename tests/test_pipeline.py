@@ -808,31 +808,25 @@ def test_image_generation_does_not_call_gemini_when_fallback_flag_is_off(monkeyp
     monkeypatch.setattr(pipeline, "_create_genai_client", forbidden_gemini_client)
     monkeypatch.delenv("GEMINI_IMAGE_FALLBACK_ENABLED", raising=False)
 
-    with pytest.raises(RuntimeError, match="לא נשלחה בקשת Gemini"):
+    with pytest.raises(RuntimeError, match="חסומות קבוע"):
         pipeline.generate_image_with_fallback("test scene", tmp_path / "blocked.jpg")
 
 
-def test_image_generation_gemini_last_resort_requires_free_quota(monkeypatch, tmp_path):
+def test_image_generation_never_calls_paid_gemini_even_when_legacy_flag_is_on(monkeypatch, tmp_path):
     def unavailable_pollinations(**kwargs):
         raise RuntimeError("free provider unavailable")
 
     fake_interactions = _FakeInteractions([RuntimeError("should not reach provider")])
     fake_client = SimpleNamespace(interactions=fake_interactions)
-    quota_checks = []
-
-    def fake_require_free_quota(prefix, model):
-        quota_checks.append((prefix, model))
 
     monkeypatch.setattr(pipeline, "_download_pollinations_image", unavailable_pollinations)
-    monkeypatch.setattr(pipeline, "require_free_quota", fake_require_free_quota)
     monkeypatch.setenv("GEMINI_IMAGE_FALLBACK_ENABLED", "true")
+    monkeypatch.setenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-lite-image")
 
-    with pytest.raises(RuntimeError, match="נכשלה גם במוצא האחרון"):
+    with pytest.raises(RuntimeError, match="חסומות קבוע"):
         pipeline.generate_image_with_fallback("test scene", tmp_path / "fallback.jpg", client=fake_client)
 
-    assert quota_checks == [("GEMINI_IMAGE", pipeline.DEFAULT_IMAGE_MODEL)]
-    assert len(fake_interactions.calls) == 1
-    assert fake_interactions.calls[0]["model"] == pipeline.DEFAULT_IMAGE_MODEL
+    assert fake_interactions.calls == []
 
 
 

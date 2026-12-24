@@ -94,3 +94,23 @@ def test_non_https_evidence_source_is_blocked(monkeypatch):
     monkeypatch.setenv("GEMINI_TEXT_FREE_QUOTA_SOURCE", "http://example.com")
     with pytest.raises(ProviderExecutionBlocked):
         require_free_quota("GEMINI_TEXT", "gemini-test")
+
+
+@pytest.mark.parametrize(
+    ("prefix", "model"),
+    [
+        ("GEMINI_IMAGE", "gemini-3.1-flash-lite-image"),
+        ("GEMINI_LYRIA", "lyria-3.5"),
+        ("GEMINI_OMNI", "gemini-omni-1.2-flash"),
+        # Model-name guard also blocks attempts to relabel a paid model.
+        ("GEMINI_TEXT", "lyria-3.5"),
+        ("GEMINI_TTS", "gemini-omni-1.2-flash"),
+    ],
+)
+def test_paid_only_models_are_blocked_even_with_zero_cost_evidence(monkeypatch, prefix, model):
+    _set_valid(monkeypatch, prefix=prefix, model=model)
+    status = free_quota_status(prefix, model)
+    assert status["verified"] is False
+    assert status["blocked_paid_model"] is True
+    with pytest.raises(ProviderExecutionBlocked, match="בתשלום בלבד"):
+        require_free_quota(prefix, model)

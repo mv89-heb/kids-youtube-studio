@@ -1,4 +1,4 @@
-"""Tests for Lyria 3.5 music, Gemini Omni 1.2 Flash Hero Shots, Flash TTS studio mode, and invideo links."""
+"""Tests that paid Lyria/Omni routes are blocked, plus free TTS/UI behavior."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import base64
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import ai_media_studio, main, pipeline
@@ -24,77 +25,52 @@ def _attest_quota(monkeypatch, prefix, model):
     monkeypatch.setenv(f"{prefix}_FREE_QUOTA_MODELS", model)
 
 
-def test_generate_lyria_music_writes_audio_file(monkeypatch, tmp_path):
+def test_generate_lyria_music_is_blocked_even_with_quota_evidence(monkeypatch, tmp_path):
     _attest_quota(monkeypatch, "GEMINI_LYRIA", ai_media_studio.LYRIA_MODEL)
-    fake_mp3 = b"ID3-FAKE-LYRIA-AUDIO-BYTES"
-    called: dict = {}
 
-    class FakeClient:
-        def __init__(self):
-            self.interactions = self
+    class ForbiddenClient:
+        @property
+        def interactions(self):
+            raise AssertionError("Paid Lyria client must never be touched in $0 mode.")
 
-        def create(self, **kwargs):
-            called.update(kwargs)
-            return SimpleNamespace(
-                output_audio=SimpleNamespace(
-                    data=base64.b64encode(fake_mp3).decode("ascii"),
-                    mime_type="audio/mpeg",
-                )
-            )
-
-    out = tmp_path / "song.mp3"
-    saved = ai_media_studio.generate_lyria_music(out, mood="bedtime", client=FakeClient())
-    assert saved == out
-    assert out.read_bytes() == fake_mp3
-    assert called["model"] == "lyria-3.5"
-    assert called["response_format"]["type"] == "audio"
+    with pytest.raises(Exception, match="בתשלום בלבד"):
+        ai_media_studio.generate_lyria_music(
+            tmp_path / "song.mp3", mood="bedtime", client=ForbiddenClient()
+        )
+    assert not (tmp_path / "song.mp3").exists()
 
 
-def test_generate_omni_hero_clip_uses_natural_language_binding_without_deprecated_tags(monkeypatch, tmp_path):
+def test_generate_omni_hero_clip_is_blocked_even_with_quota_evidence(monkeypatch, tmp_path):
     _attest_quota(monkeypatch, "GEMINI_OMNI", ai_media_studio.OMNI_VIDEO_MODEL)
-    fake_mp4 = b"\x00\x00\x00\x18ftypmp42FAKEVIDEO"
-    first_frame = tmp_path / "start.jpg"
-    ref_img = tmp_path / "char.jpg"
-    first_frame.write_bytes(b"jpg-start")
-    ref_img.write_bytes(b"jpg-ref")
-    captured: dict = {}
 
-    class FakeFiles:
-        def upload(self, file: str):
-            return SimpleNamespace(name=f"files/{Path(file).stem}", uri=f"https://files.example/{Path(file).name}", state="ACTIVE", mime_type="image/jpeg")
+    class ForbiddenClient:
+        @property
+        def files(self):
+            raise AssertionError("Paid Omni client must never be touched in $0 mode.")
 
-        def get(self, name: str):
-            return SimpleNamespace(name=name, uri=f"https://files.example/{name}", state="ACTIVE", mime_type="image/jpeg")
+        @property
+        def interactions(self):
+            raise AssertionError("Paid Omni client must never be touched in $0 mode.")
 
-    class FakeClient:
-        def __init__(self):
-            self.files = FakeFiles()
-            self.interactions = self
+    with pytest.raises(Exception, match="בתשלום בלבד"):
+        ai_media_studio.generate_omni_hero_clip(
+            prompt="Cute sky-blue friend waves warmly in a sunny meadow",
+            output_path=tmp_path / "hero.mp4",
+            client=ForbiddenClient(),
+        )
+    assert not (tmp_path / "hero.mp4").exists()
 
-        def create(self, **kwargs):
-            captured.update(kwargs)
-            return SimpleNamespace(
-                output_video=SimpleNamespace(data=base64.b64encode(fake_mp4).decode("ascii"))
-            )
 
-    out = tmp_path / "hero.mp4"
-    saved = ai_media_studio.generate_omni_hero_clip(
-        prompt="Cute sky-blue friend waves warmly in a sunny meadow",
-        output_path=out,
-        first_frame_path=first_frame,
-        reference_image_paths=[ref_img],
-        duration_seconds=5,
-        resolution="1080p",
-        client=FakeClient(),
-    )
-    assert saved == out
-    assert out.read_bytes() == fake_mp4
-    assert captured["model"] == "gemini-omni-1.2-flash"
-    text_block = [b["text"] for b in captured["input"] if b["type"] == "text"][0]
-    assert "<FIRST_FRAME>" not in text_block
-    assert "<IMAGE_REF" not in text_block
-    assert "starting frame" in text_block.lower()
-    assert captured["generation_config"]["video_config"]["resolution"] == "1080p"
+def test_ai_media_readiness_never_enables_paid_models(monkeypatch):
+    monkeypatch.setenv("ENABLE_LYRIA_MUSIC", "true")
+    monkeypatch.setenv("ENABLE_OMNI_HERO_SHOTS", "true")
+    readiness = ai_media_studio.get_ai_media_readiness()
+    assert readiness["lyria_enabled"] is False
+    assert readiness["omni_hero_enabled"] is False
+    assert readiness["paid_models_blocked"] is True
+    assert readiness["quota_status"]["image"]["provider_prefix"] == "POLLINATIONS_IMAGE"
+    assert readiness["quota_status"]["lyria"]["blocked_paid_model"] is True
+    assert readiness["quota_status"]["omni"]["blocked_paid_model"] is True
 
 
 def test_studio_tts_quality_uses_only_the_selected_model(monkeypatch):
@@ -247,4 +223,4 @@ def test_github_dispatch_forwards_per_episode_studio_toggles(monkeypatch):
     inputs = captured["json"]["inputs"]
     assert inputs["studio_mastering"] == "true"
     assert inputs["studio_tts_quality"] == "true"
-    assert inputs["use_lyria_music"] == "true"
+    assert inputs["use_lyria_music"] == "false"
