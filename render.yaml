@@ -9,8 +9,8 @@ services:
         value: "10000"
       - key: GEMINI_TEXT_MODEL
         value: "gemini-4-hydrogen"
-      - key: GEMINI_IMAGE_MODEL
-        value: "gemini-3.1-flash-lite-image"
+      - key: GEMINI_IMAGE_FALLBACK_ENABLED
+        value: "false"
       - key: GEMINI_TTS_MODEL
         value: "gemini-3.8-flash-lite-tts"
       - key: STUDIO_ACCESS_PASSWORD

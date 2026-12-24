@@ -59,7 +59,7 @@
 
 הפקת טקסט, תמונות, קריינות, מוזיקה ווידאו דרך ספק חיצוני חסומה כברירת מחדל עד לאימות מכסה חינמית בחשבון. עצם קיומו של `GEMINI_API_KEY` אינו אישור שהפעולה חינמית. Fallback אוטומטי למודל אחר או לספק אחר מושבת כדי למנוע חיוב או צריכת מכסה לא מתוכננת.
 
-כדי למנוע עשרות משתני סביבה, המערכת תומכת במשתנה יחיד `MEDIA_FREE_QUOTA_EVIDENCE_JSON` ב-Render וב-GitHub Secret באותו שם. הוא מכיל רשומות נפרדות לפי ספק/פעולה: `GEMINI_TEXT`, `GEMINI_IMAGE`, `GEMINI_TTS`, `GEMINI_LYRIA`, `GEMINI_OMNI`, `POLLINATIONS_IMAGE`, `KAGGLE_GPU`, `GITHUB_ACTIONS`. אפשר להשאיר ספק ללא רשומה — הוא יישאר חסום. גם משתנים נפרדים לפי קידומת נתמכים לצורך תאימות.
+כדי למנוע עשרות משתני סביבה, המערכת תומכת במשתנה יחיד `MEDIA_FREE_QUOTA_EVIDENCE_JSON` ב-Render וב-GitHub Secret באותו שם. הוא מכיל רשומות נפרדות לפי ספק/פעולה חינמית: `GEMINI_TEXT`, `GEMINI_TTS`, `POLLINATIONS_IMAGE`, `KAGGLE_GPU`, `GITHUB_ACTIONS`. תמונות Gemini, Lyria ו־Gemini Omni בתשלום בלבד וחסומים קבוע בקוד במסלול $0; ראיות מכסה או דגלים אינם יכולים להפעיל אותם. אפשר להשאיר ספק ללא רשומה — הוא יישאר חסום. גם משתנים נפרדים לפי קידומת נתמכים לצורך תאימות.
 
 מבנה לדוגמה בלבד (המספרים והתאריך אינם נתוני חשבון אמיתיים ואין להעתיק אותם כאישור):
 ```json
@@ -126,7 +126,7 @@ python scripts/get_youtube_token.py client_secrets.json
 - `AUTO_PUBLISH_ENABLED` (ברירת מחדל `false`)
 - `CONTENT_RIGHTS_MANIFEST_PATH` (ברירת מחדל: `assets/content_rights_manifest.json`)
 - `GEMINI_TEXT_MODEL` (אופציונלי, ברירת מחדל: `gemini-4-hydrogen`)
-- `GEMINI_IMAGE_MODEL` (אופציונלי, ברירת מחדל: `gemini-3.1-flash-lite-image`)
+- תמונות: Pollinations בלבד במסלול $0; תמונות Gemini חסומות קבוע.
 - `GEMINI_TTS_MODEL` (אופציונלי, ברירת מחדל: `gemini-3.8-flash-lite-tts`)
 
 
