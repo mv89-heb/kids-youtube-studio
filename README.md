@@ -144,3 +144,7 @@ No background music is included in the new channel build until a rights-verified
 ## שני מצבי אנימציה אוטומטיים ב-\$0
 1. **אנימציית דמות בשכבות + ליפ-סינק (`puppet_2d`, ברירת מחדל בסטודיו):** מרנדר ב-Render/CPU ללא צורך ב-GPU — דמות "החבר הקטן" מונפשת עם ליפ-סינק אמיתי לפי אודיו Gemini TTS, מצמוץ, הבעות פנים, ניצוצות מרחפים וכתוביות עברית RTL מתוזמנות מעל רקעים מאוירים.
 2. **אנימציית AI 3D מלאה ב-\$0 דרך Kaggle Free GPU (30 שעות בשבוע):** זמין דרך GitHub Actions ב-`.github/workflows/kaggle-animated-episode.yml` + `scripts/run_kaggle_episode.py` + `kaggle/animate_episode.py` (מודל קוד פתוח `LTX-Video`). להפעלה יש להוסיף ב-GitHub Secrets את `GEMINI_API_KEY`, `KAGGLE_USERNAME` ו-`KAGGLE_KEY` ולהריץ את ה-workflow מ-Actions → **Kaggle Free GPU Animated Episode (\$0)**.
+
+## HyperFrames בשרת Render
+
+תמונת ה־Docker כוללת Node.js 22, FFmpeg, Chromium ו־HyperFrames 0.10.68, כך שרינדור בשרת אפשרי טכנית. עם זאת, Render Free מוגבל ל־512MB זיכרון: רינדור HyperFrames עם Chromium עלול להיכשל מחוסר זיכרון (OOM), במיוחד בסצנות ארוכות או ברזולוציה גבוהה. המסלול האמין לרינדור מלא נשאר GitHub Actions; בשרת יש להשתמש ברינדור קצר/קל בלבד ולצפות לכשל אפשרי.
