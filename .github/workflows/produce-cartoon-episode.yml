@@ -53,12 +53,12 @@ on:
         default: false
         type: boolean
       use_lyria_music:
-        description: "פסקול מקורי לפרק ב-Lyria 3.5?"
+        description: "חסום במסלול $0: Lyria בתשלום בלבד, הקלט מתעלם"
         required: false
         default: false
         type: boolean
       use_omni_hero_shots:
-        description: "הנפשת Hero Shots חיים ב-Gemini Omni 1.2 Flash?"
+        description: "חסום במסלול $0: Gemini Omni בתשלום בלבד, הקלט מתעלם"
         required: false
         default: false
         type: boolean
@@ -139,14 +139,6 @@ jobs:
           if [ "${{ inputs.studio_tts_quality }}" = "true" ]; then
             TTS_FLAG="--studio-tts"
           fi
-          LYRIA_FLAG=""
-          if [ "${{ inputs.use_lyria_music }}" = "true" ]; then
-            LYRIA_FLAG="--use-lyria-music"
-          fi
-          OMNI_FLAG=""
-          if [ "${{ inputs.use_omni_hero_shots }}" = "true" ]; then
-            OMNI_FLAG="--use-omni-hero-shots"
-          fi
           python scripts/run_cartoon_episode.py \
             --topic "${{ inputs.topic }}" \
             --duration-minutes "${{ inputs.duration_minutes }}" \
@@ -157,8 +149,6 @@ jobs:
             $SUB_FLAG \
             $MASTER_FLAG \
             $TTS_FLAG \
-            $LYRIA_FLAG \
-            $OMNI_FLAG \
             $UPLOAD_FLAG
 
       - name: Upload episode, 9:16 Short, Thumbnail & metadata (14 days)

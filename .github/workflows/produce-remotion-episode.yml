@@ -43,7 +43,7 @@ on:
         default: false
         type: boolean
       use_lyria_music:
-        description: "פסקול מקורי לפרק ב-Lyria 3.5?"
+        description: "חסום במסלול $0: Lyria בתשלום בלבד, הקלט מתעלם"
         required: false
         default: false
         type: boolean
@@ -88,7 +88,7 @@ jobs:
           MEDIA_FREE_QUOTA_EVIDENCE_JSON: ${{ secrets.MEDIA_FREE_QUOTA_EVIDENCE_JSON }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_TTS_QUALITY: ${{ inputs.studio_tts_quality == true && 'studio' || 'standard' }}
-          ENABLE_LYRIA_MUSIC: ${{ inputs.use_lyria_music == true && 'true' || 'false' }}
+          ENABLE_LYRIA_MUSIC: "false"
           TOPIC: ${{ inputs.topic || 'נומי הדובון לומד להירגע אחרי שמגדל קוביות נופל.' }}
           SCENES: ${{ inputs.scenes || '4' }}
           RENDER_MODE: ${{ inputs.render_mode || 'preview' }}
