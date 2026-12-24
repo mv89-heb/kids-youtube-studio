@@ -15,6 +15,27 @@ from urllib.parse import urlparse
 
 MAX_EVIDENCE_AGE = timedelta(minutes=30)
 
+# Paid-only media routes are permanently disabled in the $0 studio mode.
+# Environment evidence, feature flags, and request payloads cannot override this.
+PAID_ONLY_PROVIDER_PREFIXES = frozenset({"GEMINI_IMAGE", "GEMINI_LYRIA", "GEMINI_OMNI"})
+PAID_ONLY_MODELS = frozenset({
+    "gemini-3.1-flash-lite-image",
+    "lyria-3.5",
+    "gemini-omni-1.2-flash",
+})
+PAID_ONLY_MODEL_MARKERS = ("lyria", "gemini-omni", "flash-lite-image")
+
+
+def is_paid_only_model(prefix: str, model: str) -> bool:
+    """Return True for media models that must never run in $0 mode."""
+    normalized_prefix = (prefix or "").strip().upper()
+    normalized_model = (model or "").strip().lower()
+    return (
+        normalized_prefix in PAID_ONLY_PROVIDER_PREFIXES
+        or normalized_model in PAID_ONLY_MODELS
+        or any(marker in normalized_model for marker in PAID_ONLY_MODEL_MARKERS)
+    )
+
 
 class ProviderExecutionBlocked(RuntimeError):
     """Raised before a media provider request when $0 eligibility is not proven."""
@@ -66,6 +87,18 @@ def _source_is_official(prefix: str, source: str) -> bool:
 
 def free_quota_status(prefix: str, model: str, *, now: datetime | None = None) -> dict:
     """Return a safe diagnostic snapshot without exposing values or secrets."""
+    if is_paid_only_model(prefix, model):
+        return {
+            "provider_prefix": prefix,
+            "model": model,
+            "verified": False,
+            "remaining_positive": False,
+            "zero_cost": False,
+            "checked_at": None,
+            "source_configured": False,
+            "blocked_paid_model": True,
+            "reasons": ["המודל בתשלום בלבד וחסום קבוע במסלול $0; לא ניתן לאשר אותו כחינמי."],
+        }
     reasons: list[str] = []
     verified = _env(prefix, "FREE_QUOTA_VERIFIED").lower() == "true"
     if not verified:
@@ -110,6 +143,7 @@ def free_quota_status(prefix: str, model: str, *, now: datetime | None = None) -
         "zero_cost": cost == 0.0,
         "checked_at": checked_at.isoformat() if checked_at else None,
         "source_configured": _source_is_official(prefix, source),
+        "blocked_paid_model": False,
         "reasons": reasons,
     }
 

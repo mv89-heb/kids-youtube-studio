@@ -40,7 +40,7 @@ from app.pipeline_models import (  # noqa: F401  (re-exported for compatibility)
     StoryPlan,
     Storyboard,
 )
-from app.ai_media_studio import STUDIO_TTS_MODEL, generate_lyria_music, generate_omni_hero_clip
+from app.ai_media_studio import STUDIO_TTS_MODEL
 from app.canva_client import generate_thumbnail_via_canva, get_canva_readiness
 from app.cartoon_engine import (
     ActionType,
@@ -81,7 +81,8 @@ logger = logging.getLogger(__name__)
 
 # Constants
 DEFAULT_TEXT_MODEL = "gemini-4-hydrogen"
-DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
+# No Gemini image model is configured in $0 mode: it is paid-only and blocked.
+# Image generation uses Pollinations only.
 DEFAULT_TTS_MODEL = "gemini-3.8-flash-lite-tts"
 TTS_MODEL_FALLBACKS = ("gemini-3.8-flash-tts",)
 VIDEO_WIDTH = 1280
@@ -536,23 +537,19 @@ def generate_image_with_fallback(
     seed: int = 42,
     width: int = VIDEO_WIDTH,
     height: int = VIDEO_HEIGHT,
-) -> Literal["gemini", "pollinations"]:
-    """Prefer the independently verified $0 provider; Gemini is a gated last resort.
+) -> Literal["pollinations"]:
+    """Generate an image through Pollinations only in $0 mode.
 
-    Pollinations is always attempted first. Gemini is considered only when
-    Pollinations fails, GEMINI_IMAGE_FALLBACK_ENABLED=true, and fresh $0 quota
-    evidence exists for the exact configured model. Paid usage is never enabled
-    by this fallback flag.
+    Gemini image generation is paid-only and permanently blocked. The legacy
+    reference/client parameters are accepted for call-site compatibility but
+    are never used to create or call a Gemini client.
     """
-    image_model = os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_IMAGE_MODEL).strip() or DEFAULT_IMAGE_MODEL
-
+    del reference_image_path, client
     full_prompt = (
         f"{character_anchor}. {prompt}. "
         "Vibrant children's storybook illustration, cinematic warm lighting, 16:9 widescreen, "
         "clean frame, no text, no letters, no watermark."
     ).strip()
-
-    pollinations_error: Optional[Exception] = None
     try:
         _download_pollinations_image(
             prompt=full_prompt,
@@ -561,64 +558,12 @@ def generate_image_with_fallback(
             width=width,
             height=height,
         )
-        return "pollinations"
     except Exception as exc:
-        pollinations_error = exc
-        logger.warning(
-            "Primary free image provider unavailable; checking explicitly enabled Gemini last resort (%s).",
-            type(exc).__name__,
-        )
-
-    if os.getenv("GEMINI_IMAGE_FALLBACK_ENABLED", "false").strip().lower() != "true":
         raise RuntimeError(
-            "יצירת התמונה הופסקה: ספק התמונות החינמי אינו זמין, ומעבר ל-Gemini כמוצא אחרון לא הופעל. "
-            "לא נשלחה בקשת Gemini ולא נוצר חיוב."
-        ) from pollinations_error
-
-    # The fallback flag does not authorize paid usage. The exact Gemini model
-    # must independently pass the same fresh, account-attested $0 quota gate.
-    require_free_quota("GEMINI_IMAGE", image_model)
-    genai_client = client if client is not None else _create_genai_client()
-    if genai_client is None:
-        raise RuntimeError("Gemini image fallback was enabled but no Gemini client is configured.")
-
-    if reference_image_path and reference_image_path.exists():
-        ref_bytes = reference_image_path.read_bytes()
-        input_payload = [
-            {
-                "type": "text",
-                "text": (
-                    "Keep the exact same main character design, colors, and storybook "
-                    f"art style shown in the reference image. Draw this new scene: {full_prompt}"
-                ),
-            },
-            {
-                "type": "image",
-                "data": base64.b64encode(ref_bytes).decode("utf-8"),
-                "mime_type": "image/jpeg",
-            },
-        ]
-    else:
-        input_payload = full_prompt
-
-    try:
-        interaction = genai_client.interactions.create(
-            model=image_model,
-            input=input_payload,
-            timeout=45.0,
-            response_format={"type": "image", "aspect_ratio": "16:9"},
-        )
-        output_image = getattr(interaction, "output_image", None)
-        if output_image and getattr(output_image, "data", None):
-            img_bytes = base64.b64decode(output_image.data)
-            _normalize_image_bytes(img_bytes, output_path, width=width, height=height)
-            return "gemini"
-        raise RuntimeError("מודל התמונות של Gemini לא החזיר נתוני תמונה.")
-    except Exception as exc:
-        logger.error("Gemini last-resort image generation failed (%s).", type(exc).__name__)
-        raise RuntimeError(
-            "יצירת התמונה נכשלה גם במוצא האחרון Gemini. לא יתבצע ניסיון נוסף אוטומטי."
+            "יצירת התמונה הופסקה: Pollinations אינו זמין. "
+            "תמונות Gemini בתשלום חסומות קבוע במסלול $0, לא נשלחה בקשת Gemini ולא נוצר חיוב."
         ) from exc
+    return "pollinations"
 
 
 def probe_media_duration(media_path: Path) -> float:
@@ -1920,54 +1865,18 @@ def run_video_pipeline(
                         cinematic_motion=cinematic_motion,
                     )
                 else:
-                    omni_enabled = (
-                        use_omni_hero_shots
-                        if use_omni_hero_shots is not None
-                        else os.getenv("ENABLE_OMNI_HERO_SHOTS", "false").strip().lower() == "true"
+                    # Gemini Omni is paid-only and permanently blocked in $0 mode.
+                    # Video generation, when needed, belongs to the Kaggle route;
+                    # this pipeline renders the local scene clip only.
+                    create_scene_clip(
+                        image_path=scene_img_path,
+                        audio_path=scene_audio_path,
+                        audio_duration=audio_duration,
+                        output_path=scene_clip_path,
+                        scene_number=idx,
+                        cinematic_motion=cinematic_motion,
+                        cinematic_move=scene.cinematic_direction.camera_move,
                     )
-                    is_hero_scene = idx in (1, max(1, total_scenes - 1))
-                    rendered_omni = False
-                    if omni_enabled and is_hero_scene:
-                        try:
-                            report(
-                                min(85, base_pct + 2),
-                                f"סצנה {idx}/{total_scenes}: מנפיש Hero Shot חי ב-Gemini Omni 1.2 Flash...",
-                                {"current_scene": idx, "total_scenes": total_scenes},
-                            )
-                            omni_raw = work_dir / f"omni_raw_{idx:03d}.mp4"
-                            refs = [char_ref_path] if char_ref_path and char_ref_path.is_file() else []
-                            generate_omni_hero_clip(
-                                prompt=scene.image_prompt_en,
-                                output_path=omni_raw,
-                                first_frame_path=scene_img_path,
-                                reference_image_paths=refs,
-                                duration_seconds=min(10, max(4, int(round(audio_duration + 0.6)))),
-                                resolution="720p",
-                                client=genai_client,
-                            )
-                            create_animated_scene_clip(
-                                video_path=omni_raw,
-                                audio_path=scene_audio_path,
-                                audio_duration=audio_duration,
-                                output_path=scene_clip_path,
-                            )
-                            rendered_omni = True
-                        except Exception as omni_exc:
-                            logger.warning(
-                                "Omni 1.2 Flash hero shot failed on scene %d (%s); falling back to $0 clip.",
-                                idx,
-                                omni_exc,
-                            )
-                    if not rendered_omni:
-                        create_scene_clip(
-                            image_path=scene_img_path,
-                            audio_path=scene_audio_path,
-                            audio_duration=audio_duration,
-                            output_path=scene_clip_path,
-                            scene_number=idx,
-                            cinematic_motion=cinematic_motion,
-                            cinematic_move=scene.cinematic_direction.camera_move,
-                        )
                 clip_paths.append(scene_clip_path)
 
         # 4. Optional animated TV intro/outro bumpers + concat & ducked background music mix
@@ -1995,24 +1904,9 @@ def run_video_pipeline(
                 )
 
         episode_mood = infer_episode_music_mood(storyboard.youtube_title, topic)
-        lyria_enabled = (
-            use_lyria_music
-            if use_lyria_music is not None
-            else os.getenv("ENABLE_LYRIA_MUSIC", "false").strip().lower() == "true"
-        )
+        # Lyria is paid-only and permanently blocked in $0 mode. Requests and
+        # environment flags are ignored; only the local/procedural bed may run.
         effective_bg_music: Optional[Path] = None
-        if lyria_enabled:
-            try:
-                report(85, f"מפיק פסקול מקורי מותאם לפרק ב-Lyria 3.5 ({episode_mood})...", None)
-                effective_bg_music = generate_lyria_music(
-                    output_path=work_dir / "lyria_bg_music.mp3",
-                    mood=episode_mood,
-                    output_format="mp3",
-                    client=genai_client,
-                )
-            except Exception as lyria_exc:
-                logger.warning("Lyria 3.5 episode music failed (%s); falling back to $0 soundtrack.", lyria_exc)
-                effective_bg_music = None
 
         report(86, f"מאחד את כל הסצנות ומוסיף מוזיקת רקע ({episode_mood}) עם הנמכה אוטומטית בדיבור...", None)
         final_video_path = work_dir / "final_video.mp4"
@@ -2343,11 +2237,9 @@ def run_animation_kit_pipeline(
         image_provider_mode = os.getenv("KAGGLE_IMAGE_PROVIDER", "local_reuse").strip().lower()
         if image_provider_mode not in ("local_reuse", "external"):
             raise ValueError(f"Unsupported KAGGLE_IMAGE_PROVIDER: {image_provider_mode}")
-        needs_gemini_image = (
-            image_provider_mode == "external"
-            and os.getenv("GEMINI_IMAGE_FALLBACK_ENABLED", "false").strip().lower() == "true"
-        )
-        genai_client = _create_genai_client() if (needs_gemini_text or needs_gemini_image) else None
+        # Gemini image generation is paid-only and blocked; external images
+        # use Pollinations and never require a Gemini client.
+        genai_client = _create_genai_client() if needs_gemini_text else None
         if needs_gemini_text and genai_client is None:
             raise RuntimeError("GEMINI_API_KEY is required for story generation when no storyboard JSON is supplied.")
 

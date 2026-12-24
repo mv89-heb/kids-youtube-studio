@@ -771,11 +771,11 @@ class GenerateRequest(BaseModel):
     )
     use_lyria_music: bool = Field(
         default=False,
-        description="הפקת פסקול מקורי לפרק באמצעות Lyria 3.5 (עם Fallback אוטומטי לפסקול $0)",
+        description="חסום קבוע במסלול $0: Lyria בתשלום בלבד ולא תופעל",
     )
     use_omni_hero_shots: bool = Field(
         default=False,
-        description="הנפשת שוטי מפתח חיים באמצעות Gemini Omni 1.2 Flash (עם Fallback אוטומטי ל-$0)",
+        description="חסום קבוע במסלול $0: Gemini Omni בתשלום בלבד ולא יופעל; וידאו דרך Kaggle בלבד",
     )
     storyboard_override: Optional[Storyboard] = Field(
         default=None,
@@ -855,8 +855,8 @@ def _run_job_worker(job_id: str, payload: GenerateRequest) -> None:
             use_canva_thumbnail=payload.use_canva_thumbnail,
             studio_mastering=payload.studio_mastering,
             studio_tts_quality=payload.studio_tts_quality if payload.studio_tts_quality else None,
-            use_lyria_music=payload.use_lyria_music if payload.use_lyria_music else None,
-            use_omni_hero_shots=payload.use_omni_hero_shots if payload.use_omni_hero_shots else None,
+            use_lyria_music=False,
+            use_omni_hero_shots=False,
             progress_callback=on_progress,
             storyboard_override=payload.storyboard_override,
             on_complete_before_cleanup=lambda video_path, _storyboard: _preserve_generated_video(job_id, video_path),
@@ -1252,7 +1252,7 @@ async def dispatch_github_episode(payload: DispatchGithubRequest):
             "show_subtitles": "true" if payload.show_subtitles else "false",
             "studio_mastering": "true" if payload.studio_mastering else "false",
             "studio_tts_quality": "true" if payload.studio_tts_quality else "false",
-            "use_lyria_music": "true" if payload.use_lyria_music else "false",
+            "use_lyria_music": "false",
         }
         ok_msg = f"הפקת Remotion ({payload.render_mode}, 4 Jobs מקבילים) שוגרה בהצלחה ל-GitHub Actions! הקבצים יחכו ב-Artifacts ל-14 יום."
     else:
@@ -1264,8 +1264,8 @@ async def dispatch_github_episode(payload: DispatchGithubRequest):
             "show_subtitles": "true" if payload.show_subtitles else "false",
             "studio_mastering": "true" if payload.studio_mastering else "false",
             "studio_tts_quality": "true" if payload.studio_tts_quality else "false",
-            "use_lyria_music": "true" if payload.use_lyria_music else "false",
-            "use_omni_hero_shots": "true" if payload.use_omni_hero_shots else "false",
+            "use_lyria_music": "false",
+            "use_omni_hero_shots": "false",
             "auto_upload": "true" if payload.auto_upload else "false",
         }
         ok_msg = "הפקת 2D מהירה (4 vCPU, 24fps + Short 9:16 + Thumbnail) שוגרה בהצלחה ל-GitHub Actions!"

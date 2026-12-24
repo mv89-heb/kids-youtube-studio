@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from google import genai
-from app.provider_entitlements import free_quota_status, require_free_quota
+from app.provider_entitlements import ProviderExecutionBlocked, free_quota_status, require_free_quota
 
 logger = logging.getLogger(__name__)
 
@@ -102,22 +102,10 @@ def generate_lyria_music(
     output_format: Literal["mp3", "wav"] = "mp3",
     client: Optional[genai.Client] = None,
 ) -> Path:
-    """Generate original episode music only after a fresh $0 entitlement check."""
+    """Blocked in $0 mode: Lyria is paid-only and must never be called."""
+    del output_path, mood, custom_prompt, output_format, client
     require_free_quota("GEMINI_LYRIA", LYRIA_MODEL)
-    genai_client = client or _get_client()
-    prompt = (custom_prompt or "").strip() or MOOD_PROMPTS.get(mood, MOOD_PROMPTS["playful"])
-    mime = "audio/wav" if output_format == "wav" else "audio/mpeg"
-
-    interaction = genai_client.interactions.create(
-        model=LYRIA_MODEL,
-        input=prompt,
-        response_format={"type": "audio", "mime_type": mime},
-    )
-    audio_bytes, _ = _extract_audio_bytes(interaction)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_bytes(audio_bytes)
-    logger.info("Generated Lyria 3.5 music (%s, %d bytes) -> %s", mood, len(audio_bytes), output_path)
-    return output_path
+    raise ProviderExecutionBlocked("Lyria בתשלום בלבד וחסומה קבוע במסלול $0.")
 
 
 def generate_channel_theme_song(
@@ -125,7 +113,7 @@ def generate_channel_theme_song(
     series_name_he: str = "עולם הקטנטנים",
     client: Optional[genai.Client] = None,
 ) -> Path:
-    """Generate a catchy 100% original Hebrew kids channel intro theme song via Lyria 3.5."""
+    """Blocked in $0 mode because it delegates to paid-only Lyria."""
     prompt = (
         f"שיר פתיחה קצר, שמח, חמים וקליט לילדים בעברית לסדרת האנימציה '{series_name_he}'. "
         "כלי נגינה אקוסטיים רכים: יוקולילי, מרימבה, פסנתר חמים ופעמונים עדינים. "
@@ -163,56 +151,11 @@ def generate_omni_hero_clip(
     aspect_ratio: Literal["16:9", "9:16"] = "16:9",
     client: Optional[genai.Client] = None,
 ) -> Path:
-    """Generate a cinematic animated hero clip via Gemini Omni 1.2 Flash.
-
-    Uses natural-language media binding (no deprecated tags) and supports
-    first-frame animation plus up to 6 character/environment reference images.
-    """
+    """Blocked in $0 mode: Gemini Omni is paid-only and must never be called."""
+    del prompt, output_path, first_frame_path, reference_image_paths
+    del duration_seconds, resolution, aspect_ratio, client
     require_free_quota("GEMINI_OMNI", OMNI_VIDEO_MODEL)
-    genai_client = client or _get_client()
-    dur = max(3, min(15, int(duration_seconds)))
-
-    input_blocks: list[dict] = []
-    natural_prefix_parts: list[str] = []
-
-    if first_frame_path and first_frame_path.is_file():
-        uri, mime = _upload_file_and_wait(genai_client, first_frame_path)
-        input_blocks.append({"type": "image", "uri": uri, "mime_type": mime})
-        natural_prefix_parts.append("Use the first image as the starting frame.")
-
-    for ref_path in (reference_image_paths or [])[:5]:
-        if ref_path and ref_path.is_file():
-            uri, mime = _upload_file_and_wait(genai_client, ref_path)
-            input_blocks.append({"type": "image", "uri": uri, "mime_type": mime})
-            natural_prefix_parts.append(
-                "Keep the exact character design, colors, and soft storybook art style from the reference image."
-            )
-
-    full_prompt = (
-        f"{' '.join(natural_prefix_parts)} "
-        f"In a single unbroken shot with no scene cuts: {prompt}. "
-        "Smooth fluid original 3D children's animation, gentle warm lighting, subtle ambient sound effects, no dialogue."
-    ).strip()
-    input_blocks.append({"type": "text", "text": full_prompt})
-
-    interaction = genai_client.interactions.create(
-        model=OMNI_VIDEO_MODEL,
-        input=input_blocks,
-        generation_config={
-            "video_config": {
-                "aspect_ratio": aspect_ratio,
-                "resolution": resolution,
-                "duration_seconds": dur,
-            }
-        },
-        timeout=300.0,
-    )
-
-    video_bytes = _extract_video_bytes(interaction)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_bytes(video_bytes)
-    logger.info("Generated Gemini Omni 1.2 Flash hero clip (%ds, %s) -> %s", dur, resolution, output_path)
-    return output_path
+    raise ProviderExecutionBlocked("Gemini Omni בתשלום בלבד וחסום קבוע במסלול $0.")
 
 
 def get_ai_media_readiness() -> dict:
@@ -223,10 +166,7 @@ def get_ai_media_readiness() -> dict:
             "GEMINI_TEXT",
             os.getenv("GEMINI_TEXT_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen",
         ),
-        "image": free_quota_status(
-            "GEMINI_IMAGE",
-            os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-lite-image").strip() or "gemini-3.1-flash-lite-image",
-        ),
+        "image": free_quota_status("POLLINATIONS_IMAGE", "pollinations-image"),
         "tts": free_quota_status(
             "GEMINI_TTS",
             os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts").strip() or "gemini-3.8-flash-lite-tts",
@@ -238,8 +178,9 @@ def get_ai_media_readiness() -> dict:
         "gemini_ready": gemini_ready,
         "free_quota_ready": all(quota_status[key]["verified"] for key in ("text", "image", "tts")),
         "quota_status": quota_status,
-        "lyria_enabled": os.getenv("ENABLE_LYRIA_MUSIC", "false").strip().lower() == "true",
-        "omni_hero_enabled": os.getenv("ENABLE_OMNI_HERO_SHOTS", "false").strip().lower() == "true",
+        "lyria_enabled": False,
+        "omni_hero_enabled": False,
+        "paid_models_blocked": True,
         "studio_tts_enabled": os.getenv("GEMINI_TTS_QUALITY", "standard").strip().lower() == "studio",
         "invideo_project_url": os.getenv(
             "INVIDEO_PROJECT_URL",
